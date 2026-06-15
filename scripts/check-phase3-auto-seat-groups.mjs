@@ -104,6 +104,52 @@ function makeState(patch = {}) {
 }
 
 {
+  const sourcePosition = { x: 420, y: 680 };
+  const state = makeState({
+    guests: [
+      makeGuest('guest', { name: '畫布預覽賓客' }),
+    ],
+    tables: [
+      {
+        id: 't2',
+        label: '2桌',
+        seats: 10,
+        guestIds: seatArray(
+          'occupied-1',
+          'occupied-2',
+          'occupied-3',
+          'occupied-4',
+          'occupied-5',
+          'occupied-6',
+          'occupied-7',
+          'occupied-8',
+          'occupied-9',
+          'occupied-10'
+        ),
+      },
+    ],
+    unassignedGuestIds: ['guest'],
+    tablePositions: { t2: sourcePosition },
+  });
+  const sourceSnapshot = structuredClone(state);
+  const preview = createAutoSeatPreview(state);
+  const createdTable = preview.createdTables[0];
+
+  assert.deepEqual(state, sourceSnapshot, 'auto-seat preview must not mutate the source state');
+  assert.deepEqual(
+    preview.plan.nextState.tablePositions.t2,
+    sourcePosition,
+    'preview nextState must preserve existing table positions for the read-only canvas'
+  );
+  assert.equal(Boolean(createdTable), true, 'fixture should create a new table for canvas preview coverage');
+  assert.equal(
+    Boolean(preview.plan.nextState.tablePositions[createdTable.id]),
+    true,
+    'new preview tables must receive a default position for the read-only canvas'
+  );
+}
+
+{
   const groups = [
     { id: 'g1', name: '同桌群組', guestIds: ['guest'], preference: 'same-table', locked: false, notes: '' },
     { id: 'g2', name: '分開群組', guestIds: ['guest'], preference: 'separate', locked: false, notes: '' },

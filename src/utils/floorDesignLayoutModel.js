@@ -33,13 +33,14 @@ export const FLOOR_DESIGN_SOURCE_TABLE_GEOMETRY = {
   seatRadius: 26,
 };
 
-const SIGNATURE_VERSION = 'floor-design-layout-v4';
+const SIGNATURE_VERSION = 'floor-design-layout-v6';
 const MIN_FIT_EXTENT = 1;
 const DEFAULT_MIN_TABLE_GAP_MM = 4;
 const DEFAULT_GUEST_NAME_FONT_SCALE = 1;
 const MIN_GUEST_NAME_FONT_SCALE = 0.7;
 const MAX_GUEST_NAME_FONT_SCALE = 1.4;
 const AXIS_LANE_EPSILON_MM = 0.5;
+const CENTER_AISLE_EXTRA_GAP_MM = 8;
 
 function round(value, precision = 3) {
   return Number(value.toFixed(precision));
@@ -274,7 +275,53 @@ function groupAxisLanes(values, epsilon = AXIS_LANE_EPSILON_MM) {
   return lanes;
 }
 
-function enforceAxisLaneSpacing(values, radius, axisMin, axisMax, minGapMm) {
+function resolveCenteredLanePositions(
+  laneCount,
+  targetDistance,
+  minCenter,
+  maxCenter,
+  anchor,
+  centerAisleExtraGapMm = 0
+) {
+  if (laneCount === 1) return [anchor];
+
+  const appliedCenterAisleExtraGapMm = laneCount % 2 === 0
+    ? centerAisleExtraGapMm
+    : 0;
+  const totalSpan = (laneCount - 1) * targetDistance + appliedCenterAisleExtraGapMm;
+  const startPos = anchor - totalSpan / 2;
+  const centerAisleStartsAt = laneCount / 2;
+  const buildPositions = distance =>
+    Array.from({ length: laneCount }, (_, index) =>
+      startPos +
+      index * distance +
+      (index >= centerAisleStartsAt ? appliedCenterAisleExtraGapMm : 0)
+    );
+
+  if (startPos >= minCenter && startPos + totalSpan <= maxCenter) {
+    return buildPositions(targetDistance);
+  }
+
+  const availableSpan = maxCenter - minCenter;
+  const evenSpacing = Math.max(
+    0,
+    (availableSpan - appliedCenterAisleExtraGapMm) / (laneCount - 1)
+  );
+  return Array.from({ length: laneCount }, (_, index) =>
+    minCenter +
+    index * evenSpacing +
+    (index >= centerAisleStartsAt ? appliedCenterAisleExtraGapMm : 0)
+  );
+}
+
+function enforceAxisLaneSpacing(
+  values,
+  radius,
+  axisMin,
+  axisMax,
+  minGapMm,
+  centerAisleExtraGapMm = 0
+) {
   // Use a proportional epsilon: tables within ~50% of the seat-orbit radius
   // are considered in the same column/row. This tolerates canvas positioning
   // noise where the user aligned tables "roughly" but not pixel-perfect.
@@ -307,29 +354,25 @@ function enforceAxisLaneSpacing(values, radius, axisMin, axisMax, minGapMm) {
     : null;
   const n = lanes.length;
 
-  // Place lanes with exactly the requested spacing, centered in the frame.
-  // This ensures gap between every pair of adjacent lanes = exactly minGapMm.
-  // Only fall back to even distribution when the frame is too small to fit.
-  let positions;
-  if (n === 1) {
-    positions = [anchor];
-  } else {
-    const totalSpan = (n - 1) * targetDistance;
-    const startPos = anchor - totalSpan / 2;
-
-    if (startPos >= minCenter && startPos + totalSpan <= maxCenter) {
-      // Block fits: center it with exactly the requested gap.
-      positions = lanes.map((_, i) => startPos + i * targetDistance);
-    } else {
-      // Block doesn't fit: spread evenly across the full available range.
-      // The actual gap will be smaller than requested.
-      const availableSpan = maxCenter - minCenter;
-      const evenSpacing = availableSpan / (n - 1);
-      positions = lanes.map((_, i) => minCenter + i * evenSpacing);
-    }
-  }
-
-  const movementDeltas = positions.map((value, index) => value - basePositions[index]);
+  // Compare requested spacing against the same centered zero-gap baseline.
+  // Raw canvas positions may be off-center and would report misleading one-sided movement.
+  const positions = resolveCenteredLanePositions(
+    n,
+    targetDistance,
+    minCenter,
+    maxCenter,
+    anchor,
+    centerAisleExtraGapMm
+  );
+  const baselinePositions = resolveCenteredLanePositions(
+    n,
+    radius * 2,
+    minCenter,
+    maxCenter,
+    anchor,
+    centerAisleExtraGapMm
+  );
+  const movementDeltas = positions.map((value, index) => value - baselinePositions[index]);
 
   lanes.forEach((lane, laneIndex) => {
     lane.indexes.forEach(index => {
@@ -353,48 +396,116 @@ function enforceAxisLaneSpacing(values, radius, axisMin, axisMax, minGapMm) {
       : round(baseMinimumCenterDistance - radius * 2),
     expansionScale: 1,
     anchor,
+    centerAisleExtraGapMm,
+    actualCenterAisleGapMm: n > 1 && n % 2 === 0
+      ? round(positions[n / 2] - positions[n / 2 - 1] - radius * 2)
+      : null,
     movedNegativeCount: movementDeltas.filter(delta => delta < -0.01).length,
     movedPositiveCount: movementDeltas.filter(delta => delta > 0.01).length,
     satisfied: actualMinimumGapMm === null || actualMinimumGapMm >= minGapMm - 0.01,
   };
 }
 
-/**
- * Chain-push spreading: ensures adjacent sorted lane positions are at least
- * targetDistance apart within [minCenter, maxCenter]. Forward pass pushes
- * right, backward pass pulls back if the last position overflows.
- */
-function chainSpreadLanes(positions, targetDistance, minCenter, maxCenter) {
-  const n = positions.length;
-  if (n <= 1) return positions;
+function enforceAxisLaneSpacingWithAnchors(
+  values,
+  radius,
+  axisMin,
+  axisMax,
+  minGapMm,
+  anchorIndexes = [],
+  centerAisleExtraGapMm = 0
+) {
+  const anchorSet = new Set(anchorIndexes);
+  const movingIndexes = values
+    .map((_, index) => index)
+    .filter(index => !anchorSet.has(index));
 
-  // Forward pass
-  for (let i = 1; i < n; i += 1) {
-    const minPos = positions[i - 1] + targetDistance;
-    if (positions[i] < minPos) positions[i] = minPos;
+  if (movingIndexes.length === values.length) {
+    return {
+      ...enforceAxisLaneSpacing(
+        values,
+        radius,
+        axisMin,
+        axisMax,
+        minGapMm,
+        centerAisleExtraGapMm
+      ),
+      anchorIndexes: [],
+      anchorCount: 0,
+    };
   }
 
-  // Backward pass if overflow
-  if (positions[n - 1] > maxCenter) {
-    positions[n - 1] = maxCenter;
-    for (let i = n - 2; i >= 0; i -= 1) {
-      const maxPos = positions[i + 1] - targetDistance;
-      if (positions[i] > maxPos) positions[i] = maxPos;
-      if (positions[i] < minCenter) positions[i] = minCenter;
-    }
-  }
+  const solution = enforceAxisLaneSpacing(
+    movingIndexes.map(index => values[index]),
+    radius,
+    axisMin,
+    axisMax,
+    minGapMm,
+    centerAisleExtraGapMm
+  );
+  const minCenter = axisMin + radius;
+  const maxCenter = axisMax - radius;
+  const resolvedValues = values.map(value => round(clamp(value, minCenter, maxCenter)));
 
-  return positions;
+  movingIndexes.forEach((sourceIndex, solutionIndex) => {
+    resolvedValues[sourceIndex] = solution.values[solutionIndex];
+  });
+
+  return {
+    ...solution,
+    values: resolvedValues,
+    anchorIndexes: [...anchorIndexes],
+    anchorCount: anchorIndexes.length,
+  };
 }
 
-function solveTableCenters(baseCenters, radius, frame, minHorizontalGapMm, minVerticalGapMm) {
+function findHorizontalAnchorTableIndexes(tableEntries, centers, radius, frame) {
+  if (tableEntries.length < 3) return [];
+
+  const frameCenterX = frame.x + frame.width / 2;
+  const candidates = tableEntries
+    .map((table, index) => ({ table, center: centers[index], index }))
+    .filter(({ table, center, index }) => {
+      if (!isHeadTableLabel(table.label)) return false;
+      if (Math.abs(center.x - frameCenterX) > radius * 1.5) return false;
+
+      const others = centers.filter((_, otherIndex) => otherIndex !== index);
+      const hasTablesOnBothSides =
+        others.some(other => other.x < center.x - radius) &&
+        others.some(other => other.x > center.x + radius);
+      const firstRegularRowY = Math.min(...others.map(other => other.y));
+      const sitsAboveRegularRows = center.y + radius * 2 <= firstRegularRowY;
+
+      return hasTablesOnBothSides && sitsAboveRegularRows;
+    })
+    .sort((a, b) => a.center.y - b.center.y);
+
+  return candidates.length > 0 ? [candidates[0].index] : [];
+}
+
+function solveTableCenters(
+  baseCenters,
+  tableEntries,
+  radius,
+  frame,
+  minHorizontalGapMm,
+  minVerticalGapMm
+) {
   const clampedCenters = baseCenters.map(center => clampCenterToFrame(center, radius, frame));
-  const horizontal = enforceAxisLaneSpacing(
+  const horizontalAnchorIndexes = findHorizontalAnchorTableIndexes(
+    tableEntries,
+    clampedCenters,
+    radius,
+    frame
+  );
+  const horizontal = enforceAxisLaneSpacingWithAnchors(
     clampedCenters.map(center => center.x),
     radius,
     frame.x,
     frame.x + frame.width,
-    minHorizontalGapMm
+    minHorizontalGapMm,
+    horizontalAnchorIndexes,
+    horizontalAnchorIndexes.length > 0 ? CENTER_AISLE_EXTRA_GAP_MM : 0
   );
   const vertical = enforceAxisLaneSpacing(
     clampedCenters.map(center => center.y),
@@ -595,6 +706,11 @@ function labelBoxesOverlap(a, b, padding = 0.25) {
 function isExplicitMainTableLabel(label) {
   const normalized = String(label ?? '').trim();
   return normalized === '主桌' || normalized.includes('主桌');
+}
+
+function isHeadTableLabel(label) {
+  const normalized = String(label ?? '').trim().replace(/\s+/gu, '');
+  return isExplicitMainTableLabel(normalized) || /^(?:第)?1桌$/u.test(normalized);
 }
 
 function labelBoxIntersectsTable(labelBox, table, padding = 0.8) {
@@ -882,6 +998,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
   const spacingSolution = autoSpacing
     ? solveTableCenters(
       basePrintCenters,
+      tableEntries,
       printSpacingRadius,
       contentFrame,
       minHorizontalTableGapMm,

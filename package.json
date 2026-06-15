@@ -12,6 +12,7 @@
     "check:floor-design-export": "node scripts/check-floor-design-export.mjs",
     "check:floor-pdf-layout": "node scripts/check-wedding-floor-pdf-layout.mjs",
     "check:floor-pdf-renderer": "node scripts/check-wedding-floor-print-renderer.mjs",
+    "check:phase3-auto-seat-groups": "node scripts/check-phase3-auto-seat-groups.mjs",
     "check:phase4-export-contract": "node scripts/check-phase4-export-contract.mjs",
     "rules:check": "node scripts/check-rtdb-rules.mjs",
     "rules:deploy": "npx firebase-tools@latest deploy --only database"

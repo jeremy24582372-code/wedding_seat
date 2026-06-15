@@ -371,10 +371,10 @@ function checkFloorPrintHtmlContract() {
 
   assert.match(html, /Jeremy &amp; Yuri/);
   assert.match(html, /婚 禮 桌 次 位 置 圖/);
-  assert.match(html, /WEDDING SEATING CHART/);
+  assert.doesNotMatch(html, /WEDDING SEATING CHART/, 'Removed English subtitle must not return');
   assert.match(html, /實際人數：10 位/);
   assert.match(html, /共 4 桌/);
-  assert.match(html, /來源筆數：1 筆/);
+  assert.doesNotMatch(html, /來源筆數：1 筆/, 'Removed source-row metadata must not return to the design chart header');
   assert.match(html, /aria-label="舞台"/, 'Stage ribbon accessibility label must use 舞台 only');
   assert.match(html, />舞台</, 'Stage ribbon visible text must use 舞台 only');
   assert.doesNotMatch(html, /主桌\s*\/\s*舞台/, 'Stage ribbon must not include legacy stage copy');

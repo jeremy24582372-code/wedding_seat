@@ -148,7 +148,7 @@ function checkStoredPositionsRemainSourceOfTruth() {
 
   assertAllPairScaleFactorsMatch(model, 'stored position model');
   assertTablesInsideContentFrame(model);
-  assert.match(model.layoutSignature, /floor-design-layout-v4/);
+  assert.match(model.layoutSignature, /floor-design-layout-v6/);
   assert.match(model.layoutSignature, /mode:source-position/);
   assert.match(model.layoutSignature, /t10@stored/);
 }
@@ -419,6 +419,88 @@ function checkAxisSpacingPreservesRowsAndColumns() {
   assert.ok(spacious.spacingMetrics.minimumVerticalTableGapMm >= 12);
 }
 
+function checkCenterAisleStaysEightMmWider() {
+  const state = {
+    guests: [],
+    tables: [
+      makeTable('head', '1桌'),
+      makeTable('t11', '11桌'),
+      makeTable('t12', '12桌'),
+      makeTable('t2', '2桌'),
+      makeTable('t3', '3桌'),
+      makeTable('t14', '14桌'),
+      makeTable('t4', '4桌'),
+    ],
+    tablePositions: {
+      head: { x: 795, y: 180 },
+      t11: { x: 115, y: 720 },
+      t12: { x: 455, y: 720 },
+      t2: { x: 1135, y: 720 },
+      t3: { x: 1475, y: 720 },
+      t14: { x: 455, y: 1090 },
+      t4: { x: 1135, y: 1090 },
+    },
+    unassignedGuestIds: [],
+    partyRows: [],
+  };
+  const base = buildFloorDesignLayoutModel(state, { autoSpacing: false });
+  const model = buildFloorDesignLayoutModel(state, {
+    minHorizontalTableGapMm: 25,
+    minVerticalTableGapMm: 14,
+  });
+  const baseById = Object.fromEntries(base.tables.map(table => [table.id, table]));
+  const byId = Object.fromEntries(model.tables.map(table => [table.id, table]));
+  const centerX = byId.head.printPosition.centerX;
+  const leftInnerDistance = centerX - byId.t12.printPosition.centerX;
+  const rightInnerDistance = byId.t2.printPosition.centerX - centerX;
+  const leftColumnGap = byId.t12.printPosition.centerX - byId.t11.printPosition.centerX;
+  const centerAisleGap = byId.t2.printPosition.centerX - byId.t12.printPosition.centerX;
+
+  assert.equal(
+    model.axisSpacing.horizontal.anchorCount,
+    1,
+    'A centered head table above the regular rows must be an independent horizontal anchor'
+  );
+  assert.equal(
+    byId.head.printPosition.centerX,
+    baseById.head.printPosition.centerX,
+    'Horizontal spacing must keep the centered head table fixed'
+  );
+  assert.ok(
+    Math.abs(leftInnerDistance - rightInnerDistance) <= 0.001,
+    '12桌 and 2桌 columns must move toward the center aisle symmetrically'
+  );
+  assert.ok(
+    Math.abs(centerAisleGap - leftColumnGap - 8) <= 0.001,
+    'The center aisle between 12桌 and 2桌 columns must stay 8 mm wider'
+  );
+  assert.equal(
+    model.axisSpacing.horizontal.actualMinimumGapMm,
+    25,
+    'A 25 mm horizontal setting must preserve 25 mm ordinary column gaps'
+  );
+  assert.equal(
+    model.axisSpacing.horizontal.actualCenterAisleGapMm,
+    33,
+    'A 25 mm horizontal setting must produce a fixed 33 mm center aisle'
+  );
+  assert.equal(
+    byId.t12.printPosition.centerX,
+    byId.t14.printPosition.centerX,
+    '12桌 vertical column must stay aligned after moving inward'
+  );
+  assert.equal(
+    byId.t2.printPosition.centerX,
+    byId.t4.printPosition.centerX,
+    '2桌 vertical column must stay aligned after moving inward'
+  );
+  assert.deepEqual(
+    model.tables.map(table => table.printPosition.radius),
+    base.tables.map(table => table.printPosition.radius),
+    'Moving the inner columns toward the center aisle must not resize tables'
+  );
+}
+
 function checkAutoSpacingPreservesCanvasTopology() {
   const guests = Array.from({ length: 16 }, (_, index) =>
     makeGuest(
@@ -507,6 +589,7 @@ checkCrowdedTablesStillUseNearbyLabels();
 checkOneTableUsesRegularLabelsWhenExplicitMainExists();
 checkOneTableUsesRegularLabelsWithoutExplicitMain();
 checkAxisSpacingPreservesRowsAndColumns();
+checkCenterAisleStaysEightMmWider();
 checkAutoSpacingPreservesCanvasTopology();
 checkEmptyStateDoesNotCrash();
 

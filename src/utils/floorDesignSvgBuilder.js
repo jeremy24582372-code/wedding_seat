@@ -251,12 +251,12 @@ function renderTable(table, hasExplicitMainTable, showTableOccupancy) {
 }
 
 function renderLegend(legendItems = []) {
+  const listWidth = 160;
+  const itemStep = legendItems.length > 0 ? listWidth / legendItems.length : 0;
   const items = legendItems.map((item, index) => {
     const visual = item.visual ?? {};
-    const col = index % 4;
-    const row = Math.floor(index / 4);
     return `
-      <g class="wfp-design-legend-item${item.used ? '' : ' wfp-design-legend-item--unused'}" transform="translate(${formatNumber(col * 27)} ${formatNumber(row * 5.4)})">
+      <g class="wfp-design-legend-item${item.used ? '' : ' wfp-design-legend-item--unused'}" transform="translate(${formatNumber(index * itemStep)} 0)">
         <circle class="wfp-design-legend-dot" r="1.25"
           style="--wfp-seat-fill:${cssValue(visual.printColor)};--wfp-seat-stroke:${cssValue(visual.floorBorder || visual.printColor)}"/>
         <text class="wfp-design-legend-text" x="3.2" y="0.9">${attr(item.label)}</text>
@@ -268,7 +268,7 @@ function renderLegend(legendItems = []) {
       <line class="wfp-design-legend-rule" x1="34" y1="273" x2="90" y2="273"/>
       <text class="wfp-design-legend-title" x="105" y="275">座位圖例</text>
       <line class="wfp-design-legend-rule" x1="120" y1="273" x2="176" y2="273"/>
-      <g class="wfp-design-legend-list" transform="translate(49 283)">
+      <g class="wfp-design-legend-list" data-layout="single-row" transform="translate(25 283)">
         ${items}
       </g>
     </g>`;

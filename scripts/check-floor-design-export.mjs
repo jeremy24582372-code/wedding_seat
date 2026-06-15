@@ -141,14 +141,20 @@ function checkSvgExportContract() {
   assert.match(svg, /aria-label="舞台"/, 'Stage ribbon accessibility label must use 舞台 only');
   assert.match(svg, />舞台</, 'Stage ribbon visible text must use 舞台 only');
   assert.doesNotMatch(svg, /主桌\s*\/\s*舞台/, 'Stage ribbon must not include legacy stage copy');
-  assert.match(svg, /font-size: 19\.5px;/, 'Couple heading must stay below the previous oversized export');
-  assert.match(svg, /font-size: 9\.4px;/, 'Chinese title must stay below the previous oversized export');
-  assert.match(svg, /font-size: 5\.6px;/, 'English subtitle must stay below the previous oversized export');
+  assert.match(svg, /\.wfp-design-couple\s*\{[\s\S]*?font-size: 15\.6px;/, 'Couple heading must stay compact');
+  assert.match(svg, /\.wfp-design-title\s*\{[\s\S]*?font-size: 7\.52px;/, 'Chinese title must stay compact');
+  assert.match(svg, /\.wfp-design-meta\s*\{[\s\S]*?font-size: 4\.6px;/, 'Export metadata must stay compact');
+  assert.doesNotMatch(svg, /WEDDING SEATING CHART/, 'Removed English subtitle must not return');
   assert.match(svg, /\.wfp-design-stage-text\s*\{[\s\S]*?font-size: 6\.2px;/, 'Stage label must stay compact');
   assert.match(svg, /font-size: 3\.2px;/, 'Regular table labels must stay compact');
   assert.match(svg, /\.wfp-design-legend-title\s*\{[\s\S]*?font-size: 5px;/, 'Legend title must stay compact');
   assert.match(svg, /\.wfp-design-legend-text\s*\{[\s\S]*?font-size: 3\.8px;/, 'Legend item text must stay compact');
-  assert.match(svg, /class="wfp-design-legend-list" transform="translate\(49 283\)"/, 'Legend list must stay below the expanded content frame');
+  assert.match(svg, /class="wfp-design-legend-list" data-layout="single-row" transform="translate\(25 283\)"/, 'Legend list must stay below the expanded content frame in one row');
+  assert.equal(
+    countMatches(svg, /class="wfp-design-legend-item(?: wfp-design-legend-item--unused)?" transform="translate\([^"]+ 0\)"/g),
+    artifact.legendItems.length,
+    'Every SVG legend item must stay on the same row'
+  );
   assert.doesNotMatch(svg, /--wfp-label-font-size:[^;"']+pt/, 'Seat labels must not emit pt units inside the SVG viewBox');
   assert.match(svg, /--wfp-label-font-size:2\.\d+px/, 'Seat labels must render at compact SVG user-unit size');
   assert.match(svg, /font-size="2\.\d+"/, 'Seat label text must include a compact presentation fallback');

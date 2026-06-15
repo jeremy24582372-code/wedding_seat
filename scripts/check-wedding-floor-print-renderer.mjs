@@ -79,19 +79,24 @@ const expectedSeatDotCount = floorDesignModel.tables.reduce(
 
 assert.match(html, /Jeremy &amp; Yuri/);
 assert.match(html, /婚 禮 桌 次 位 置 圖/);
-assert.match(html, /WEDDING SEATING CHART/);
+assert.doesNotMatch(html, /WEDDING SEATING CHART/, 'Removed English subtitle must not return');
 assert.match(html, /aria-label="舞台"/, 'Stage ribbon accessibility label must use 舞台 only');
 assert.match(html, />舞台</, 'Stage ribbon visible text must use 舞台 only');
 assert.doesNotMatch(html, /主桌\s*\/\s*舞台/, 'Stage ribbon must not include legacy stage copy');
 assert.match(html, /class="wfp-design-svg"/);
-assert.match(html, /font-size: 19\.5px;/, 'Couple heading must stay below the previous oversized export');
-assert.match(html, /font-size: 9\.4px;/, 'Chinese title must stay below the previous oversized export');
-assert.match(html, /font-size: 5\.6px;/, 'English subtitle must stay below the previous oversized export');
+assert.match(html, /\.wfp-design-couple\s*\{[\s\S]*?font-size: 15\.6px;/, 'Couple heading must stay compact');
+assert.match(html, /\.wfp-design-title\s*\{[\s\S]*?font-size: 7\.52px;/, 'Chinese title must stay compact');
+assert.match(html, /\.wfp-design-meta\s*\{[\s\S]*?font-size: 4\.6px;/, 'Export metadata must stay compact');
 assert.match(html, /\.wfp-design-stage-text\s*\{[\s\S]*?font-size: 6\.2px;/, 'Stage label must stay compact');
 assert.match(html, /font-size: 3\.2px;/, 'Regular table labels must stay compact');
 assert.match(html, /\.wfp-design-legend-title\s*\{[\s\S]*?font-size: 5px;/, 'Legend title must stay compact');
 assert.match(html, /\.wfp-design-legend-text\s*\{[\s\S]*?font-size: 3\.8px;/, 'Legend item text must stay compact');
-assert.match(html, /class="wfp-design-legend-list" transform="translate\(49 283\)"/, 'Legend list must stay below the expanded content frame');
+assert.match(html, /class="wfp-design-legend-list" data-layout="single-row" transform="translate\(25 283\)"/, 'Legend list must stay below the expanded content frame in one row');
+assert.equal(
+  countMatches(html, /class="wfp-design-legend-item(?: wfp-design-legend-item--unused)?" transform="translate\([^"]+ 0\)"/g),
+  6,
+  'Every rendered legend item must stay on the same row'
+);
 assert.doesNotMatch(html, /--wfp-label-font-size:[^;"']+pt/, 'Seat labels must not emit pt units inside the SVG viewBox');
 assert.match(html, /--wfp-label-font-size:2\.\d+px/, 'Seat labels must render at compact SVG user-unit size');
 assert.match(html, /font-size="2\.\d+"/, 'Seat label text must include a compact presentation fallback');
