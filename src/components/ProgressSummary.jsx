@@ -6,7 +6,6 @@ export default function ProgressSummary({ assignedSeats, seatTotal, tableCapacit
     <section className="progress-summary" aria-label="排座進度">
       <div className="progress-summary__header">
         <div>
-          <p className="dashboard-home__section-kicker">進度</p>
           <h2 className="dashboard-home__section-title">排座完成度</h2>
         </div>
         <strong className="progress-summary__value">{seatingRate}%</strong>

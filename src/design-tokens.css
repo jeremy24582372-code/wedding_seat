@@ -79,17 +79,18 @@
   --space-12: 3rem;
 
   /* Radius */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
+  --radius-sm: 8px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
   --radius-full: 9999px;
 
   /* Shadows */
-  --shadow-card: 0 1px 2px oklch(30% 0.03 60 / 0.06), 0 14px 34px oklch(30% 0.03 60 / 0.10);
-  --shadow-card-hover: 0 2px 4px oklch(30% 0.03 60 / 0.08), 0 18px 42px oklch(30% 0.03 60 / 0.14);
+  --shadow-card: 0 1px 2px oklch(30% 0.03 60 / 0.07);
+  --shadow-card-hover: 0 14px 34px oklch(30% 0.03 60 / 0.14);
   --shadow-drag: 0 20px 48px oklch(30% 0.03 60 / 0.18), 0 0 0 1px var(--color-accent);
   --shadow-glow: 0 8px 22px var(--color-accent-glow);
+  --focus-ring: 0 0 0 3px color-mix(in oklch, var(--color-accent), transparent 76%);
 
   /* Transitions */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);

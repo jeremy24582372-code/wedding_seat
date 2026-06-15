@@ -1,5 +1,7 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import GroupCard from './GroupCard';
+import MetricRail from './MetricRail';
+import PageHeader from './PageHeader';
 import { GROUP_PREFERENCES, findGuestGroupConflicts } from '../utils/guestGroups';
 import './GroupManager.css';
 
@@ -19,6 +21,7 @@ export default function GroupManager({
   const [notes, setNotes] = useState('');
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
+  const [createOpen, setCreateOpen] = useState(false);
   const deferredSearch = useDeferredValue(search);
 
   const guestById = useMemo(() => new Map(state.guests.map(guest => [guest.id, guest])), [state.guests]);
@@ -56,36 +59,49 @@ export default function GroupManager({
     setName('');
     setNotes('');
     setSelectedIds([]);
+    setCreateOpen(false);
   };
 
   return (
     <main className="group-manager" aria-label="群組與鎖定">
-      <section className="group-manager__header">
-        <div>
-          <p className="group-manager__kicker">群組關聯</p>
-          <h2 className="group-manager__title">管理同行群組、排座偏好與鎖定座位。</h2>
-        </div>
-        <div className="group-manager__actions">
-          <button className="btn btn-secondary" type="button" onClick={onGoToSeats}>
-            座位圖
-          </button>
-        </div>
-      </section>
+      <PageHeader
+        title="群組與鎖定"
+        description="整理同行關係、排座偏好與不應被自動排座移動的座位。"
+        status={groupConflicts.length > 0 ? `${groupConflicts.length} 項衝突待整理` : `${(state.guestGroups ?? []).length} 個群組`}
+        actions={(
+          <>
+            <button className="btn btn-secondary" type="button" onClick={onGoToSeats}>
+              座位圖
+            </button>
+            <button
+              className={`btn ${createOpen ? 'btn-secondary' : 'btn-primary'}`}
+              type="button"
+              onClick={() => setCreateOpen(open => !open)}
+              aria-expanded={createOpen}
+            >
+              {createOpen ? '收合建立表單' : '建立群組'}
+            </button>
+          </>
+        )}
+      />
 
-      <section className="group-manager__metric-grid" aria-label="群組統計">
-        <Metric label="群組數" value={(state.guestGroups ?? []).length} note={`${autoGroupCount} 組由人數自動建立`} />
-        <Metric label="鎖定座位" value={lockedCount} note="auto-seat 不會移動" />
-        <Metric label="同桌優先" value={(state.guestGroups ?? []).filter(group => group.preference === 'same-table').length} note="會進入自動排座分組" />
-        <Metric label="分開安排" value={(state.guestGroups ?? []).filter(group => group.preference === 'separate').length} note="auto-seat 會避免同桌" />
-        <Metric label="群組衝突" value={groupConflicts.length} note="同一賓客多重歸屬" />
-      </section>
+      <MetricRail
+        label="群組統計"
+        metrics={[
+          { label: '群組數', value: (state.guestGroups ?? []).length, note: `${autoGroupCount} 組由人數自動建立` },
+          { label: '鎖定座位', value: lockedCount, note: '自動排座不會移動', tone: lockedCount > 0 ? 'accent' : undefined },
+          { label: '同桌優先', value: (state.guestGroups ?? []).filter(group => group.preference === 'same-table').length, note: '會進入自動排座分組' },
+          { label: '分開安排', value: (state.guestGroups ?? []).filter(group => group.preference === 'separate').length, note: '自動排座會避免同桌' },
+          { label: '群組衝突', value: groupConflicts.length, note: '同一賓客多重歸屬', tone: groupConflicts.length > 0 ? 'warning' : undefined },
+        ]}
+      />
 
       {groupConflicts.length > 0 && (
         <section className="group-manager__conflicts" aria-label="群組衝突">
           <div className="group-manager__section-head">
             <div>
-              <p className="group-manager__kicker">需整理</p>
               <h3>同一賓客出現在多個群組</h3>
+              <p>請保留正確關係，移除重複歸屬。</p>
             </div>
           </div>
           <ul>
@@ -102,59 +118,61 @@ export default function GroupManager({
         </section>
       )}
 
-      <section className="group-manager__create" aria-label="建立群組">
-        <div className="group-manager__section-head">
-          <div>
-            <p className="group-manager__kicker">手動建立</p>
-            <h3>選取賓客建立群組</h3>
+      {createOpen && (
+        <section className="group-manager__create" aria-label="建立群組">
+          <div className="group-manager__section-head">
+            <div>
+              <h3>選取賓客建立群組</h3>
+              <p>建立後可設定同桌、鄰桌或分開安排。</p>
+            </div>
+            <button className="btn btn-primary" type="button" onClick={handleCreate} disabled={selectedIds.length === 0}>
+              建立選取群組
+            </button>
           </div>
-          <button className="btn btn-primary" type="button" onClick={handleCreate} disabled={selectedIds.length === 0}>
-            建立群組
-          </button>
-        </div>
-        <div className="group-manager__create-grid">
-          <label>
-            <span>群組名稱</span>
-            <input value={name} onChange={event => setName(event.target.value)} placeholder="例如主桌家人、同事 A 桌" />
-          </label>
-          <label>
-            <span>偏好</span>
-            <select value={preference} onChange={event => setPreference(event.target.value)}>
-              {GROUP_PREFERENCES.map(item => (
-                <option key={item.id} value={item.id}>{item.label}</option>
+          <div className="group-manager__create-grid">
+            <label>
+              <span>群組名稱</span>
+              <input value={name} onChange={event => setName(event.target.value)} placeholder="例如主桌家人、同事 A 桌" />
+            </label>
+            <label>
+              <span>偏好</span>
+              <select value={preference} onChange={event => setPreference(event.target.value)}>
+                {GROUP_PREFERENCES.map(item => (
+                  <option key={item.id} value={item.id}>{item.label}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>備註</span>
+              <input value={notes} onChange={event => setNotes(event.target.value)} placeholder="選填" />
+            </label>
+          </div>
+          <div className="group-manager__guest-picker">
+            <input
+              type="search"
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+              placeholder="搜尋姓名、分類、桌次或飲食"
+              aria-label="搜尋可加入群組的賓客"
+            />
+            <div className="group-manager__guest-list">
+              {visibleGuests.map(guest => (
+                <label className="group-manager__guest-option" key={guest.id}>
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.includes(guest.id)}
+                    onChange={() => toggleSelected(guest.id)}
+                  />
+                  <span>
+                    <strong>{guest.name}</strong>
+                    <small>{guest.category} · {guest.tableId ? tableById.get(guest.tableId)?.label : '未分配'}</small>
+                  </span>
+                </label>
               ))}
-            </select>
-          </label>
-          <label>
-            <span>備註</span>
-            <input value={notes} onChange={event => setNotes(event.target.value)} placeholder="選填" />
-          </label>
-        </div>
-        <div className="group-manager__guest-picker">
-          <input
-            type="search"
-            value={search}
-            onChange={event => setSearch(event.target.value)}
-            placeholder="搜尋姓名、分類、桌次或飲食"
-            aria-label="搜尋可加入群組的賓客"
-          />
-          <div className="group-manager__guest-list">
-            {visibleGuests.map(guest => (
-              <label className="group-manager__guest-option" key={guest.id}>
-                <input
-                  type="checkbox"
-                  checked={selectedIds.includes(guest.id)}
-                  onChange={() => toggleSelected(guest.id)}
-                />
-                <span>
-                  <strong>{guest.name}</strong>
-                  <small>{guest.category} · {guest.tableId ? tableById.get(guest.tableId)?.label : '未分配'}</small>
-                </span>
-              </label>
-            ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       <section className="group-manager__list" aria-label="現有群組">
         {(state.guestGroups ?? []).length === 0 ? (
@@ -179,15 +197,5 @@ export default function GroupManager({
         )}
       </section>
     </main>
-  );
-}
-
-function Metric({ label, value, note }) {
-  return (
-    <article className="group-manager__metric">
-      <span>{label}</span>
-      <strong>{value}</strong>
-      <small>{note}</small>
-    </article>
   );
 }

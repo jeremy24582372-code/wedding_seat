@@ -151,8 +151,42 @@ export default function App() {
   if (!fbReady) {
     return (
       <div className="fb-loading" role="status" aria-label="載入中">
-        <span className="fb-loading__spinner" />
-        <p>連線中…</p>
+        <div className="fb-loading__shell" aria-hidden="true">
+          <header className="fb-loading__header">
+            <span className="fb-loading__brand-mark" />
+            <div className="fb-loading__brand-copy">
+              <span />
+              <strong />
+            </div>
+            <span className="fb-loading__save" />
+            <span className="fb-loading__connection" />
+          </header>
+          <nav className="fb-loading__tabs">
+            <span />
+            <span />
+            <span />
+            <span />
+          </nav>
+          <main className="fb-loading__content">
+            <div className="fb-loading__title">
+              <strong />
+              <span />
+            </div>
+            <div className="fb-loading__metrics">
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+            </div>
+            <div className="fb-loading__panels">
+              <span />
+              <span />
+            </div>
+          </main>
+        </div>
+        <p>正在連線並載入排座資料…</p>
       </div>
     );
   }
@@ -270,8 +304,6 @@ export default function App() {
             <div className="planner-workspace seating-workspace">
               {/* Toolbar */}
               <Toolbar
-                stats={stats}
-                lastSaved={state.lastSaved}
                 onImport={handleImport}
                 onAddTable={addTable}
                 onOpenAddGuest={() => setShowAddGuest(true)}
@@ -295,7 +327,6 @@ export default function App() {
                 <div className="seating-workspace__status-metrics" aria-label="座位圖統計">
                   <span><b>{stats.unassignedSeats}</b> 未分配</span>
                   <span><b>{state.tables.filter(t => t.guestIds.filter(Boolean).length >= 10).length}</b> 滿桌</span>
-                  <span><b>{state.partyRows?.length ?? 0}</b> 來源列</span>
                 </div>
               </section>
 
@@ -335,7 +366,6 @@ export default function App() {
                       onRemove={removeTable}
                       onEdit={handleOpenEdit}
                       onDelete={removeGuest}
-                      onAddTable={addTable}
                       lockedAssignments={state.lockedAssignments ?? {}}
                     />
                   )}

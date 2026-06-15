@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import MetricRail from './MetricRail';
+import PageHeader from './PageHeader';
 import ProgressSummary from './ProgressSummary';
 import './DashboardHome.css';
 
@@ -27,6 +29,13 @@ export default function DashboardHome({
   const syncTimerRef = useRef(null);
   const mountedRef = useRef(true);
   const dashboard = useMemo(() => buildDashboardState(state, stats, firebaseStatus), [state, stats, firebaseStatus]);
+  const primaryAction = getPrimaryAction({
+    stats,
+    importLoading,
+    onImport,
+    onGoToSeats,
+    onExportFloorPDF,
+  });
 
   useEffect(() => () => {
     mountedRef.current = false;
@@ -50,39 +59,18 @@ export default function DashboardHome({
 
   return (
     <main className="dashboard-home" aria-label="總覽工作台">
-      <section className="dashboard-home__intro">
-        <div>
-          <p className="dashboard-home__kicker">婚禮排座工作台</p>
-          <h2 className="dashboard-home__title">先看進度，再進畫布。</h2>
-        </div>
-        <div className="dashboard-home__primary-actions" aria-label="主要操作">
-          <button className="btn btn-primary" type="button" onClick={onImport} disabled={importLoading}>
-            {importLoading ? '匯入中' : '匯入名單'}
+      <PageHeader
+        title="排座進度"
+        description="先處理未分配與同行例外，再進入座位圖微調與匯出。"
+        status={`${stats.assignedSeats}/${stats.seatTotal} 已安排`}
+        actions={(
+          <button className="btn btn-primary" type="button" onClick={primaryAction.onClick} disabled={primaryAction.disabled}>
+            {primaryAction.label}
           </button>
-          <button className="btn btn-secondary" type="button" onClick={onGoToSeats}>
-            前往座位圖
-          </button>
-          <button className="btn btn-secondary" type="button" onClick={onExportPDF}>
-            匯出座位表
-          </button>
-          <button className="btn btn-secondary" type="button" onClick={onExportFloorPDF}>
-            匯出桌次圖
-          </button>
-          <button className="btn btn-secondary" type="button" onClick={onExportFloorDesignPNG}>
-            匯出設計圖
-          </button>
-        </div>
-      </section>
+        )}
+      />
 
-      <section className="dashboard-home__metric-grid" aria-label="排座統計">
-        {dashboard.metrics.map(metric => (
-          <article className="dashboard-home__metric" key={metric.label}>
-            <span className="dashboard-home__metric-label">{metric.label}</span>
-            <strong className="dashboard-home__metric-value">{metric.value}</strong>
-            <span className="dashboard-home__metric-note">{metric.note}</span>
-          </article>
-        ))}
-      </section>
+      <MetricRail metrics={dashboard.metrics} label="排座統計" />
 
       <div className="dashboard-home__content-grid">
         <ProgressSummary
@@ -93,17 +81,12 @@ export default function DashboardHome({
 
         <section className="dashboard-home__panel dashboard-home__panel--actions" aria-label="快速操作">
           <div>
-            <p className="dashboard-home__section-kicker">下一步</p>
-            <h2 className="dashboard-home__section-title">快速處理</h2>
+            <h2 className="dashboard-home__section-title">其他操作</h2>
           </div>
           <div className="dashboard-home__action-list">
             <button className="dashboard-home__action" type="button" onClick={onOpenAddGuest}>
               <span>新增賓客</span>
               <small>手動補一位座位需求</small>
-            </button>
-            <button className="dashboard-home__action" type="button" onClick={onGoToSeats}>
-              <span>安排座位</span>
-              <small>{stats.unassignedSeats > 0 ? `尚有 ${stats.unassignedSeats} 位未分配` : '目前沒有未分配座位'}</small>
             </button>
             <button
               className="dashboard-home__action"
@@ -118,6 +101,14 @@ export default function DashboardHome({
               <span>匯出桌次圖</span>
               <small>交付場地的桌位位置圖</small>
             </button>
+            <button className="dashboard-home__action" type="button" onClick={onExportPDF}>
+              <span>匯出座位表</span>
+              <small>交付工作人員的賓客座位清單</small>
+            </button>
+            <button className="dashboard-home__action" type="button" onClick={onExportFloorDesignPNG}>
+              <span>匯出設計圖</span>
+              <small>產出可分享的婚禮桌次圖</small>
+            </button>
             <button className="dashboard-home__action" type="button" onClick={onExportFloorDesignPrompt}>
               <span>AI 生圖提示詞</span>
               <small>搭配設計圖做視覺美化</small>
@@ -127,7 +118,6 @@ export default function DashboardHome({
 
         <section className="dashboard-home__panel dashboard-home__panel--tasks" aria-label="待辦檢查">
           <div>
-            <p className="dashboard-home__section-kicker">檢查</p>
             <h2 className="dashboard-home__section-title">待處理項目</h2>
           </div>
           <ul className="dashboard-home__task-list">
@@ -145,7 +135,6 @@ export default function DashboardHome({
 
         <section className="dashboard-home__panel dashboard-home__panel--status" aria-label="系統摘要">
           <div>
-            <p className="dashboard-home__section-kicker">狀態</p>
             <h2 className="dashboard-home__section-title">同步與儲存</h2>
           </div>
           <dl className="dashboard-home__status-list">
@@ -166,6 +155,30 @@ export default function DashboardHome({
       </div>
     </main>
   );
+}
+
+function getPrimaryAction({ stats, importLoading, onImport, onGoToSeats, onExportFloorPDF }) {
+  if (stats.partyTotal === 0) {
+    return {
+      label: importLoading ? '匯入中' : '匯入名單',
+      onClick: onImport,
+      disabled: importLoading,
+    };
+  }
+
+  if (stats.unassignedSeats > 0) {
+    return {
+      label: `處理 ${stats.unassignedSeats} 位未分配`,
+      onClick: onGoToSeats,
+      disabled: false,
+    };
+  }
+
+  return {
+    label: '檢查並匯出桌次圖',
+    onClick: onExportFloorPDF,
+    disabled: false,
+  };
 }
 
 function buildDashboardState(state, stats, firebaseStatus) {

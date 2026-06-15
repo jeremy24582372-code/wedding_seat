@@ -42,14 +42,14 @@ export default function UnassignedPool({ guests, unassignedIds, lockedAssignment
       <div className="unassigned-pool__header">
         <div>
           <h2 className="unassigned-pool__title">未分配座位</h2>
-          <p className="unassigned-pool__subtitle">可拖曳到空座，也可拖回此區取消安排</p>
+          <p className="unassigned-pool__subtitle">
+            可拖曳到空座，也可拖回此區取消安排
+            {visiblePartyCount > 0 ? ` · 目前顯示 ${visiblePartyCount} 組同行` : ''}
+          </p>
         </div>
-        <div className="unassigned-pool__counts" aria-label="未分配統計">
-          <span className="unassigned-pool__count">{unassignedIds.length} 位</span>
-          {visiblePartyCount > 0 && (
-            <span className="unassigned-pool__party-count">{visiblePartyCount} 組同行</span>
-          )}
-        </div>
+        <span className="unassigned-pool__count" aria-label={`${unassignedIds.length} 位未分配`}>
+          {unassignedIds.length} 位
+        </span>
       </div>
 
       {/* Filters */}

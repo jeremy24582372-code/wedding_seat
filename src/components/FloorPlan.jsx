@@ -37,13 +37,13 @@ export default function FloorPlan({
   onRemove,
   onEdit,
   onDelete,
-  onAddTable,
   lockedAssignments = {},
 }) {
   // ── Inline rename state ───────────────────────────────────────
   const [renamingTableId, setRenamingTableId] = useState(null);
   const [renameDraft, setRenameDraft]         = useState('');
   const renameInputRef = useRef(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [tableLockState, setTableLockState] = useState({ locked: false, version: 0 });
   const tablesLocked = tableLockState.locked;
   const tableLockVersion = tableLockState.version;
@@ -102,6 +102,34 @@ export default function FloorPlan({
     onSelectTableFromPointer: selectTableFromPointer,
   });
 
+  const selectedTableCount = tables.reduce(
+    (count, table) => count + (selectedTableIds.has(table.id) ? 1 : 0),
+    0,
+  );
+  const canAlignSelectedTables = selectedTableCount >= 2 && !tablesLocked;
+
+  const alignSelectedTables = useCallback((axis) => {
+    if (tablesLocked) return;
+
+    const selectedTables = tables
+      .map((table, index) => ({ table, position: getPos(table, index) }))
+      .filter(({ table }) => selectedTableIds.has(table.id));
+
+    if (selectedTables.length < 2) return;
+
+    const targetCoordinate = Math.round(
+      selectedTables.reduce((sum, { position }) => sum + position[axis], 0)
+        / selectedTables.length,
+    );
+
+    selectedTables.forEach(({ table, position }) => {
+      onUpdatePosition(table.id, {
+        ...position,
+        [axis]: targetCoordinate,
+      });
+    });
+  }, [getPos, onUpdatePosition, selectedTableIds, tables, tablesLocked]);
+
   // ── Rename helpers ────────────────────────────────────────────
   const startRename = useCallback((e, table) => {
     e.stopPropagation();
@@ -132,6 +160,7 @@ export default function FloorPlan({
       {/* ── Controls overlay ─────────────────────────── */}
       <div className="floor-plan__controls floor-plan__control-panel" aria-label="場地視圖控制">
         <div className="floor-plan__control-group" aria-label="縮放與視角">
+          <span className="floor-plan__control-label">視角</span>
           <button
             className="floor-plan__ctrl-btn"
             onClick={zoomIn}
@@ -152,6 +181,7 @@ export default function FloorPlan({
           >⌂</button>
         </div>
         <div className="floor-plan__control-group" aria-label="吸附與輔助線">
+          <span className="floor-plan__control-label">排列</span>
           <button
             className={`floor-plan__ctrl-btn${snapEnabled ? ' floor-plan__ctrl-btn--active' : ''}`}
             onClick={() => setSnapEnabled(s => !s)}
@@ -167,7 +197,25 @@ export default function FloorPlan({
             aria-pressed={guidesEnabled}
           >線</button>
         </div>
+        <div className="floor-plan__control-group" aria-label="選取桌子對齊">
+          <span className="floor-plan__control-label">對齊</span>
+          <button
+            className="floor-plan__ctrl-btn floor-plan__ctrl-btn--wide"
+            onClick={() => alignSelectedTables('y')}
+            disabled={!canAlignSelectedTables}
+            title={canAlignSelectedTables ? '水平對齊選取桌子' : '請先選取至少兩張未鎖定桌子'}
+            aria-label="水平對齊選取桌子"
+          >水平</button>
+          <button
+            className="floor-plan__ctrl-btn floor-plan__ctrl-btn--wide"
+            onClick={() => alignSelectedTables('x')}
+            disabled={!canAlignSelectedTables}
+            title={canAlignSelectedTables ? '垂直對齊選取桌子' : '請先選取至少兩張未鎖定桌子'}
+            aria-label="垂直對齊選取桌子"
+          >垂直</button>
+        </div>
         <div className="floor-plan__control-group" aria-label="桌子鎖定">
+          <span className="floor-plan__control-label">安全</span>
           <button
             className={`floor-plan__ctrl-btn${tablesLocked ? ' floor-plan__ctrl-btn--active' : ''}`}
             onClick={toggleTablesLocked}
@@ -176,38 +224,39 @@ export default function FloorPlan({
             aria-pressed={tablesLocked}
           >鎖</button>
         </div>
-        {onAddTable && (
-          <button
-            className="floor-plan__ctrl-btn floor-plan__ctrl-btn--wide"
-            onClick={onAddTable}
-            disabled={tablesLocked}
-            title={tablesLocked ? '桌子已鎖定，請先解鎖再加桌' : '新增桌次'}
-            aria-label={tablesLocked ? '桌子已鎖定，請先解鎖再加桌' : '新增桌次'}
-          >
-            加桌
-          </button>
-        )}
         <span className="floor-plan__zoom-label">{Math.round(zoom * 100)}%</span>
       </div>
 
-      <div className="floor-plan__mode-panel" aria-label="畫布模式狀態">
-        <span className={`floor-plan__mode-chip${snapEnabled ? ' floor-plan__mode-chip--active' : ''}`}>
-          格線吸附 {snapEnabled ? '開' : '關'}
-        </span>
-        <span className={`floor-plan__mode-chip${guidesEnabled ? ' floor-plan__mode-chip--active' : ''}`}>
-          輔助線 {guidesEnabled ? '開' : '關'}
-        </span>
-        <span className={`floor-plan__mode-chip${tablesLocked ? ' floor-plan__mode-chip--active' : ''}`}>
-          桌子鎖定 {tablesLocked ? '開' : '關'}
-        </span>
-      </div>
-
-      {/* ── Legend ───────────────────────────────────── */}
-      <div className="floor-plan__legend" aria-label="圖例">
-        <span className="floor-plan__legend-tip">空白處拖曳框選 · Ctrl 點選複選 · 滾輪上下捲動</span>
-        <span className="floor-plan__legend-tip">
-          {tablesLocked ? '桌子已鎖定 · 不能移動或刪桌 · 可安心拖曳賓客' : '桌名拖曳移桌 · 多選可一起移動'}
-        </span>
+      <div className="floor-plan__help">
+        <button
+          className="floor-plan__help-trigger"
+          type="button"
+          onClick={() => setHelpOpen(open => !open)}
+          aria-expanded={helpOpen}
+          aria-controls="floor-plan-help-panel"
+        >
+          {helpOpen ? '收合操作說明' : '操作說明'}
+        </button>
+        {helpOpen && (
+          <div className="floor-plan__help-panel" id="floor-plan-help-panel">
+            <strong>畫布操作</strong>
+            <p>空白處拖曳框選；Ctrl 點選複選；拖曳桌名移動桌次。</p>
+            <dl>
+              <div>
+                <dt>格線吸附</dt>
+                <dd>{snapEnabled ? '開啟' : '關閉'}</dd>
+              </div>
+              <div>
+                <dt>智慧輔助線</dt>
+                <dd>{guidesEnabled ? '開啟' : '關閉'}</dd>
+              </div>
+              <div>
+                <dt>桌子位置</dt>
+                <dd>{tablesLocked ? '已鎖定，可安心拖曳賓客' : '可移動與刪除'}</dd>
+              </div>
+            </dl>
+          </div>
+        )}
       </div>
 
       {/* ── Scrollable viewport ───────────────────────── */}
@@ -272,7 +321,7 @@ export default function FloorPlan({
           {/* ── Multi-select tip ── */}
           {selectedTableIds.size > 0 && (
             <div className="floor-plan__select-tip">
-              已選 {selectedTableIds.size} 桌｜拖曳任一選取桌次可一起移動
+              已選 {selectedTableIds.size} 桌｜可一起移動或使用對齊功能
             </div>
           )}
 
