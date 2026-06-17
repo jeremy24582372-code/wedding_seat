@@ -28,6 +28,9 @@ const EXPORT_MODE = {
 
 const LAYOUT_MODE_SOURCE_POSITION = 'source-position';
 const LAYOUT_MODE_ALIGNED_GRID = 'aligned-grid';
+const PREVIEW_ZOOM_MIN = 0.75;
+const PREVIEW_ZOOM_MAX = 2.5;
+const PREVIEW_ZOOM_STEP = 0.25;
 
 const DEFAULT_PREVIEW_SETTINGS = {
   layoutMode: LAYOUT_MODE_ALIGNED_GRID,
@@ -48,6 +51,7 @@ export default function FloorDesignExportModal({ state, mode = 'pdf', onClose })
   const [labelOverrides, setLabelOverrides] = useState({});
   const [activeDrag, setActiveDrag] = useState(null);
   const [isExporting, setIsExporting] = useState(false);
+  const [previewZoom, setPreviewZoom] = useState(1);
   const labelOverrideCount = Object.keys(labelOverrides).length;
   const isStale = preview && (
     preview.settings.layoutMode !== draftSettings.layoutMode ||
@@ -246,6 +250,10 @@ export default function FloorDesignExportModal({ state, mode = 'pdf', onClose })
   const handleResetLabelOverrides = () => {
     setActiveDrag(null);
     applyLabelOverrides({});
+  };
+
+  const changePreviewZoom = delta => {
+    setPreviewZoom(current => clampPreviewZoom(current + delta));
   };
 
   return (
@@ -454,15 +462,44 @@ export default function FloorDesignExportModal({ state, mode = 'pdf', onClose })
 
           <section className="floor-export-modal__preview" aria-label="桌次圖預覽">
             {preview ? (
-              <div
-                ref={previewPaperRef}
-                className={activeDrag ? 'floor-export-modal__paper is-dragging-label' : 'floor-export-modal__paper'}
-                onPointerDown={handlePreviewPointerDown}
-                onPointerMove={handlePreviewPointerMove}
-                onPointerUp={handlePreviewPointerEnd}
-                onPointerCancel={handlePreviewPointerEnd}
-                dangerouslySetInnerHTML={{ __html: preview.artifact.svg }}
-              />
+              <>
+                <div className="floor-export-modal__zoom-controls" aria-label="預覽圖縮放控制">
+                  <button
+                    type="button"
+                    onClick={() => changePreviewZoom(-PREVIEW_ZOOM_STEP)}
+                    disabled={previewZoom <= PREVIEW_ZOOM_MIN}
+                    aria-label="縮小預覽圖"
+                  >
+                    －
+                  </button>
+                  <output aria-label="目前預覽圖縮放比例">{Math.round(previewZoom * 100)}%</output>
+                  <button
+                    type="button"
+                    onClick={() => changePreviewZoom(PREVIEW_ZOOM_STEP)}
+                    disabled={previewZoom >= PREVIEW_ZOOM_MAX}
+                    aria-label="放大預覽圖"
+                  >
+                    ＋
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewZoom(1)}
+                    disabled={previewZoom === 1}
+                  >
+                    重置
+                  </button>
+                </div>
+                <div
+                  ref={previewPaperRef}
+                  className={activeDrag ? 'floor-export-modal__paper is-dragging-label' : 'floor-export-modal__paper'}
+                  style={{ '--floor-preview-zoom': previewZoom }}
+                  onPointerDown={handlePreviewPointerDown}
+                  onPointerMove={handlePreviewPointerMove}
+                  onPointerUp={handlePreviewPointerEnd}
+                  onPointerCancel={handlePreviewPointerEnd}
+                  dangerouslySetInnerHTML={{ __html: preview.artifact.svg }}
+                />
+              </>
             ) : (
               <div className="floor-export-modal__empty">
                 <strong>尚未產生預覽</strong>
@@ -589,6 +626,10 @@ function clampLabelOverridePoint(point, labelBox, frame) {
 function clamp(value, min, max) {
   if (max < min) return min;
   return Math.min(Math.max(value, min), max);
+}
+
+function clampPreviewZoom(value) {
+  return Math.min(PREVIEW_ZOOM_MAX, Math.max(PREVIEW_ZOOM_MIN, value));
 }
 
 function roundPreviewPoint(value) {

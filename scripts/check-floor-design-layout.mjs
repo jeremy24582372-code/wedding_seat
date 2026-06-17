@@ -174,7 +174,7 @@ function checkStoredPositionsRemainSourceOfTruth() {
   assertAllPairScaleFactorsMatch(model, 'stored position model');
   assertAllPairVectorsUseUniformTransform(model, 'stored position model');
   assertTablesInsideContentFrame(model);
-  assert.match(model.layoutSignature, /floor-design-layout-v6/);
+  assert.match(model.layoutSignature, /floor-design-layout-v8/);
   assert.match(model.layoutSignature, /mode:source-position/);
   assert.match(model.layoutSignature, /t10@stored/);
 }
@@ -303,6 +303,7 @@ function checkSeatDotsAndGuestPayloadStayAttachedToTables() {
     assert.equal(typeof dot.printPoint.y, 'number');
   });
   table.seatLabels.forEach(label => {
+    assert.ok(Number.isFinite(label.cornerRadius), `${label.guestName} label must expose its rounded border radius`);
     assert.ok(label.distance.withinLimit, `${label.guestName} label must stay close to the seat dot`);
     assert.ok(label.distance.edgeDistance <= label.distance.edgeMax, `${label.guestName} edge distance too large`);
     assert.ok(label.distance.centerDistance <= label.distance.centerMax, `${label.guestName} center distance too large`);

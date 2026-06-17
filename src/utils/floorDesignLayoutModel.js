@@ -33,7 +33,7 @@ export const FLOOR_DESIGN_SOURCE_TABLE_GEOMETRY = {
   seatRadius: 26,
 };
 
-const SIGNATURE_VERSION = 'floor-design-layout-v6';
+const SIGNATURE_VERSION = 'floor-design-layout-v8';
 const MIN_FIT_EXTENT = 1;
 const DEFAULT_MIN_TABLE_GAP_MM = 4;
 const DEFAULT_GUEST_NAME_FONT_SCALE = 1;
@@ -751,6 +751,62 @@ function nearestPointOnBox(point, box) {
   };
 }
 
+function labelBoxCornerRadius(labelBox) {
+  const requestedRadius = Math.max(2.1, labelBox.height / 2);
+  return round(Math.min(requestedRadius, labelBox.width / 2, labelBox.height / 2));
+}
+
+function nearestPointOnRoundedBox(point, box, cornerRadius = 0) {
+  const radius = Math.min(
+    Math.max(0, cornerRadius),
+    box.width / 2,
+    box.height / 2
+  );
+
+  if (radius <= 0.001) return nearestPointOnBox(point, box);
+
+  const minX = box.x;
+  const minY = box.y;
+  const maxX = box.x + box.width;
+  const maxY = box.y + box.height;
+  const nearest = nearestPointOnBox(point, box);
+  const inLeftArc = nearest.x < minX + radius;
+  const inRightArc = nearest.x > maxX - radius;
+  const inTopArc = nearest.y < minY + radius;
+  const inBottomArc = nearest.y > maxY - radius;
+  let cornerCenter = null;
+
+  if (inLeftArc && inTopArc) {
+    cornerCenter = { x: minX + radius, y: minY + radius };
+  } else if (inRightArc && inTopArc) {
+    cornerCenter = { x: maxX - radius, y: minY + radius };
+  } else if (inRightArc && inBottomArc) {
+    cornerCenter = { x: maxX - radius, y: maxY - radius };
+  } else if (inLeftArc && inBottomArc) {
+    cornerCenter = { x: minX + radius, y: maxY - radius };
+  }
+
+  if (!cornerCenter) return nearest;
+
+  let dx = point.x - cornerCenter.x;
+  let dy = point.y - cornerCenter.y;
+  let distance = Math.hypot(dx, dy);
+
+  if (distance <= 0.001) {
+    const center = labelCenter(box);
+    dx = point.x - center.x;
+    dy = point.y - center.y;
+    distance = Math.hypot(dx, dy);
+  }
+
+  if (distance <= 0.001) return nearest;
+
+  return {
+    x: cornerCenter.x + (dx / distance) * radius,
+    y: cornerCenter.y + (dy / distance) * radius,
+  };
+}
+
 function labelCenter(labelBox) {
   return {
     x: labelBox.x + labelBox.width / 2,
@@ -758,18 +814,64 @@ function labelCenter(labelBox) {
   };
 }
 
-function distanceMetrics(seatPoint, labelBox) {
-  const nearest = nearestPointOnBox(seatPoint, labelBox);
+function distanceMetrics(
+  seatPoint,
+  labelBox,
+  dotRadius = 0,
+  cornerRadius = labelBoxCornerRadius(labelBox)
+) {
+  const nearest = nearestPointOnRoundedBox(seatPoint, labelBox, cornerRadius);
   const center = labelCenter(labelBox);
-  const connectorLength = Math.hypot(nearest.x - seatPoint.x, nearest.y - seatPoint.y);
+  let dx = seatPoint.x - nearest.x;
+  let dy = seatPoint.y - nearest.y;
+  let edgeToCenterLength = Math.hypot(dx, dy);
+
+  if (edgeToCenterLength <= 0.001) {
+    dx = seatPoint.x - center.x;
+    dy = seatPoint.y - center.y;
+    edgeToCenterLength = Math.hypot(dx, dy);
+  }
+
+  if (edgeToCenterLength <= 0.001) {
+    dx = 0;
+    dy = -1;
+    edgeToCenterLength = 1;
+  }
+
+  const ux = dx / edgeToCenterLength;
+  const uy = dy / edgeToCenterLength;
+  const dotEdgeOffset = Math.min(
+    Math.max(0, dotRadius),
+    edgeToCenterLength
+  );
+  const dotEdgePoint = {
+    x: seatPoint.x - ux * dotEdgeOffset,
+    y: seatPoint.y - uy * dotEdgeOffset,
+  };
+  const connectorLength = Math.hypot(
+    dotEdgePoint.x - nearest.x,
+    dotEdgePoint.y - nearest.y
+  );
+  const centerToDotEdgeLength = Math.max(
+    0,
+    Math.hypot(center.x - seatPoint.x, center.y - seatPoint.y) - dotEdgeOffset
+  );
 
   return {
     nearestPoint: {
       x: round(nearest.x),
       y: round(nearest.y),
     },
+    labelEdgePoint: {
+      x: round(nearest.x),
+      y: round(nearest.y),
+    },
+    dotEdgePoint: {
+      x: round(dotEdgePoint.x),
+      y: round(dotEdgePoint.y),
+    },
     edgeDistance: round(connectorLength),
-    centerDistance: round(Math.hypot(center.x - seatPoint.x, center.y - seatPoint.y)),
+    centerDistance: round(centerToDotEdgeLength),
     connectorLength: round(connectorLength),
   };
 }
@@ -855,6 +957,15 @@ function isMainTableLabel(label, hasExplicitMainTable = false) {
   return isExplicitMainTableLabel(label) || (hasExplicitMainTable && normalized === '主桌');
 }
 
+function visibleLeaderLimits(tableKind) {
+  const limits = LABEL_DISTANCE_LIMITS[tableKind] ?? LABEL_DISTANCE_LIMITS.regular;
+
+  return {
+    ...limits,
+    edgeMax: Math.max(limits.edgeMax, limits.connectorMax),
+  };
+}
+
 function buildSeatLabels(
   table,
   seatDots,
@@ -866,7 +977,7 @@ function buildSeatLabels(
 ) {
   const tableKind = isMainTableLabel(table.label, hasExplicitMainTable) ? 'main' : 'regular';
   const gap = tableKind === 'main' ? 1.4 : 1.2;
-  const limits = LABEL_DISTANCE_LIMITS[tableKind] ?? LABEL_DISTANCE_LIMITS.regular;
+  const limits = visibleLeaderLimits(tableKind);
 
   return table.seats
     .filter(seat => !seat.isEmpty)
@@ -887,7 +998,13 @@ function buildSeatLabels(
         rawLabelBox,
         contentFrame
       );
-      const distance = distanceMetrics(seatDot.printPoint, labelBox);
+      const cornerRadius = labelBoxCornerRadius(labelBox);
+      const distance = distanceMetrics(
+        seatDot.printPoint,
+        labelBox,
+        seatDot.dotRadius,
+        cornerRadius
+      );
 
       return {
         guestId: seat.guestId,
@@ -898,14 +1015,15 @@ function buildSeatLabels(
         seatNumber: seat.seatNumber,
         localSector: manualPosition ? 'manual' : sector,
         labelBox,
+        cornerRadius,
         textFit,
         seatPoint: seatDot.printPoint,
         manualPosition: Boolean(manualPosition),
         connector: {
-          fromX: seatDot.printPoint.x,
-          fromY: seatDot.printPoint.y,
-          toX: distance.nearestPoint.x,
-          toY: distance.nearestPoint.y,
+          fromX: distance.labelEdgePoint.x,
+          fromY: distance.labelEdgePoint.y,
+          toX: distance.dotEdgePoint.x,
+          toY: distance.dotEdgePoint.y,
           bendPoints: [],
           length: distance.connectorLength,
           dotRadius: seatDot.dotRadius,

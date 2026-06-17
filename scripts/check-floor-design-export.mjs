@@ -90,6 +90,84 @@ function assertNoUnknownSvgNamedEntities(svg) {
   );
 }
 
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function assertAlmostEqual(actual, expected, message) {
+  assert.ok(
+    Math.abs(actual - expected) <= 0.001,
+    `${message}: expected ${expected}, got ${actual}`
+  );
+}
+
+function parsePathNumbers(svg, className, guestId) {
+  const number = '(-?\\d+(?:\\.\\d+)?)';
+  const pattern = new RegExp(
+    `<path class="${className}\\b[^"]*"\\s+data-guest-id="${escapeRegExp(guestId)}"\\s+d="M\\s+${number}\\s+${number}\\s+L\\s+${number}\\s+${number}(?:\\s+L\\s+${number}\\s+${number}\\s+Z)?"/>`
+  );
+  const match = svg.match(pattern);
+
+  assert.ok(match, `${className} path must render for ${guestId}`);
+
+  return match.slice(1).filter(Boolean).map(Number);
+}
+
+function nearlyEqual(actual, expected, tolerance = 0.004) {
+  return Math.abs(actual - expected) <= tolerance;
+}
+
+function between(value, min, max, tolerance = 0.004) {
+  return value >= min - tolerance && value <= max + tolerance;
+}
+
+function assertConnectorStartsOnRoundedLabel(label) {
+  const radius = Number(label.cornerRadius ?? 0);
+  const box = label.labelBox;
+  const point = {
+    x: label.connector.fromX,
+    y: label.connector.fromY,
+  };
+  const minX = box.x;
+  const minY = box.y;
+  const maxX = box.x + box.width;
+  const maxY = box.y + box.height;
+  const leftArcX = minX + radius;
+  const rightArcX = maxX - radius;
+  const topArcY = minY + radius;
+  const bottomArcY = maxY - radius;
+  const onStraightEdge =
+    (nearlyEqual(point.y, minY) && between(point.x, leftArcX, rightArcX)) ||
+    (nearlyEqual(point.y, maxY) && between(point.x, leftArcX, rightArcX)) ||
+    (nearlyEqual(point.x, minX) && between(point.y, topArcY, bottomArcY)) ||
+    (nearlyEqual(point.x, maxX) && between(point.y, topArcY, bottomArcY));
+  const cornerCenters = [
+    { x: leftArcX, y: topArcY, xMin: minX, xMax: leftArcX, yMin: minY, yMax: topArcY },
+    { x: rightArcX, y: topArcY, xMin: rightArcX, xMax: maxX, yMin: minY, yMax: topArcY },
+    { x: rightArcX, y: bottomArcY, xMin: rightArcX, xMax: maxX, yMin: bottomArcY, yMax: maxY },
+    { x: leftArcX, y: bottomArcY, xMin: minX, xMax: leftArcX, yMin: bottomArcY, yMax: maxY },
+  ];
+  const onCornerArc = cornerCenters.some(center =>
+    between(point.x, center.xMin, center.xMax) &&
+    between(point.y, center.yMin, center.yMax) &&
+    nearlyEqual(Math.hypot(point.x - center.x, point.y - center.y), radius)
+  );
+  const startsAtInvisibleBoxCorner =
+    (nearlyEqual(point.x, minX) || nearlyEqual(point.x, maxX)) &&
+    (nearlyEqual(point.y, minY) || nearlyEqual(point.y, maxY));
+
+  assert.ok(radius > 0, `${label.guestName} label must expose a positive rounded border radius`);
+  assert.ok(
+    onStraightEdge || onCornerArc,
+    `${label.guestName} connector must start on the visible rounded label border`
+  );
+  assert.equal(
+    startsAtInvisibleBoxCorner,
+    false,
+    `${label.guestName} connector must not start from an invisible label bbox corner`
+  );
+}
+
 function checkSvgExportContract() {
   const artifact = buildFloorDesignSvgExport(exportState, {
     date: new Date(2026, 5, 10),
@@ -218,6 +296,17 @@ function checkSvgExportContract() {
   layoutModel.tables.flatMap(tableLayout => tableLayout.seatLabels).forEach(label => {
     assert.ok(label.distance.withinLimit, `${label.guestName} label must stay near its seat dot`);
     assert.ok(label.connector.length <= label.distance.connectorMax, `${label.guestName} connector must not become long`);
+
+    if (label.connector.length > 0.01) {
+      const connectorPoints = parsePathNumbers(svg, 'wfp-seat-connector', label.guestId);
+      const arrowPoints = parsePathNumbers(svg, 'wfp-seat-arrow', label.guestId);
+
+      assertAlmostEqual(connectorPoints[0], label.connector.fromX, `${label.guestName} connector must start at label edge X`);
+      assertAlmostEqual(connectorPoints[1], label.connector.fromY, `${label.guestName} connector must start at label edge Y`);
+      assertAlmostEqual(arrowPoints[2], label.connector.toX, `${label.guestName} arrow tip must end at seat edge X`);
+      assertAlmostEqual(arrowPoints[3], label.connector.toY, `${label.guestName} arrow tip must end at seat edge Y`);
+      assertConnectorStartsOnRoundedLabel(label);
+    }
   });
 
   return artifact;

@@ -363,10 +363,64 @@
   min-height: 0;
   overflow: auto;
   padding: var(--space-4);
+  position: relative;
+}
+
+.floor-export-modal__zoom-controls {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  width: max-content;
+  margin: 0 0 var(--space-3) auto;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklch, var(--color-bg-card), white 12%);
+  box-shadow: 0 8px 24px oklch(0% 0 0 / 0.12);
+}
+
+.floor-export-modal__zoom-controls button,
+.floor-export-modal__zoom-controls output {
+  min-width: 38px;
+  height: 32px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 800;
+}
+
+.floor-export-modal__zoom-controls button {
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.floor-export-modal__zoom-controls button:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  background: color-mix(in oklch, var(--color-accent), white 88%);
+  color: var(--color-accent);
+}
+
+.floor-export-modal__zoom-controls button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.floor-export-modal__zoom-controls output {
+  min-width: 52px;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
 }
 
 .floor-export-modal__paper {
-  width: min(560px, 100%);
+  width: min(calc(560px * var(--floor-preview-zoom, 1)), calc(100% * var(--floor-preview-zoom, 1)));
   margin: 0 auto;
   border-radius: var(--radius-sm);
   box-shadow: 0 16px 48px oklch(0% 0 0 / 0.22);

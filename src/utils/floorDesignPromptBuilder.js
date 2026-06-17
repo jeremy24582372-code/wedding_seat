@@ -33,6 +33,7 @@ export function buildFloorDesignPrompt(state, layoutModel, options = {}) {
 
     // --- 2. Layout reference ---
     'Use the attached seating chart image as the layout reference.',
+    ...FLOOR_DESIGN_PROMPT_REQUIRED_PHRASES.map(phrase => `- ${phrase}`),
     'Preserve the exact relative table positions and overall proportions from the reference.',
     'Do not rearrange tables into a new grid or move individual tables.',
     '',
@@ -74,6 +75,7 @@ export function buildFloorDesignPrompt(state, layoutModel, options = {}) {
     '- Text must be legible (minimum ~6pt equivalent), no overlapping between adjacent labels.',
     '- Do not move names into side lists. Do not create long connector lines.',
     '- Do not invent, remove, or rename any guest.',
+    '- Unassigned guests must remain in the exported guest list only.',
     '',
 
     // --- 7. Category legend ---

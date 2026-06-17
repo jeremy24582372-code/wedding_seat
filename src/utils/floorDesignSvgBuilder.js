@@ -179,30 +179,27 @@ function buildConnectorGeometry(connector) {
 
   const ux = dx / length;
   const uy = dy / length;
-  const dotRadius = Math.max(0, Number(connector?.dotRadius ?? 0));
-  const lineStartOffset = Math.min(
-    Math.max(0.24, dotRadius * 0.86),
-    Math.max(0, length - 0.28)
+  const arrowLength = Math.min(
+    1.08,
+    Math.max(0.42, length * 0.48),
+    Math.max(0.18, length * 0.82)
   );
-  const availableLength = Math.max(0, length - lineStartOffset);
-  const arrowLength = Math.min(1.18, Math.max(0.72, availableLength * 0.5));
   const arrowWidth = Math.min(0.98, Math.max(0.64, arrowLength * 0.84));
   const perpX = -uy;
   const perpY = ux;
-  const arrowBaseInset = Math.min(0.52, Math.max(0.28, length * 0.08));
   const arrowBase = {
-    x: to.x + ux * arrowBaseInset,
-    y: to.y + uy * arrowBaseInset,
+    x: to.x - ux * arrowLength,
+    y: to.y - uy * arrowLength,
   };
   const arrowTip = {
-    x: arrowBase.x - ux * arrowLength,
-    y: arrowBase.y - uy * arrowLength,
+    x: to.x,
+    y: to.y,
   };
 
   return {
     lineStart: {
-      x: from.x + ux * lineStartOffset,
-      y: from.y + uy * lineStartOffset,
+      x: from.x,
+      y: from.y,
     },
     lineEnd: arrowBase,
     arrowTip,
@@ -231,6 +228,7 @@ function renderSeatConnector(label, variant) {
         data-guest-id="${attr(label.guestId)}"
         d="M ${formatNumber(geometry.lineStart.x)} ${formatNumber(geometry.lineStart.y)} L ${formatNumber(geometry.lineEnd.x)} ${formatNumber(geometry.lineEnd.y)}"/>
       <path class="wfp-seat-arrow wfp-seat-arrow--${variant}"
+        data-guest-id="${attr(label.guestId)}"
         d="M ${formatNumber(geometry.arrowBaseA.x)} ${formatNumber(geometry.arrowBaseA.y)} L ${formatNumber(geometry.arrowTip.x)} ${formatNumber(geometry.arrowTip.y)} L ${formatNumber(geometry.arrowBaseB.x)} ${formatNumber(geometry.arrowBaseB.y)} Z"/>
     </g>`;
 }
@@ -241,7 +239,7 @@ function renderSeatLabel(label, variant) {
   const lines = textLines(label);
   const fontSize = label.textFit?.fontSizePt ?? (variant === 'main' ? 6.6 : 5.8);
   const fontSizeUnit = formatNumber(ptToSvgUserUnit(fontSize));
-  const cornerRadius = Math.max(2.1, label.labelBox.height / 2);
+  const cornerRadius = Number(label.cornerRadius ?? Math.max(2.1, label.labelBox.height / 2));
 
   return `
     <g class="wfp-seat-label wfp-seat-label--${variant} wfp-seat-label--${label.localSector}"
@@ -307,10 +305,10 @@ function renderTable(table, hasExplicitMainTable, showTableOccupancy) {
       data-table-label="${attr(table.label)}"
       data-position-source="${attr(table.positionSource)}">
       ${dots}
+      ${connectors}
       ${renderTableCore(table, variant, showTableOccupancy)}
       ${renderMainMedallion(table, variant)}
       ${labels}
-      ${connectors}
     </g>`;
 }
 
