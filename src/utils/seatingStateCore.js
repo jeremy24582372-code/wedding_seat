@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
-import { AUTOSAVE_DEBOUNCE_MS, DEFAULT_TABLE_COUNT, MAX_SEATS } from './constants';
-import { DEFAULT_SEATING_RULES } from './autoSeatPlanner';
-import { emptySeats } from './seatingHelpers';
+import { AUTOSAVE_DEBOUNCE_MS, DEFAULT_TABLE_COUNT, MAX_SEATS } from './constants.js';
+import { DEFAULT_SEATING_RULES } from './autoSeatPlanner.js';
+import { emptySeats } from './seatingHelpers.js';
 
 export { AUTOSAVE_DEBOUNCE_MS };
 
@@ -32,6 +32,10 @@ export function validateTableCapacity(tables) {
   );
 }
 
+export function isValidSeatIndex(index) {
+  return Number.isInteger(index) && index >= 0 && index < MAX_SEATS;
+}
+
 export function computeGuestMove(prev, guestId, targetTableId, seatIndex = null) {
   const guest = prev.guests.find(g => g.id === guestId);
   if (!guest) {
@@ -53,7 +57,7 @@ export function computeGuestMove(prev, guestId, targetTableId, seatIndex = null)
     const seats = [...updatedTables[tableIndex].guestIds];
 
     if (seatIndex !== null) {
-      if (!Number.isInteger(seatIndex) || seatIndex < 0 || seatIndex >= MAX_SEATS) {
+      if (!isValidSeatIndex(seatIndex)) {
         return { nextState: prev, result: { success: false, reason: '座位不存在' } };
       }
 

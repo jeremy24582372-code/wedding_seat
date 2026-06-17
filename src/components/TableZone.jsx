@@ -317,7 +317,7 @@ export default function TableZone({
 
           return (
             <SeatSlot
-              key={i}
+              key={`${table.id}:${i}:${guestId ?? 'empty'}`}
               tableId={table.id}
               seatIndex={i}
               guest={guest}

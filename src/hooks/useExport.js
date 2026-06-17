@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import { buildCsvExportRows } from '../utils/csvExportBuilder';
 import {
@@ -19,6 +19,12 @@ import { openPrintDocument } from '../utils/printWindow';
  */
 export function useExport(state, options = {}) {
   const floorDesignMinTableGapMm = options.floorDesignMinTableGapMm ?? 4;
+  const requestConfirm = options.requestConfirm;
+  const toast = options.toast;
+  const floorDesignOptions = useMemo(
+    () => ({ minTableGapMm: floorDesignMinTableGapMm }),
+    [floorDesignMinTableGapMm]
+  );
   const exportJSON = useCallback(() => {
     if (!state) return;
 
@@ -55,13 +61,19 @@ export function useExport(state, options = {}) {
     }
   }, [state]);
 
-  const exportFloorPDF = useCallback(() => {
+  const exportFloorPDF = useCallback(async () => {
     if (!state) return;
 
     try {
+      const artifact = buildFloorDesignSvgExport(state, {
+        floorDesign: floorDesignOptions,
+      });
+      if (!await confirmFloorDesignWarnings(artifact.layoutModel, '桌次圖 PDF', requestConfirm)) return;
+
       openPrintDocument({
         html: buildWeddingFloorPrintHTML(state, {
-          floorDesign: { minTableGapMm: floorDesignMinTableGapMm },
+          floorDesign: floorDesignOptions,
+          floorDesignLayoutModel: artifact.layoutModel,
         }),
         popupMessage: '請先允許瀏覽器開啟彈出視窗，再點選「匯出桌次圖」。\n（網址列右方通常有封鎖提示）',
         failureMessage: '桌次圖 PDF 匯出失敗，請稍後再試',
@@ -71,15 +83,17 @@ export function useExport(state, options = {}) {
       console.error('[useExport] Floor PDF export failed:', err);
       alert('桌次圖 PDF 匯出失敗，請稍後再試');
     }
-  }, [state, floorDesignMinTableGapMm]);
+  }, [state, floorDesignOptions, requestConfirm]);
 
-  const exportFloorDesignSVG = useCallback(() => {
+  const exportFloorDesignSVG = useCallback(async () => {
     if (!state) return;
 
     try {
       const artifact = buildFloorDesignSvgExport(state, {
-        floorDesign: { minTableGapMm: floorDesignMinTableGapMm },
+        floorDesign: floorDesignOptions,
       });
+      if (!await confirmFloorDesignWarnings(artifact.layoutModel, '座位圖 SVG', requestConfirm)) return;
+
       const blob = createFloorDesignSvgBlob(artifact.svg);
       const url = URL.createObjectURL(blob);
       triggerDownload(url, artifact.fileNames.svg);
@@ -88,15 +102,17 @@ export function useExport(state, options = {}) {
       console.error('[useExport] Floor design SVG export failed:', err);
       alert('座位圖 SVG 匯出失敗，請稍後再試');
     }
-  }, [state, floorDesignMinTableGapMm]);
+  }, [state, floorDesignOptions, requestConfirm]);
 
   const exportFloorDesignPNG = useCallback(async () => {
     if (!state) return;
 
     try {
       const artifact = buildFloorDesignSvgExport(state, {
-        floorDesign: { minTableGapMm: floorDesignMinTableGapMm },
+        floorDesign: floorDesignOptions,
       });
+      if (!await confirmFloorDesignWarnings(artifact.layoutModel, '座位圖 PNG', requestConfirm)) return;
+
       const blob = await renderFloorDesignPngBlob(artifact.svg);
       const url = URL.createObjectURL(blob);
       triggerDownload(url, artifact.fileNames.png);
@@ -105,24 +121,26 @@ export function useExport(state, options = {}) {
       console.error('[useExport] Floor design PNG export failed:', err);
       alert('座位圖 PNG 匯出失敗，請稍後再試');
     }
-  }, [state, floorDesignMinTableGapMm]);
+  }, [state, floorDesignOptions, requestConfirm]);
 
-  const exportFloorDesignPrompt = useCallback(() => {
+  const exportFloorDesignPrompt = useCallback(async () => {
     if (!state) return;
 
     try {
       const artifact = buildFloorDesignPromptExport(state, {
-        floorDesign: { minTableGapMm: floorDesignMinTableGapMm },
+        floorDesign: floorDesignOptions,
       });
-      const blob = new Blob([artifact.prompt], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      triggerDownload(url, artifact.fileName);
-      URL.revokeObjectURL(url);
+      await copyTextToClipboard(artifact.prompt);
+      toast?.success?.('AI 生圖提示詞已複製到剪貼簿');
     } catch (err) {
-      console.error('[useExport] Floor design prompt export failed:', err);
-      alert('AI 生圖提示詞匯出失敗，請稍後再試');
+      console.error('[useExport] Floor design prompt copy failed:', err);
+      if (typeof toast?.error === 'function') {
+        toast.error('AI 生圖提示詞複製失敗，請稍後再試');
+      } else {
+        alert('AI 生圖提示詞複製失敗，請稍後再試');
+      }
     }
-  }, [state, floorDesignMinTableGapMm]);
+  }, [state, floorDesignOptions, toast]);
 
   return {
     exportJSON,
@@ -135,6 +153,57 @@ export function useExport(state, options = {}) {
   };
 }
 
+async function confirmFloorDesignWarnings(layoutModel, label, requestConfirm) {
+  const warnings = layoutModel?.warnings ?? [];
+  if (warnings.length === 0) return true;
+
+  if (typeof requestConfirm !== 'function') {
+    return true;
+  }
+
+  return requestConfirm(buildFloorDesignWarningConfirm(layoutModel, label));
+}
+
+function buildFloorDesignWarningConfirm(layoutModel, label) {
+  const warnings = layoutModel?.warnings ?? [];
+  const spacingMetrics = layoutModel?.spacingMetrics ?? {};
+
+  return {
+    kicker: '匯出版面提醒',
+    title: `${label} 目前有風險狀態`,
+    description: '系統會保留互動畫布的桌位比例，不會自動切換成 aligned-grid 或重新排列桌位。',
+    tone: 'warning',
+    items: warnings.map(warning => warning.message),
+    metrics: [
+      {
+        label: '姓名碰撞',
+        value: String(spacingMetrics.collisionCount ?? 0),
+      },
+      {
+        label: '最小桌距',
+        value: formatMm(spacingMetrics.minimumTableGapMm),
+        note: `需求 ${formatMm(layoutModel?.minTableGapMm)}`,
+      },
+      {
+        label: '左右 / 上下',
+        value: `${formatMm(spacingMetrics.minimumHorizontalTableGapMm)} / ${formatMm(spacingMetrics.minimumVerticalTableGapMm)}`,
+        note: `需求 ${formatMm(layoutModel?.minHorizontalTableGapMm)} / ${formatMm(layoutModel?.minVerticalTableGapMm)}`,
+      },
+    ],
+    details: [
+      'source-position：依互動畫布位置做等比例輸出，是目前預設模式。',
+      'aligned-grid：會重新排列桌距與欄列，必須由使用者明確選擇；此確認不會自動切換。',
+    ],
+    cancelLabel: '返回調整',
+    confirmLabel: `仍要匯出 ${label}`,
+    confirmTone: 'warning',
+  };
+}
+
+function formatMm(value) {
+  return Number.isFinite(value) ? `${Math.round(value * 10) / 10} mm` : '-';
+}
+
 function triggerDownload(url, filename) {
   const a = document.createElement('a');
   a.href = url;
@@ -142,4 +211,31 @@ function triggerDownload(url, filename) {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
+}
+
+async function copyTextToClipboard(text) {
+  if (navigator.clipboard?.writeText && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // Fall back to the textarea path below when browser permissions block Clipboard API.
+    }
+  }
+
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.top = '-9999px';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  textarea.setSelectionRange(0, text.length);
+  const copied = document.execCommand('copy');
+  document.body.removeChild(textarea);
+
+  if (!copied) {
+    throw new Error('Clipboard copy command failed');
+  }
 }

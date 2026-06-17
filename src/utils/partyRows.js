@@ -74,8 +74,16 @@ export function buildCompanionName(sourceName, companionIndex) {
   return `${sourceName} 同行${companionIndex}`;
 }
 
+function listValues(value) {
+  if (Array.isArray(value)) return value;
+  if (!value || typeof value !== 'object') return [];
+  return Object.entries(value)
+    .sort(([left], [right]) => Number(left) - Number(right))
+    .map(([, item]) => item);
+}
+
 export function normalizePartyRows(partyRows = []) {
-  return (partyRows ?? [])
+  return listValues(partyRows)
     .map(row => {
       const id = String(row?.id ?? '').trim();
       const sourceName = String(row?.sourceName ?? '').trim();

@@ -4,6 +4,8 @@ import './Toolbar.css';
 export default function Toolbar({
   onImport,
   onAddTable,
+  addTableDisabled = false,
+  addTableDisabledReason = '',
   onOpenAddGuest,
   onOpenAutoSeat,
   onExportJSON,
@@ -53,6 +55,13 @@ export default function Toolbar({
     setExportOpen(false);
   };
 
+  const handleAddTableClick = () => {
+    if (addTableDisabled) return;
+    onAddTable();
+  };
+
+  const addTableTooltip = addTableDisabled ? addTableDisabledReason : undefined;
+
   return (
     <header className="toolbar" aria-label="座位圖操作列">
       <div className="toolbar__context">
@@ -68,9 +77,22 @@ export default function Toolbar({
           <button className="btn btn-secondary toolbar__btn" onClick={onOpenAddGuest} id="btn-add-guest" aria-label="手動新增賓客">
             新增賓客
           </button>
-          <button className="btn btn-secondary toolbar__btn" onClick={onAddTable} id="btn-add-table" aria-label="新增桌次">
-            新增桌次
-          </button>
+          <span
+            className={`toolbar__btn-tooltip-wrap${addTableDisabled ? ' toolbar__btn-tooltip-wrap--active' : ''}`}
+            data-tooltip={addTableTooltip}
+            tabIndex={addTableDisabled ? 0 : undefined}
+            aria-label={addTableDisabled ? `新增桌次停用：${addTableDisabledReason}` : undefined}
+          >
+            <button
+              className="btn btn-secondary toolbar__btn"
+              onClick={handleAddTableClick}
+              disabled={addTableDisabled}
+              id="btn-add-table"
+              aria-label={addTableDisabled ? `新增桌次，${addTableDisabledReason}` : '新增桌次'}
+            >
+              新增桌次
+            </button>
+          </span>
         </ToolbarGroup>
 
         <ToolbarGroup label="資料">

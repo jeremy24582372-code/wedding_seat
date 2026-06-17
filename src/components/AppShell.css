@@ -173,6 +173,40 @@
   white-space: nowrap;
 }
 
+.app-shell__save-alert {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  align-items: center;
+  padding: var(--space-3) var(--space-6);
+  border-bottom: 1px solid color-mix(in oklch, var(--color-danger), white 64%);
+  background: color-mix(in oklch, var(--color-danger), var(--color-bg-surface) 88%);
+}
+
+.app-shell__save-alert-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.app-shell__save-alert-copy strong {
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+}
+
+.app-shell__save-alert-copy span {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.app-shell__save-alert-actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: flex-end;
+}
+
 .app-shell__main {
   display: flex;
   flex: 1;
@@ -249,6 +283,16 @@
   }
 
   .app-shell__status-group {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .app-shell__save-alert {
+    grid-template-columns: 1fr;
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .app-shell__save-alert-actions {
     justify-content: flex-start;
     flex-wrap: wrap;
   }

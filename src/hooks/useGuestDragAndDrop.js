@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
-import { moveGuestByDropTarget, resolveDropTarget } from '../utils/dndDrop';
+import { moveGuestByDropTarget, resolveActiveGuestId, resolveDropTarget } from '../utils/dndDrop';
 import { createCenterOnPointerModifier } from '../utils/dndOverlay';
 
 export function useGuestDragAndDrop({
@@ -11,6 +11,7 @@ export function useGuestDragAndDrop({
   toast,
 }) {
   const [activeGuestId, setActiveGuestId] = useState(null);
+  const activeGuestIdRef = useRef(null);
   const activeGuest = useMemo(
     () => activeGuestId ? getGuestById(activeGuestId) : null,
     [activeGuestId, getGuestById]
@@ -42,10 +43,14 @@ export function useGuestDragAndDrop({
   );
 
   const handleDragStart = useCallback(({ active }) => {
-    setActiveGuestId(active.id);
-  }, []);
+    const guestId = resolveActiveGuestId({ active, tables: state.tables });
+    activeGuestIdRef.current = guestId;
+    setActiveGuestId(guestId);
+  }, [state.tables]);
 
-  const handleDragEnd = useCallback(({ active, over }) => {
+  const handleDragEnd = useCallback(async ({ active, over }) => {
+    const guestId = activeGuestIdRef.current ?? resolveActiveGuestId({ active, tables: state.tables });
+    activeGuestIdRef.current = null;
     setActiveGuestId(null);
 
     const dropTarget = resolveDropTarget({
@@ -54,8 +59,8 @@ export function useGuestDragAndDrop({
       elementsFromPoint: document.elementsFromPoint.bind(document),
     });
 
-    moveGuestByDropTarget({
-      guestId: active.id,
+    await moveGuestByDropTarget({
+      guestId,
       dropTarget,
       tables: state.tables,
       moveGuest: moveGuestWithLockPrompt,
@@ -65,6 +70,7 @@ export function useGuestDragAndDrop({
   }, [lastPointer, moveGuestWithLockPrompt, state.tables, swapGuestsWithLockPrompt, toast]);
 
   const handleDragCancel = useCallback(() => {
+    activeGuestIdRef.current = null;
     setActiveGuestId(null);
   }, []);
 

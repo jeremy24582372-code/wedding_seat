@@ -60,6 +60,73 @@
   font-size: var(--text-xs);
 }
 
+.toolbar__btn-tooltip-wrap {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.toolbar__btn-tooltip-wrap .toolbar__btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+  transform: none;
+  color: var(--color-text-muted);
+  border-color: var(--color-border);
+  background: color-mix(in oklch, var(--color-bg-card), var(--color-bg-base) 42%);
+  box-shadow: none;
+}
+
+.toolbar__btn-tooltip-wrap--active::before,
+.toolbar__btn-tooltip-wrap--active::after {
+  position: absolute;
+  left: 50%;
+  z-index: 240;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--transition-fast), transform var(--transition-fast);
+}
+
+.toolbar__btn-tooltip-wrap--active::before {
+  content: '';
+  top: calc(100% + 4px);
+  width: 8px;
+  height: 8px;
+  background: var(--color-text-primary);
+  transform: translate(-50%, -4px) rotate(45deg);
+}
+
+.toolbar__btn-tooltip-wrap--active::after {
+  content: attr(data-tooltip);
+  top: calc(100% + 8px);
+  min-width: max-content;
+  padding: 6px 9px;
+  border-radius: var(--radius-md);
+  background: var(--color-text-primary);
+  color: var(--color-bg-base);
+  box-shadow: var(--shadow-card);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  transform: translate(-50%, -4px);
+}
+
+.toolbar__btn-tooltip-wrap--active:hover::before,
+.toolbar__btn-tooltip-wrap--active:hover::after,
+.toolbar__btn-tooltip-wrap--active:focus::before,
+.toolbar__btn-tooltip-wrap--active:focus::after,
+.toolbar__btn-tooltip-wrap--active:focus-within::before,
+.toolbar__btn-tooltip-wrap--active:focus-within::after {
+  opacity: 1;
+  transform: translate(-50%, 0) rotate(45deg);
+}
+
+.toolbar__btn-tooltip-wrap--active:hover::after,
+.toolbar__btn-tooltip-wrap--active:focus::after,
+.toolbar__btn-tooltip-wrap--active:focus-within::after {
+  transform: translate(-50%, 0);
+}
+
 .toolbar__export-wrapper {
   position: relative;
 }
@@ -144,6 +211,7 @@
   }
 
   .toolbar__btn,
+  .toolbar__btn-tooltip-wrap,
   .toolbar__export-wrapper {
     width: 100%;
   }

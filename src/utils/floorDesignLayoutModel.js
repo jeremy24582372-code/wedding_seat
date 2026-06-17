@@ -41,6 +41,8 @@ const MIN_GUEST_NAME_FONT_SCALE = 0.7;
 const MAX_GUEST_NAME_FONT_SCALE = 1.4;
 const AXIS_LANE_EPSILON_MM = 0.5;
 const CENTER_AISLE_EXTRA_GAP_MM = 8;
+const LAYOUT_MODE_SOURCE_POSITION = 'source-position';
+const LAYOUT_MODE_ALIGNED_GRID = 'aligned-grid';
 
 function round(value, precision = 3) {
   return Number(value.toFixed(precision));
@@ -459,6 +461,30 @@ function enforceAxisLaneSpacingWithAnchors(
   };
 }
 
+function measureAxisLaneSpacing(values, radius, minGapMm) {
+  const laneEpsilon = Math.max(AXIS_LANE_EPSILON_MM, radius * 0.5);
+  const lanes = groupAxisLanes(values, laneEpsilon);
+  const lanePositions = lanes.map(lane => lane.value).sort((a, b) => a - b);
+  const actualMinimumGapMm = lanePositions.length > 1
+    ? round(Math.min(...lanePositions.slice(1).map((value, index) =>
+      value - lanePositions[index] - radius * 2
+    )))
+    : null;
+
+  return {
+    values: values.map(value => round(value)),
+    laneCount: lanes.length,
+    requestedGapMm: minGapMm,
+    actualMinimumGapMm,
+    baseMinimumGapMm: actualMinimumGapMm,
+    expansionScale: 1,
+    anchor: null,
+    movedNegativeCount: 0,
+    movedPositiveCount: 0,
+    satisfied: actualMinimumGapMm === null || actualMinimumGapMm >= minGapMm - 0.01,
+  };
+}
+
 function findHorizontalAnchorTableIndexes(tableEntries, centers, radius, frame) {
   if (tableEntries.length < 3) return [];
 
@@ -481,6 +507,27 @@ function findHorizontalAnchorTableIndexes(tableEntries, centers, radius, frame) 
     .sort((a, b) => a.center.y - b.center.y);
 
   return candidates.length > 0 ? [candidates[0].index] : [];
+}
+
+function measureSourcePositionCenters(
+  baseCenters,
+  radius,
+  minHorizontalGapMm,
+  minVerticalGapMm
+) {
+  return {
+    centers: baseCenters,
+    horizontal: measureAxisLaneSpacing(
+      baseCenters.map(center => center.x),
+      radius,
+      minHorizontalGapMm
+    ),
+    vertical: measureAxisLaneSpacing(
+      baseCenters.map(center => center.y),
+      radius,
+      minVerticalGapMm
+    ),
+  };
 }
 
 function solveTableCenters(
@@ -919,6 +966,7 @@ function buildRelativePositionSignature(sourceCenter, printCenter, sourceCentroi
 function buildLayoutSignature({
   sourceCanvas,
   contentFrame,
+  layoutMode,
   positionTransform,
   guestNameFontScale,
   showTableOccupancy,
@@ -935,7 +983,7 @@ function buildLayoutSignature({
 
   return [
     SIGNATURE_VERSION,
-    'mode:source-position',
+    `mode:${layoutMode}`,
     `canvas:${sourceCanvas.width}x${sourceCanvas.height}`,
     `frame:${contentFrame.x},${contentFrame.y},${contentFrame.width},${contentFrame.height}`,
     `scale:${positionTransform.scalePxToMm}`,
@@ -945,6 +993,14 @@ function buildLayoutSignature({
     `showCount:${showTableOccupancy}`,
     tableSignature,
   ].join('::');
+}
+
+function normalizeLayoutMode(options) {
+  if (options.layoutMode === LAYOUT_MODE_ALIGNED_GRID || options.autoSpacing === true) {
+    return LAYOUT_MODE_ALIGNED_GRID;
+  }
+
+  return LAYOUT_MODE_SOURCE_POSITION;
 }
 
 export function buildFloorDesignLayoutModel(state, options = {}) {
@@ -965,7 +1021,8 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     MAX_GUEST_NAME_FONT_SCALE
   );
   const showTableOccupancy = options.showTableOccupancy !== false;
-  const autoSpacing = options.autoSpacing !== false;
+  const layoutMode = normalizeLayoutMode(options);
+  const autoSpacing = layoutMode === LAYOUT_MODE_ALIGNED_GRID;
 
   const tableGeometry = {
     ...FLOOR_DESIGN_SOURCE_TABLE_GEOMETRY,
@@ -1004,23 +1061,12 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
       minHorizontalTableGapMm,
       minVerticalTableGapMm
     )
-    : {
-      centers: basePrintCenters,
-      horizontal: enforceAxisLaneSpacing(
-        basePrintCenters.map(center => center.x),
-        printSpacingRadius,
-        contentFrame.x,
-        contentFrame.x + contentFrame.width,
-        0
-      ),
-      vertical: enforceAxisLaneSpacing(
-        basePrintCenters.map(center => center.y),
-        printSpacingRadius,
-        contentFrame.y,
-        contentFrame.y + contentFrame.height,
-        0
-      ),
-    };
+    : measureSourcePositionCenters(
+      basePrintCenters,
+      printSpacingRadius,
+      minHorizontalTableGapMm,
+      minVerticalTableGapMm
+    );
   const printCenters = spacingSolution.centers;
   const hasExplicitMainTable = tableEntries.some(table => isExplicitMainTableLabel(table.label));
   const printCentroid = buildCentroid(printCenters);
@@ -1082,7 +1128,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     contentFrame,
     sourceCenterBoundingBox,
     sourceBoundingBox,
-    layoutMode: 'source-position',
+    layoutMode,
     autoSpacing,
     minTableGapMm,
     minHorizontalTableGapMm,
@@ -1117,13 +1163,30 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     minimumHorizontalTableGapMm: spacingSolution.horizontal.actualMinimumGapMm,
     minimumVerticalTableGapMm: spacingSolution.vertical.actualMinimumGapMm,
   };
-  const unresolved = model.spacingMetrics.collisionCount > 0 ||
-    !spacingSolution.horizontal.satisfied ||
-    !spacingSolution.vertical.satisfied;
+  const unsatisfiedConstraints = [
+    model.spacingMetrics.collisionCount > 0 ? 'label-collision' : null,
+    model.spacingMetrics.minimumTableGapMm !== null &&
+      model.spacingMetrics.minimumTableGapMm < minTableGapMm - 0.01
+      ? 'minimum-table-gap'
+      : null,
+    autoSpacing && !spacingSolution.horizontal.satisfied ? 'horizontal-spacing' : null,
+    autoSpacing && !spacingSolution.vertical.satisfied ? 'vertical-spacing' : null,
+  ].filter(Boolean);
+  const unresolved = unsatisfiedConstraints.length > 0;
   model.warnings = unresolved
     ? [{
       code: 'floor-design-spacing-limit',
-      message: 'A4 頁面空間不足，無法在維持桌子大小與欄列對齊下完全滿足目前間距；請降低水平／垂直間距或調整互動畫布桌位。',
+      message: 'A4 頁面空間不足，無法在維持目前桌位比例下完全滿足桌距或姓名標註；請降低間距、縮小姓名字體，或回互動畫布調整桌位。',
+      details: {
+        collisionCount: model.spacingMetrics.collisionCount,
+        minimumTableGapMm: model.spacingMetrics.minimumTableGapMm,
+        minimumHorizontalTableGapMm: model.spacingMetrics.minimumHorizontalTableGapMm,
+        minimumVerticalTableGapMm: model.spacingMetrics.minimumVerticalTableGapMm,
+        requestedMinTableGapMm: minTableGapMm,
+        requestedMinHorizontalTableGapMm: minHorizontalTableGapMm,
+        requestedMinVerticalTableGapMm: minVerticalTableGapMm,
+        unsatisfiedConstraints,
+      },
     }]
     : [];
 

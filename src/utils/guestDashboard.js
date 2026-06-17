@@ -1,4 +1,5 @@
 import { MAX_SEATS, normalizeCategory } from './constants.js';
+import { deriveGuestTableState } from './seatingHelpers.js';
 
 const STATUS_PRIORITY = {
   split: 0,
@@ -9,9 +10,10 @@ const STATUS_PRIORITY = {
 };
 
 export function buildGuestDashboardModel(state, importSummary = null) {
-  const guests = state.guests ?? [];
+  const rawGuests = state.guests ?? [];
   const tables = state.tables ?? [];
   const partyRows = state.partyRows ?? [];
+  const { guests } = deriveGuestTableState(rawGuests, tables);
 
   const guestById = new Map(guests.map(guest => [guest.id, guest]));
   const tableById = new Map(tables.map(table => [table.id, table]));

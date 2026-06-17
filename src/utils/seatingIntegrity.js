@@ -117,7 +117,7 @@ function normalizeTableRecords(tables, validGuestIds) {
 function normalizeUnassignedGuestIds(rawIds, guests, assignedGuestIds, extraReleasedIds = []) {
   const validGuestIds = new Set((guests ?? []).map(guest => guest.id));
   const allUnassignedCandidates = [
-    ...(rawIds ?? []),
+    ...listValues(rawIds),
     ...extraReleasedIds,
     ...guests
       .filter(guest => !assignedGuestIds.has(guest.id))
@@ -216,7 +216,12 @@ export function removeTableFromState(prev, tableId) {
   if (!table) return prev;
 
   const validGuestIds = new Set((prev.guests ?? []).map(guest => guest.id));
-  const releasedGuestIds = uniqueIds(table.guestIds, validGuestIds);
+  const releasedGuestIds = uniqueIds([
+    ...(table.guestIds ?? []),
+    ...(prev.guests ?? [])
+      .filter(guest => guest?.tableId === tableId)
+      .map(guest => guest.id),
+  ], validGuestIds);
   const released = new Set(releasedGuestIds);
   const remainingTables = (prev.tables ?? []).filter(item => item.id !== tableId);
   const tableIdByGuestId = buildGuestTableMap(remainingTables);

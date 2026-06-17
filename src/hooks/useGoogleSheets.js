@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { normalizeSheetGuestRows } from '../utils/googleSheetsRows.js';
 
 /**
@@ -15,6 +15,7 @@ import { normalizeSheetGuestRows } from '../utils/googleSheetsRows.js';
 export function useGoogleSheets() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const requestInFlightRef = useRef(false);
 
   const fetchGuests = useCallback(async () => {
     const url = import.meta.env.VITE_SHEETS_URL;
@@ -26,9 +27,10 @@ export function useGoogleSheets() {
       throw new Error(msg);
     }
 
-    // Guard: prevent concurrent requests if already loading
-    if (loading) return null;
+    // React state is a render snapshot; use a ref for same-render double-click guards.
+    if (requestInFlightRef.current) return null;
 
+    requestInFlightRef.current = true;
     setLoading(true);
     setError(null);
 
@@ -47,9 +49,10 @@ export function useGoogleSheets() {
       console.error('[useGoogleSheets]', err);
       throw err;
     } finally {
+      requestInFlightRef.current = false;
       setLoading(false);
     }
-  }, [loading]);
+  }, []);
 
   return { fetchGuests, loading, error };
 }

@@ -556,8 +556,36 @@ input, textarea, select {
 }
 
 .error-boundary__icon {
-  font-size: 3rem;
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border: 1px solid color-mix(in oklch, var(--color-danger), white 54%);
+  border-radius: var(--radius-md);
+  background:
+    linear-gradient(135deg, color-mix(in oklch, var(--color-danger), white 80%), var(--color-bg-card));
   line-height: 1;
+}
+
+.error-boundary__icon::before,
+.error-boundary__icon::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: var(--radius-full);
+  background: var(--color-danger);
+}
+
+.error-boundary__icon::before {
+  top: 11px;
+  width: 4px;
+  height: 17px;
+}
+
+.error-boundary__icon::after {
+  bottom: 10px;
+  width: 5px;
+  height: 5px;
 }
 
 .error-boundary__title {
@@ -578,8 +606,8 @@ input, textarea, select {
 .error-boundary__detail {
   font-size: var(--text-xs);
   color: var(--color-danger);
-  background: oklch(65% 0.22 25 / 0.08);
-  border: 1px solid oklch(65% 0.22 25 / 0.2);
+  background: color-mix(in oklch, var(--color-danger), var(--color-bg-card) 88%);
+  border: 1px solid color-mix(in oklch, var(--color-danger), white 64%);
   border-radius: var(--radius-md);
   padding: var(--space-3) var(--space-4);
   width: 100%;
@@ -588,6 +616,13 @@ input, textarea, select {
   white-space: pre-wrap;
   word-break: break-all;
   margin: 0;
+}
+
+.error-boundary__actions {
+  display: flex;
+  gap: var(--space-3);
+  justify-content: center;
+  flex-wrap: wrap;
 }
 
 .error-boundary__btn {

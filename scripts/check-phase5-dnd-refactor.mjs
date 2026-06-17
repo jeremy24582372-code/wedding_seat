@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   findGuestSeat,
   moveGuestByDropTarget,
+  resolveActiveGuestId,
   resolveDropTarget,
 } from '../src/utils/dndDrop.js';
-import { centerOverlayTransform } from '../src/utils/dndOverlay.js';
+import { createCenterOnPointerModifier } from '../src/utils/dndOverlay.js';
+import { isValidSeatIndex } from '../src/utils/seatingStateCore.js';
 
 function createOver(data) {
   return { data: { current: data } };
@@ -30,11 +33,11 @@ function createSeatChildElement(attrs) {
   };
 }
 
-function captureMove({ guestId = 'g1', target, tables, moveResult = { success: true } }) {
+async function captureMove({ guestId = 'g1', target, tables, moveResult = { success: true } }) {
   const calls = [];
   const toastMessages = [];
 
-  const result = moveGuestByDropTarget({
+  const result = await moveGuestByDropTarget({
     guestId,
     dropTarget: target,
     tables,
@@ -65,21 +68,21 @@ const unassignedToTableTarget = resolveDropTarget({
 });
 assert.deepEqual(unassignedToTableTarget, { tableId: 't1', seatIndex: 0, isEmpty: true });
 
-const unassignedToTable = captureMove({
+const unassignedToTable = await captureMove({
   target: unassignedToTableTarget,
   tables: [{ id: 't1', guestIds: [...emptySeats] }],
 });
 assert.deepEqual(unassignedToTable.calls, [['move', 'g1', 't1', 0]]);
 assert.equal(unassignedToTable.result.action, 'move');
 
-const sameTableSwap = captureMove({
+const sameTableSwap = await captureMove({
   target: { tableId: 't1', seatIndex: 1, isEmpty: false },
   tables: [{ id: 't1', guestIds: ['g1', 'g2', ...emptySeats.slice(2)] }],
 });
 assert.deepEqual(sameTableSwap.calls, [['swap', 't1', 0, 't1', 1]]);
 assert.equal(sameTableSwap.result.action, 'swap');
 
-const crossTableMove = captureMove({
+const crossTableMove = await captureMove({
   target: { tableId: 't2', seatIndex: 0, isEmpty: true },
   tables: [
     { id: 't1', guestIds: ['g1', ...emptySeats.slice(1)] },
@@ -88,7 +91,43 @@ const crossTableMove = captureMove({
 });
 assert.deepEqual(crossTableMove.calls, [['move', 'g1', 't2', 0]]);
 
-const tableToUnassigned = captureMove({
+const swappedTables = [
+  { id: 't1', guestIds: ['g2', 'g1', ...emptySeats.slice(2)] },
+  { id: 't2', guestIds: [...emptySeats] },
+];
+assert.equal(
+  resolveActiveGuestId({
+    active: {
+      id: 'g2',
+      data: { current: { guestId: 'g2', tableId: 't1', seatIndex: 1 } },
+    },
+    tables: swappedTables,
+  }),
+  'g1',
+  'filled-seat drag should resolve the current seat occupant after a same-table swap'
+);
+assert.equal(
+  resolveActiveGuestId({
+    active: { id: 'g3', data: { current: { guestId: 'g3', tableId: null } } },
+    tables: swappedTables,
+  }),
+  'g3',
+  'unassigned guest cards should still use their own draggable guest id'
+);
+const chainedDragAfterSwap = await captureMove({
+  guestId: resolveActiveGuestId({
+    active: {
+      id: 'g2',
+      data: { current: { guestId: 'g2', tableId: 't1', seatIndex: 1 } },
+    },
+    tables: swappedTables,
+  }),
+  target: { tableId: 't2', seatIndex: 0, isEmpty: true },
+  tables: swappedTables,
+});
+assert.deepEqual(chainedDragAfterSwap.calls, [['move', 'g1', 't2', 0]]);
+
+const tableToUnassigned = await captureMove({
   target: resolveDropTarget({ over: createOver({ tableId: null }) }),
   tables: [{ id: 't1', guestIds: ['g1', ...emptySeats.slice(1)] }],
 });
@@ -131,19 +170,124 @@ const nestedSeatTarget = resolveDropTarget({
 });
 assert.deepEqual(nestedSeatTarget, { tableId: 't4', seatIndex: 2, isEmpty: false });
 
-const rejectedMove = captureMove({
+const rejectedMove = await captureMove({
   target: { tableId: 't1', seatIndex: 9, isEmpty: true },
   tables: [{ id: 't1', guestIds: [...emptySeats] }],
   moveResult: { success: false, reason: '1桌 已滿 (10 人)' },
 });
 assert.deepEqual(rejectedMove.toastMessages, ['1桌 已滿 (10 人)']);
 
-const centeredOverlay = centerOverlayTransform({
-  transform: { x: 12, y: 8, scaleX: 1, scaleY: 1 },
+const pointerStore = { current: { x: 130, y: 218 } };
+const centerOnPointer = createCenterOnPointerModifier(pointerStore);
+const centeredOverlay = centerOnPointer({
   activeNodeRect: { left: 100, top: 200 },
   overlayNodeRect: { width: 52, height: 52 },
-  activationCoordinates: { x: 130, y: 218 },
 });
-assert.deepEqual(centeredOverlay, { x: 16, y: 0, scaleX: 1, scaleY: 1 });
+assert.deepEqual(centeredOverlay, { x: 4, y: -8, scaleX: 1, scaleY: 1 });
+
+pointerStore.current = { x: 150, y: 240 };
+assert.deepEqual(
+  centerOnPointer({
+    activeNodeRect: { left: 100, top: 200 },
+    overlayNodeRect: { width: 52, height: 52 },
+  }),
+  { x: 24, y: 14, scaleX: 1, scaleY: 1 },
+  'overlay modifier should use the latest live pointer position'
+);
+
+assert.equal(isValidSeatIndex(0), true);
+assert.equal(isValidSeatIndex(9), true);
+assert.equal(isValidSeatIndex(-1), false);
+assert.equal(isValidSeatIndex(10), false);
+assert.equal(isValidSeatIndex(1.5), false);
+
+const tableZoneSource = readFileSync(new URL('../src/components/TableZone.jsx', import.meta.url), 'utf8');
+const appSource = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+const floorPlanSource = readFileSync(new URL('../src/components/FloorPlan.jsx', import.meta.url), 'utf8');
+const toolbarSource = readFileSync(new URL('../src/components/Toolbar.jsx', import.meta.url), 'utf8');
+const toolbarCss = readFileSync(new URL('../src/components/Toolbar.css', import.meta.url), 'utf8');
+assert.equal(
+  tableZoneSource.includes('key={i}'),
+  false,
+  'SeatSlot must not use a seat-index-only key; occupied swaps can keep stale draggable identity'
+);
+assert.equal(
+  tableZoneSource.includes("key={`${table.id}:${i}:${guestId ?? 'empty'}`}"),
+  true,
+  'SeatSlot key should include table id, seat index, and current guest id so swaps remount draggable hooks'
+);
+
+const seatingStateSource = readFileSync(new URL('../src/hooks/useSeatingState.js', import.meta.url), 'utf8');
+assert.match(
+  seatingStateSource,
+  /!isValidSeatIndex\(fromIndex\) \|\| !isValidSeatIndex\(toIndex\)/,
+  'same-table swap must reject out-of-range seat indexes before mutating guestIds'
+);
+assert.match(
+  seatingStateSource,
+  /!isValidSeatIndex\(fromSeatIndex\) \|\| !isValidSeatIndex\(toSeatIndex\)/,
+  'cross-table swap must reject out-of-range seat indexes before mutating guestIds'
+);
+
+assert.match(
+  appSource,
+  /const \[tableLockState, setTableLockState\] = useState\(\{ locked: false, version: 0 \}\)/,
+  'App should own table lock state so toolbar and floor plan share one lock source'
+);
+assert.match(
+  appSource,
+  /addTableDisabled=\{tablesLocked\}/,
+  'Toolbar add-table action must be disabled when tables are locked'
+);
+assert.match(
+  appSource,
+  /addTableDisabledReason="桌子已鎖定"/,
+  'Toolbar disabled add-table action must expose the locked-table copy'
+);
+assert.match(
+  appSource,
+  /tablesLocked=\{tablesLocked\}/,
+  'FloorPlan must receive table lock state from App'
+);
+assert.match(
+  appSource,
+  /tableLockVersion=\{tableLockVersion\}/,
+  'FloorPlan delete-confirm invalidation must keep receiving lock version'
+);
+assert.match(
+  floorPlanSource,
+  /onToggleTablesLocked = \(\) => \{\}/,
+  'FloorPlan should receive the table lock toggle as a prop with a safe default'
+);
+assert.equal(
+  /const \[tableLockState, setTableLockState\]/.test(floorPlanSource),
+  false,
+  'FloorPlan must not keep a second local table lock state'
+);
+assert.match(
+  toolbarSource,
+  /addTableDisabled = false/,
+  'Toolbar must accept an add-table disabled state'
+);
+assert.match(
+  toolbarSource,
+  /data-tooltip=\{addTableTooltip\}/,
+  'Disabled add-table wrapper must expose hover tooltip text'
+);
+assert.match(
+  toolbarSource,
+  /disabled=\{addTableDisabled\}/,
+  'Add-table button must be a real disabled control when table lock is active'
+);
+assert.match(
+  toolbarCss,
+  /\.toolbar__btn-tooltip-wrap--active::after/,
+  'Toolbar must render the locked-table tooltip on hover'
+);
+assert.match(
+  toolbarCss,
+  /\.toolbar__btn-tooltip-wrap \.toolbar__btn:disabled/,
+  'Toolbar must visually gray out disabled add-table action'
+);
 
 console.log('Phase 5 DnD refactor smoke passed');

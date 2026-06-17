@@ -1087,7 +1087,8 @@ export function renderWeddingFloorPrintHTML(model) {
 
 export function buildWeddingFloorPrintHTML(state, options = {}) {
   const layoutModel = buildWeddingFloorLayoutModel(state, options);
-  const floorDesignModel = buildFloorDesignLayoutModel(state, options.floorDesign ?? {});
+  const floorDesignModel = options.floorDesignLayoutModel ??
+    buildFloorDesignLayoutModel(state, options.floorDesign ?? {});
 
   return renderWeddingFloorPrintHTML({
     ...layoutModel,

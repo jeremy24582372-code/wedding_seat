@@ -6,6 +6,7 @@ import { AUTOSAVE_DEBOUNCE_MS, buildInitialState } from '../utils/seatingStateCo
 
 export function usePersistedSeatingStore() {
   const [state, setStateRaw] = useState(buildInitialState);
+  const [saveFailure, setSaveFailure] = useState(null);
   const stateRef = useRef(state);
   const saveTimer = useRef(null);
   const pendingState = useRef(null);
@@ -14,29 +15,47 @@ export function usePersistedSeatingStore() {
     stateRef.current = state;
   }, [state]);
 
+  const recordFirebaseSaveFailure = useCallback((error, source) => {
+    const message = error?.message ?? '未知錯誤';
+    setSaveFailure({
+      title: '最近變更尚未儲存到 Firebase',
+      message: `目前資料仍保留在此瀏覽器；請確認網路或 Firebase 連線後重試。錯誤：${message}`,
+      source,
+      failedAt: new Date().toISOString(),
+    });
+  }, []);
+
+  const commitFirebaseSave = useCallback(async (next, source) => {
+    try {
+      await saveStateToFirebase(next);
+      setSaveFailure(null);
+      return { success: true };
+    } catch (error) {
+      recordFirebaseSaveFailure(error, source);
+      console.error(`[useSeatingState] Firebase ${source} failed:`, error);
+      return { success: false, error };
+    }
+  }, [recordFirebaseSaveFailure]);
+
   const flushToFirebase = useCallback(() => {
     if (saveTimer.current && pendingState.current) {
       clearTimeout(saveTimer.current);
       saveTimer.current = null;
-      saveStateToFirebase(pendingState.current).catch(err =>
-        console.error('[useSeatingState] Firebase flush failed:', err)
-      );
+      void commitFirebaseSave(pendingState.current, 'flush');
       pendingState.current = null;
     }
-  }, []);
+  }, [commitFirebaseSave]);
 
   const scheduleFirebaseSave = useCallback((next) => {
     pendingState.current = next;
 
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      saveStateToFirebase(next).catch(err =>
-        console.error('[useSeatingState] Firebase save failed:', err)
-      );
+    saveTimer.current = setTimeout(async () => {
+      await commitFirebaseSave(next, 'autosave');
       saveTimer.current = null;
       pendingState.current = null;
     }, AUTOSAVE_DEBOUNCE_MS);
-  }, []);
+  }, [commitFirebaseSave]);
 
   useEffect(() => {
     const onHide = () => { if (document.visibilityState === 'hidden') flushToFirebase(); };
@@ -89,15 +108,30 @@ export function usePersistedSeatingStore() {
   });
 
   /** Immediately save current state to Firebase, bypassing debounce. */
-  const saveNow = useCallback(() => {
+  const saveNow = useCallback(async () => {
     // Flush any pending debounced save first
     if (saveTimer.current) {
       clearTimeout(saveTimer.current);
       saveTimer.current = null;
       pendingState.current = null;
     }
-    // Save current state
-    return saveStateToFirebase(stateRef.current);
+    try {
+      await saveStateToFirebase(stateRef.current);
+      setSaveFailure(null);
+    } catch (error) {
+      recordFirebaseSaveFailure(error, 'manual');
+      throw error;
+    }
+  }, [recordFirebaseSaveFailure]);
+
+  const retryFailedSave = useCallback(async () => {
+    if (!saveFailure) return { success: false, reason: 'no-failure' };
+    const result = await commitFirebaseSave(stateRef.current, 'retry');
+    return result;
+  }, [commitFirebaseSave, saveFailure]);
+
+  const dismissSaveFailure = useCallback(() => {
+    setSaveFailure(null);
   }, []);
 
   return {
@@ -106,5 +140,8 @@ export function usePersistedSeatingStore() {
     setState,
     fbReady,
     saveNow,
+    saveFailure,
+    retryFailedSave,
+    dismissSaveFailure,
   };
 }

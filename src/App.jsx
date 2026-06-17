@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -19,6 +19,7 @@ import AddGuestModal from './components/AddGuestModal';
 import AutoSeatRulesModal from './components/AutoSeatRulesModal';
 import FloorDesignExportModal from './components/FloorDesignExportModal';
 import ToastContainer from './components/Toast';
+import ConfirmDialog from './components/ConfirmDialog';
 
 import { useSeatingState } from './hooks/useSeatingState';
 import { useGoogleSheets } from './hooks/useGoogleSheets';
@@ -29,6 +30,8 @@ import { useAutoSeatFlow } from './hooks/useAutoSeatFlow';
 import { useGuestDragAndDrop } from './hooks/useGuestDragAndDrop';
 import { useGuestImportFlow } from './hooks/useGuestImportFlow';
 import { useLockedSeatMoves } from './hooks/useLockedSeatMoves';
+import { useConfirmDialog } from './hooks/useConfirmDialog';
+import { performManualSave } from './utils/manualSave';
 
 export default function App() {
   const {
@@ -55,23 +58,41 @@ export default function App() {
     toggleGroupLock,
     updateTablePosition,
     saveNow,
+    saveFailure: firebaseSaveFailure,
+    retryFailedSave,
+    dismissSaveFailure,
   } = useSeatingState();
 
   const { fetchGuests, loading: importLoading } = useGoogleSheets();
+  const firebaseStatus = useFirebaseStatus();
+  const { toasts, toast } = useToast();
+  const { requestConfirm, confirmConfig, resolveConfirm } = useConfirmDialog();
   const {
     exportJSON,
     exportCSV,
     exportPDF,
     exportFloorDesignPrompt,
-  } = useExport(state);
-  const firebaseStatus = useFirebaseStatus();
-  const { toasts, toast } = useToast();
+  } = useExport(state, { requestConfirm, toast });
 
   // Modal state
   const [showAddGuest, setShowAddGuest] = useState(false);
   const [editingGuest, setEditingGuest] = useState(null); // Guest object being edited
   const [activeTab, setActiveTab] = useState('overview');
   const [floorExportMode, setFloorExportMode] = useState(null);
+  const [manualSaveFailure, setManualSaveFailure] = useState(null);
+  const [tableLockState, setTableLockState] = useState({ locked: false, version: 0 });
+  const tablesLocked = tableLockState.locked;
+  const tableLockVersion = tableLockState.version;
+
+  const toggleTablesLocked = useCallback(() => {
+    setTableLockState(current => {
+      const locked = !current.locked;
+      return {
+        locked,
+        version: locked ? current.version + 1 : current.version,
+      };
+    });
+  }, []);
 
   const handleOpenEdit = (guest) => setEditingGuest(guest);
   const handleCloseEdit = () => setEditingGuest(null);
@@ -101,6 +122,7 @@ export default function App() {
     getGuestById,
     moveGuest,
     swapGuestsBetweenSeats,
+    requestConfirm,
     toast,
   });
 
@@ -135,17 +157,46 @@ export default function App() {
 
   // --- Manual Firebase save handler ---
   const handleManualSave = async () => {
-    if (firebaseStatus === 'unconfigured') {
-      toast.warning('本機模式，無法儲存至 Firebase');
-      return;
+    const result = await performManualSave({
+      firebaseStatus,
+      saveNow,
+      toast,
+    });
+
+    if (result.success) {
+      setManualSaveFailure(null);
+      dismissSaveFailure();
+    } else if (result.error) {
+      setManualSaveFailure({
+        title: '最近變更尚未儲存到 Firebase',
+        message: result.error.message ?? '請確認網路或 Firebase 連線後重試。',
+      });
     }
-    try {
-      await saveNow();
-      toast.success('已手動儲存至 Firebase');
-    } catch (err) {
-      toast.error(`手動儲存失敗：${err.message}`);
-    }
+
+    return result;
   };
+
+  const handleRetrySaveFailure = async () => {
+    const result = firebaseSaveFailure
+      ? await retryFailedSave()
+      : await handleManualSave();
+
+    if (result.success) {
+      setManualSaveFailure(null);
+      dismissSaveFailure();
+      toast.success('已重新儲存至 Firebase');
+    } else if (result.error) {
+      setManualSaveFailure({
+        title: '最近變更尚未儲存到 Firebase',
+        message: result.error.message ?? '請確認網路或 Firebase 連線後重試。',
+      });
+      toast.error(`重試儲存失敗：${result.error.message ?? '未知錯誤'}`);
+    }
+
+    return result;
+  };
+
+  const visibleSaveFailure = manualSaveFailure ?? firebaseSaveFailure;
 
   // Show loading overlay until Firebase has responded
   if (!fbReady) {
@@ -238,6 +289,13 @@ export default function App() {
 
       {/* Global toast notifications */}
       <ToastContainer toasts={toasts} onDismiss={toast.dismiss} />
+      {confirmConfig && (
+        <ConfirmDialog
+          config={confirmConfig}
+          onCancel={() => resolveConfirm(false)}
+          onConfirm={() => resolveConfirm(true)}
+        />
+      )}
 
       {/* Main DnD context — manages GUEST drag-and-drop only */}
       <DndContext
@@ -259,6 +317,12 @@ export default function App() {
           firebaseStatus={firebaseStatus}
           lastSaved={state.lastSaved}
           onManualSave={handleManualSave}
+          saveFailure={visibleSaveFailure}
+          onRetrySave={handleRetrySaveFailure}
+          onDismissSaveFailure={() => {
+            setManualSaveFailure(null);
+            dismissSaveFailure();
+          }}
         >
           {activeTab === 'overview' ? (
             <DashboardHome
@@ -306,6 +370,8 @@ export default function App() {
               <Toolbar
                 onImport={handleImport}
                 onAddTable={addTable}
+                addTableDisabled={tablesLocked}
+                addTableDisabledReason="桌子已鎖定"
                 onOpenAddGuest={() => setShowAddGuest(true)}
                 onOpenAutoSeat={handleOpenAutoSeat}
                 onExportJSON={exportJSON}
@@ -367,6 +433,9 @@ export default function App() {
                       onEdit={handleOpenEdit}
                       onDelete={removeGuest}
                       lockedAssignments={state.lockedAssignments ?? {}}
+                      tablesLocked={tablesLocked}
+                      tableLockVersion={tableLockVersion}
+                      onToggleTablesLocked={toggleTablesLocked}
                     />
                   )}
                 </main>

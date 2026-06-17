@@ -23,6 +23,8 @@ export default class ErrorBoundary extends Component {
     console.error('[ErrorBoundary] Caught error:', error, info);
   }
 
+  handleReset = () => this.setState({ hasError: false, error: null });
+
   handleReload = () => window.location.reload();
 
   render() {
@@ -31,18 +33,22 @@ export default class ErrorBoundary extends Component {
     return (
       <div className="error-boundary" role="alert">
         <div className="error-boundary__box">
-          <span className="error-boundary__icon">⚠️</span>
+          <span className="error-boundary__icon" aria-hidden="true" />
           <h2 className="error-boundary__title">應用程式發生錯誤</h2>
           <p className="error-boundary__desc">
-            很抱歉，排座位幫手遇到了意外問題。<br />
-            你的資料已儲存在 Firebase，重新整理後可恢復。
+            排座位幫手遇到無法自動恢復的畫面錯誤。請先嘗試重試畫面；若仍失敗，再重新整理並確認 Firebase 狀態。
           </p>
           {this.state.error?.message && (
             <pre className="error-boundary__detail">{this.state.error.message}</pre>
           )}
-          <button className="btn btn-primary error-boundary__btn" onClick={this.handleReload}>
-            🔄 重新整理
-          </button>
+          <div className="error-boundary__actions">
+            <button className="btn btn-secondary error-boundary__btn" type="button" onClick={this.handleReset}>
+              重試畫面
+            </button>
+            <button className="btn btn-primary error-boundary__btn" type="button" onClick={this.handleReload}>
+              重新整理
+            </button>
+          </div>
         </div>
       </div>
     );

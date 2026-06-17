@@ -1,0 +1,53 @@
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const eslintCli = fileURLToPath(new URL('../node_modules/eslint/bin/eslint.js', import.meta.url));
+const viteCli = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url));
+const nodeGates = [
+  ['Phase 1 data integrity', 'scripts/check-phase1-data-integrity.mjs'],
+  ['Phase 2 Google Sheets sync', 'scripts/check-phase2-google-sheets-sync.mjs'],
+  ['Phase 3 auto-seat and groups', 'scripts/check-phase3-auto-seat-groups.mjs'],
+  ['Phase 4 export contract', 'scripts/check-phase4-export-contract.mjs'],
+  ['Phase 4 designer UX', 'scripts/check-phase4-designer-ux.mjs'],
+  ['Phase 5 drag and drop', 'scripts/check-phase5-dnd-refactor.mjs'],
+  ['Phase 5 import concurrency', 'scripts/check-phase0-import-party.mjs'],
+  ['Phase 5 Firebase failure recovery', 'scripts/check-phase0-firebase.mjs'],
+  ['State JSON round-trip', 'scripts/check-phase0-state-json.mjs'],
+  ['Manual Firebase save', 'scripts/check-manual-save.mjs'],
+  ['Floor design layout', 'scripts/check-floor-design-layout.mjs'],
+  ['Floor design export', 'scripts/check-floor-design-export.mjs'],
+  ['Floor PDF layout', 'scripts/check-wedding-floor-pdf-layout.mjs'],
+  ['Floor PDF renderer', 'scripts/check-wedding-floor-print-renderer.mjs'],
+  ['RTDB rules', 'scripts/check-rtdb-rules.mjs'],
+];
+const failures = [];
+
+function runGate(label, command, args) {
+  console.log(`\n=== ${label} ===`);
+  const result = spawnSync(command, args, {
+    cwd: process.cwd(),
+    stdio: 'inherit',
+  });
+
+  if (result.error) {
+    failures.push(`${label}: ${result.error.message}`);
+    return;
+  }
+  if (result.status !== 0) {
+    failures.push(`${label}: exited with ${result.status ?? 'unknown status'}`);
+  }
+}
+
+for (const [label, script] of nodeGates) {
+  runGate(label, process.execPath, [script]);
+}
+runGate('Lint', process.execPath, [eslintCli, '.']);
+runGate('Production build', process.execPath, [viteCli, 'build']);
+
+if (failures.length > 0) {
+  console.error('\nQA gate failed:');
+  failures.forEach(failure => console.error(`- ${failure}`));
+  process.exitCode = 1;
+} else {
+  console.log('\nQA gate passed.');
+}

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { buildFloorDesignSvgExport } from '../src/utils/floorDesignImageExport.js';
 import {
   FLOOR_DESIGN_PROMPT_REQUIRED_PHRASES,
   buildFloorDesignPromptExport,
 } from '../src/utils/floorDesignPromptBuilder.js';
+import { buildWeddingFloorPrintHTML } from '../src/utils/floorPrintHTMLBuilder.js';
 
 const SVG_ALLOWED_NAMED_ENTITIES = new Set(['amp', 'lt', 'gt', 'quot', 'apos']);
 
@@ -296,12 +298,14 @@ function checkDynamicExportSpacingContract() {
   };
   const tight = buildFloorDesignSvgExport(spacingState, {
     floorDesign: {
+      layoutMode: 'aligned-grid',
       minHorizontalTableGapMm: 0,
       minVerticalTableGapMm: 0,
     },
   });
   const spacious = buildFloorDesignSvgExport(spacingState, {
     floorDesign: {
+      layoutMode: 'aligned-grid',
       minHorizontalTableGapMm: 16,
       minVerticalTableGapMm: 0,
     },
@@ -343,9 +347,113 @@ function checkDynamicExportSpacingContract() {
   );
 }
 
+function checkWarningGeometryParityAndExportGuard() {
+  const warningGuests = Array.from({ length: 12 }, (_, index) =>
+    guest(`warning-${index}`, `警示賓客${index + 1}`, '其他', `warning-table-${index}`)
+  );
+  const warningTables = warningGuests.map((item, index) =>
+    table(`warning-table-${index}`, `${index + 2}桌`, [item.id])
+  );
+  const warningState = {
+    guests: warningGuests,
+    tables: warningTables,
+    tablePositions: Object.fromEntries(
+      warningTables.map((item, index) => [
+        item.id,
+        { x: 80 + (index % 6) * 310, y: 180 + Math.floor(index / 6) * 430 },
+      ])
+    ),
+    unassignedGuestIds: [],
+    partyRows: [],
+    guestGroups: [],
+    seatingRules: {},
+    lockedAssignments: {},
+  };
+  const warningOptions = {
+    date: new Date(2026, 5, 15),
+    floorDesign: {
+      minTableGapMm: 20,
+    },
+  };
+  const svgArtifact = buildFloorDesignSvgExport(warningState, warningOptions);
+  const promptArtifact = buildFloorDesignPromptExport(warningState, warningOptions);
+  const pdfHtml = buildWeddingFloorPrintHTML(warningState, warningOptions);
+
+  assert.ok(
+    svgArtifact.layoutModel.warnings.length > 0,
+    'Warning fixture must produce a layout warning before testing export propagation'
+  );
+  assert.ok(
+    svgArtifact.layoutModel.spacingMetrics.minimumHorizontalTableGapMm <
+      svgArtifact.layoutModel.minHorizontalTableGapMm,
+    'Warning fixture must include measurable unsatisfied spacing evidence'
+  );
+  assert.equal(
+    promptArtifact.layoutSignature,
+    svgArtifact.layoutSignature,
+    'Prompt and SVG must preserve the same warning geometry signature'
+  );
+  assert.deepEqual(
+    promptArtifact.layoutModel.warnings,
+    svgArtifact.layoutModel.warnings,
+    'Prompt and SVG artifacts must preserve the same warning result'
+  );
+  assert.ok(
+    pdfHtml.includes(`data-layout-signature="${svgArtifact.layoutSignature}"`),
+    'PDF must preserve the same warning geometry signature as SVG, PNG source SVG, and prompt'
+  );
+
+  const useExportSource = readFileSync(
+    new URL('../src/hooks/useExport.js', import.meta.url),
+    'utf8'
+  );
+  assert.match(
+    useExportSource,
+    /renderFloorDesignPngBlob\(artifact\.svg\)/,
+    'PNG must rasterize the same SVG artifact rather than rebuilding different geometry'
+  );
+
+  const visualExportNames = [
+    'exportFloorPDF',
+    'exportFloorDesignSVG',
+    'exportFloorDesignPNG',
+  ];
+  const exportCallbacks = Object.fromEntries(visualExportNames.map(name => {
+    const callback = useExportSource.match(
+      new RegExp(`const ${name} = useCallback\\([\\s\\S]*?\\n  \\}, \\[[^\\]]*\\]\\);`)
+    )?.[0] ?? '';
+
+    assert.ok(callback, `${name} callback must be found before checking its warning guard`);
+    return [name, callback];
+  }));
+  const missingWarningGuards = visualExportNames.filter(name => !/warn/i.test(exportCallbacks[name]));
+
+  assert.deepEqual(
+    missingWarningGuards,
+    [],
+    'Every official visual floor export entry must inspect or propagate layout warnings before printing/downloading'
+  );
+
+  const promptCallback = useExportSource.match(
+    /const exportFloorDesignPrompt = useCallback\([\s\S]*?\n  \}, \[[^\]]*\]\);/
+  )?.[0] ?? '';
+  assert.ok(promptCallback, 'exportFloorDesignPrompt callback must be found before checking copy behavior');
+  assert.match(
+    promptCallback,
+    /buildFloorDesignPromptExport\(state,[\s\S]*?copyTextToClipboard\(artifact\.prompt\)/,
+    'AI prompt action must build the full prompt text and copy it directly'
+  );
+  assert.doesNotMatch(
+    promptCallback,
+    /confirmFloorDesignWarnings|requestConfirm|warn/i,
+    'AI prompt action is pure text output and must not show visual export warning confirmation'
+  );
+}
+
 const svgArtifact = checkSvgExportContract();
 checkOneTableSvgUsesRegularStyleWithoutMain();
 checkPromptContract(svgArtifact);
 checkDynamicExportSpacingContract();
+checkWarningGeometryParityAndExportGuard();
 
 console.log('Floor design image and prompt export checks passed');

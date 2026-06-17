@@ -6,6 +6,21 @@ export function findGuestSeat(tables, guestId) {
   return null;
 }
 
+export function findGuestIdAtSeat(tables, tableId, seatIndex) {
+  if (!tableId || !Number.isInteger(seatIndex)) return null;
+
+  const table = (tables ?? []).find(item => item.id === tableId);
+  return table?.guestIds?.[seatIndex] ?? null;
+}
+
+export function resolveActiveGuestId({ active, tables }) {
+  const data = active?.data?.current ?? {};
+  return findGuestIdAtSeat(tables, data.tableId, data.seatIndex)
+    ?? data.guestId
+    ?? active?.id
+    ?? null;
+}
+
 export function findSeatDropTarget(elements) {
   for (const element of elements ?? []) {
     // Skip elements inside a visibility-hidden subtree (e.g. the hidden
@@ -55,7 +70,7 @@ export function resolveDropTarget({ over, pointer, elementsFromPoint }) {
   return null;
 }
 
-export function moveGuestByDropTarget({
+export async function moveGuestByDropTarget({
   guestId,
   dropTarget,
   tables,
@@ -72,7 +87,7 @@ export function moveGuestByDropTarget({
       return { handled: true, success: false, action: 'blocked-swap' };
     }
 
-    const result = swapGuests(from.tableId, from.seatIndex, dropTarget.tableId, dropTarget.seatIndex);
+    const result = await swapGuests(from.tableId, from.seatIndex, dropTarget.tableId, dropTarget.seatIndex);
     return {
       handled: true,
       success: result?.success !== false,
@@ -81,7 +96,7 @@ export function moveGuestByDropTarget({
     };
   }
 
-  const result = moveGuest(guestId, dropTarget.tableId, dropTarget.seatIndex);
+  const result = await moveGuest(guestId, dropTarget.tableId, dropTarget.seatIndex);
   if (!result.success) {
     toast?.warn?.(result.reason ?? '無法放入此桌');
   }

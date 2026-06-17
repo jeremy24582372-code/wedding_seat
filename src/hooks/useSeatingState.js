@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { MAX_SEATS, normalizeCategory } from '../utils/constants';
 import { applyGuestImport } from '../utils/importGuests.js';
@@ -19,16 +19,25 @@ import {
   createNextTableLabel,
   removeTableFromState,
 } from '../utils/seatingIntegrity.js';
-import { emptySeats } from '../utils/seatingHelpers.js';
+import { deriveGuestTableState, emptySeats } from '../utils/seatingHelpers.js';
 import { usePersistedSeatingStore } from './usePersistedSeatingStore.js';
-import { buildInitialState, computeGuestMove, validateTableCapacity } from '../utils/seatingStateCore.js';
+import { buildInitialState, computeGuestMove, isValidSeatIndex, validateTableCapacity } from '../utils/seatingStateCore.js';
 
 /**
  * Core seating state management backed by Firebase Realtime Database.
  * Firebase is the single source of truth — all mutations auto-save with debounce.
  */
 export function useSeatingState() {
-  const { state, stateRef, setState, fbReady, saveNow } = usePersistedSeatingStore();
+  const {
+    state,
+    stateRef,
+    setState,
+    fbReady,
+    saveNow,
+    saveFailure,
+    retryFailedSave,
+    dismissSaveFailure,
+  } = usePersistedSeatingStore();
 
   // ─── Guest operations ───────────────────────────────────────────────────────
 
@@ -143,6 +152,7 @@ export function useSeatingState() {
     setState(prev => {
       const tableIdx = prev.tables.findIndex(t => t.id === tableId);
       if (tableIdx === -1) return prev;
+      if (!isValidSeatIndex(fromIndex) || !isValidSeatIndex(toIndex)) return prev;
 
       const guestIds = [...prev.tables[tableIdx].guestIds];
       [guestIds[fromIndex], guestIds[toIndex]] = [guestIds[toIndex], guestIds[fromIndex]];
@@ -161,6 +171,7 @@ export function useSeatingState() {
       const fromIdx = tables.findIndex(t => t.id === fromTableId);
       const toIdx = tables.findIndex(t => t.id === toTableId);
       if (fromIdx === -1 || toIdx === -1) return prev;
+      if (!isValidSeatIndex(fromSeatIndex) || !isValidSeatIndex(toSeatIndex)) return prev;
 
       const fromGuestId = tables[fromIdx].guestIds[fromSeatIndex];
       const toGuestId = tables[toIdx].guestIds[toSeatIndex];
@@ -455,17 +466,22 @@ export function useSeatingState() {
   const getGuestById = useCallback((id) => state.guests.find(g => g.id === id), [state.guests]);
   const getTableById = useCallback((id) => state.tables.find(t => t.id === id), [state.tables]);
 
+  const derivedGuestState = useMemo(
+    () => deriveGuestTableState(state.guests, state.tables),
+    [state.guests, state.tables]
+  );
+  const derivedGuests = derivedGuestState.guests;
+  const assignedSeatCount = derivedGuests.filter(guest => guest.tableId != null).length;
+  const unassignedSeatCount = derivedGuests.length - assignedSeatCount;
+
   const stats = {
     total: state.guests.length,
     partyTotal: (state.partyRows ?? []).length,
-    seatTotal: state.guests.length,
-    // Use != null (not !==) to catch both null and undefined (Firebase omits null fields)
-    assigned: state.guests.filter(g => g.tableId != null).length,
-    assignedSeats: state.guests.filter(g => g.tableId != null).length,
-    // Derive unassigned from guests array (same source as `assigned`) to stay consistent
-    // during Firebase sync. unassignedGuestIds may lag one tick behind guests in edge cases.
-    unassigned: state.guests.filter(g => g.tableId == null).length,
-    unassignedSeats: state.guests.filter(g => g.tableId == null).length,
+    seatTotal: derivedGuests.length,
+    assigned: assignedSeatCount,
+    assignedSeats: assignedSeatCount,
+    unassigned: unassignedSeatCount,
+    unassignedSeats: unassignedSeatCount,
   };
 
   return {
@@ -495,5 +511,8 @@ export function useSeatingState() {
     updateTablePosition,
     resetAll,
     saveNow,
+    saveFailure,
+    retryFailedSave,
+    dismissSaveFailure,
   };
 }

@@ -38,25 +38,15 @@ export default function FloorPlan({
   onEdit,
   onDelete,
   lockedAssignments = {},
+  tablesLocked = false,
+  tableLockVersion = 0,
+  onToggleTablesLocked = () => {},
 }) {
   // ── Inline rename state ───────────────────────────────────────
   const [renamingTableId, setRenamingTableId] = useState(null);
   const [renameDraft, setRenameDraft]         = useState('');
   const renameInputRef = useRef(null);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [tableLockState, setTableLockState] = useState({ locked: false, version: 0 });
-  const tablesLocked = tableLockState.locked;
-  const tableLockVersion = tableLockState.version;
-
-  const toggleTablesLocked = useCallback(() => {
-    setTableLockState(current => {
-      const locked = !current.locked;
-      return {
-        locked,
-        version: locked ? current.version + 1 : current.version,
-      };
-    });
-  }, []);
 
   // Resolve position: use stored or compute default
   const getPos = useCallback((table, index) => {
@@ -218,7 +208,7 @@ export default function FloorPlan({
           <span className="floor-plan__control-label">安全</span>
           <button
             className={`floor-plan__ctrl-btn${tablesLocked ? ' floor-plan__ctrl-btn--active' : ''}`}
-            onClick={toggleTablesLocked}
+            onClick={onToggleTablesLocked}
             title={tablesLocked ? '解鎖桌子位置' : '鎖定桌子位置'}
             aria-label={tablesLocked ? '解鎖桌子位置' : '鎖定桌子位置'}
             aria-pressed={tablesLocked}

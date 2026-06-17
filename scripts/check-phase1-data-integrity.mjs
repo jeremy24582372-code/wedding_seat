@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { applyGuestImport } from '../src/utils/importGuests.js';
+import { buildGuestDashboardModel } from '../src/utils/guestDashboard.js';
 import { buildGoogleSheetsPayload } from '../src/utils/googleSheetsPayload.js';
 import {
   createNextTableLabel,
@@ -62,6 +63,28 @@ assert.equal(
 }
 
 {
+  const stale = {
+    guests: [makeGuest('g1', { tableId: 't1' })],
+    tables: [{ id: 't1', label: '1桌', seats: 10, guestIds: seatArray() }],
+    unassignedGuestIds: [],
+    tablePositions: { t1: { x: 10, y: 20 } },
+    lockedAssignments: { g1: true },
+    guestGroups: [{ id: 'grp', name: '測試群組', guestIds: ['g1'], preference: 'same-table', locked: true, notes: '' }],
+    partyRows: [],
+    seatingRules: {},
+    lastSaved: '2026-06-17T00:00:00.000Z',
+  };
+
+  const next = removeTableFromState(stale, 't1');
+  assert.equal(next.tables.length, 0);
+  assert.equal(next.guests[0].tableId, null);
+  assert.deepEqual(next.unassignedGuestIds, ['g1']);
+  assert.deepEqual(next.lockedAssignments, {});
+  assert.deepEqual(next.tablePositions, {});
+  assert.equal(next.guestGroups[0].locked, false);
+}
+
+{
   const malformed = {
     guests: Object.fromEntries(Array.from({ length: 12 }, (_, index) => [index, makeGuest(`g${index + 1}`)])),
     tables: {
@@ -91,7 +114,7 @@ assert.equal(
         guestIds: { 0: 'g1', 1: 'g12' },
       },
     },
-    unassignedGuestIds: ['g11', 'missing', 'g11'],
+    unassignedGuestIds: { 0: 'g11', 1: 'missing', 2: 'g11' },
     tablePositions: { t1: { x: 10, y: 20 }, stale: { x: 1, y: 1 } },
     lockedAssignments: { g1: true, g11: true, missing: true },
     partyRows: { 0: { id: 'p1', sourceName: 'g11', category: '新郎親友', headcount: 2, guestIds: ['g11', 'missing'], source: 'import' } },
@@ -163,6 +186,35 @@ assert.equal(
   assert.equal(Object.hasOwn(payload[0], 'headcount'), false);
   assert.equal(Object.hasOwn(payload[0], '人數'), false);
   assert.equal(Object.hasOwn(payload[0], 'source'), false);
+}
+
+{
+  const staleState = {
+    guests: [makeGuest('g-stale', { tableId: 't1', partyId: 'p-stale' })],
+    tables: [{ id: 't1', label: '1桌', seats: 10, guestIds: seatArray() }],
+    unassignedGuestIds: ['g-stale'],
+    tablePositions: {},
+    partyRows: [
+      {
+        id: 'p-stale',
+        sourceName: 'Stale seat row',
+        category: '新郎親友',
+        tableLabel: '',
+        headcount: 1,
+        guestIds: ['g-stale'],
+        source: 'import',
+      },
+    ],
+    guestGroups: [],
+    seatingRules: {},
+    lockedAssignments: {},
+    lastSaved: null,
+  };
+
+  const dashboard = buildGuestDashboardModel(staleState);
+  const row = dashboard.rows.find(item => item.id === 'p-stale');
+  assert.equal(row.unassignedCount, 1);
+  assert.equal(row.status, 'unassigned');
 }
 
 console.log('Phase 1 data integrity smoke passed.');

@@ -9,19 +9,25 @@ export default function AppShell({
   firebaseStatus,
   lastSaved,
   onManualSave,
+  saveFailure,
+  onRetrySave,
+  onDismissSaveFailure,
   children,
 }) {
   const [saving, setSaving] = useState(false);
 
-  const handleSave = async () => {
+  const runSave = async (saveFn = onManualSave) => {
     if (saving) return;
     setSaving(true);
     try {
-      await onManualSave?.();
+      await saveFn?.();
     } finally {
       setSaving(false);
     }
   };
+
+  const handleSave = () => runSave(onManualSave);
+  const handleRetrySave = () => runSave(onRetrySave ?? onManualSave);
 
   return (
     <div id="root-layout" className="app-shell">
@@ -79,6 +85,23 @@ export default function AppShell({
           )}
         </div>
       </header>
+
+      {saveFailure ? (
+        <section className="app-shell__save-alert" role="alert" aria-label="Firebase 儲存失敗">
+          <div className="app-shell__save-alert-copy">
+            <strong>{saveFailure.title ?? '最近變更尚未儲存到 Firebase'}</strong>
+            <span>{saveFailure.message ?? '請確認網路或 Firebase 連線後重試。'}</span>
+          </div>
+          <div className="app-shell__save-alert-actions">
+            <button className="btn btn-secondary" type="button" onClick={handleRetrySave} disabled={saving}>
+              {saving ? '儲存中' : '重試儲存'}
+            </button>
+            <button className="btn btn-ghost" type="button" onClick={onDismissSaveFailure} aria-label="暫時關閉儲存失敗提示">
+              暫時關閉
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       <PlannerTabs tabs={tabs} activeTab={activeTab} onChange={onTabChange} />
 

@@ -57,6 +57,31 @@ function assertAllPairScaleFactorsMatch(model, label) {
   });
 }
 
+function assertAllPairVectorsUseUniformTransform(model, label) {
+  const scale = model.positionTransform.scalePxToMm;
+  const toleranceMm = 0.002;
+
+  for (let i = 0; i < model.tables.length; i += 1) {
+    for (let j = i + 1; j < model.tables.length; j += 1) {
+      const first = model.tables[i];
+      const second = model.tables[j];
+      const sourceDx = second.sourcePosition.centerX - first.sourcePosition.centerX;
+      const sourceDy = second.sourcePosition.centerY - first.sourcePosition.centerY;
+      const printDx = second.printPosition.centerX - first.printPosition.centerX;
+      const printDy = second.printPosition.centerY - first.printPosition.centerY;
+
+      assert.ok(
+        Math.abs(printDx - sourceDx * scale) <= toleranceMm,
+        `${label} ${first.id}->${second.id} changed the source X vector`
+      );
+      assert.ok(
+        Math.abs(printDy - sourceDy * scale) <= toleranceMm,
+        `${label} ${first.id}->${second.id} changed the source Y vector`
+      );
+    }
+  }
+}
+
 function assertTablesInsideContentFrame(model) {
   const frame = model.contentFrame;
 
@@ -147,10 +172,35 @@ function checkStoredPositionsRemainSourceOfTruth() {
   });
 
   assertAllPairScaleFactorsMatch(model, 'stored position model');
+  assertAllPairVectorsUseUniformTransform(model, 'stored position model');
   assertTablesInsideContentFrame(model);
   assert.match(model.layoutSignature, /floor-design-layout-v6/);
   assert.match(model.layoutSignature, /mode:source-position/);
   assert.match(model.layoutSignature, /t10@stored/);
+}
+
+function checkDefaultSourcePositionPreservesIrregularVectors() {
+  const model = buildFloorDesignLayoutModel({
+    guests: [],
+    tables: [
+      makeTable('a', 'A桌'),
+      makeTable('b', 'B桌'),
+      makeTable('c', 'C桌'),
+    ],
+    tablePositions: {
+      a: { x: 220, y: 120 },
+      b: { x: 760, y: 730 },
+      c: { x: 1545, y: 1790 },
+    },
+    unassignedGuestIds: [],
+    partyRows: [],
+  });
+
+  assert.equal(model.layoutMode, 'source-position');
+  assertAllPairVectorsUseUniformTransform(
+    model,
+    'default irregular source-position model'
+  );
 }
 
 function checkDefaultFallbackOnlyWhenMissing() {
@@ -359,10 +409,12 @@ function checkAxisSpacingPreservesRowsAndColumns() {
     partyRows: [],
   };
   const tight = buildFloorDesignLayoutModel(state, {
+    layoutMode: 'aligned-grid',
     minHorizontalTableGapMm: 0,
     minVerticalTableGapMm: 0,
   });
   const spacious = buildFloorDesignLayoutModel(state, {
+    layoutMode: 'aligned-grid',
     minHorizontalTableGapMm: 12,
     minVerticalTableGapMm: 12,
   });
@@ -445,6 +497,7 @@ function checkCenterAisleStaysEightMmWider() {
   };
   const base = buildFloorDesignLayoutModel(state, { autoSpacing: false });
   const model = buildFloorDesignLayoutModel(state, {
+    layoutMode: 'aligned-grid',
     minHorizontalTableGapMm: 25,
     minVerticalTableGapMm: 14,
   });
@@ -524,10 +577,12 @@ function checkAutoSpacingPreservesCanvasTopology() {
     partyRows: [],
   };
   const tight = buildFloorDesignLayoutModel(state, {
+    layoutMode: 'aligned-grid',
     minHorizontalTableGapMm: 0,
     minVerticalTableGapMm: 0,
   });
   const spacious = buildFloorDesignLayoutModel(state, {
+    layoutMode: 'aligned-grid',
     minHorizontalTableGapMm: 16,
     minVerticalTableGapMm: 0,
   });
@@ -582,6 +637,7 @@ function checkEmptyStateDoesNotCrash() {
 }
 
 checkStoredPositionsRemainSourceOfTruth();
+checkDefaultSourcePositionPreservesIrregularVectors();
 checkDefaultFallbackOnlyWhenMissing();
 checkCanvasMappingKeepsFixedTableSize();
 checkSeatDotsAndGuestPayloadStayAttachedToTables();
