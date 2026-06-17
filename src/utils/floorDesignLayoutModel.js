@@ -69,6 +69,38 @@ function normalizeFrame(frame = FLOOR_DESIGN_CONTENT_FRAME) {
   };
 }
 
+function normalizeLabelOverrides(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([guestId, point]) =>
+        typeof guestId === 'string' &&
+        guestId.trim() &&
+        point &&
+        isFiniteNumber(point.x) &&
+        isFiniteNumber(point.y)
+      )
+      .map(([guestId, point]) => [
+        guestId,
+        {
+          x: round(point.x),
+          y: round(point.y),
+        },
+      ])
+  );
+}
+
+function buildLabelOverrideSignature(labelOverrides) {
+  const entries = Object.entries(labelOverrides ?? {});
+  if (entries.length === 0) return 'none';
+
+  return entries
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([guestId, point]) => `${guestId}:${round(point.x)},${round(point.y)}`)
+    .join('|');
+}
+
 function normalizePoint(value) {
   if (!value || !isFiniteNumber(value.x) || !isFiniteNumber(value.y)) {
     return null;
@@ -651,42 +683,43 @@ function fitFloorDesignLabel(name, tableKind, compact = false, fontScale = DEFAU
   };
 }
 
-function labelBoxForSector(seatPoint, textFit, sector, gap) {
+function labelBoxForSector(seatPoint, textFit, sector, gap, dotRadius = 0) {
   const { width, height } = textFit;
+  const offset = gap + Math.max(0, dotRadius);
   const horizontalCenter = seatPoint.x - width / 2;
   const verticalCenter = seatPoint.y - height / 2;
   const positions = {
     top: {
       x: horizontalCenter,
-      y: seatPoint.y - gap - height,
+      y: seatPoint.y - offset - height,
     },
     'top-right': {
-      x: seatPoint.x + gap,
-      y: seatPoint.y - gap - height,
+      x: seatPoint.x + offset,
+      y: seatPoint.y - offset - height,
     },
     right: {
-      x: seatPoint.x + gap,
+      x: seatPoint.x + offset,
       y: verticalCenter,
     },
     'bottom-right': {
-      x: seatPoint.x + gap,
-      y: seatPoint.y + gap,
+      x: seatPoint.x + offset,
+      y: seatPoint.y + offset,
     },
     bottom: {
       x: horizontalCenter,
-      y: seatPoint.y + gap,
+      y: seatPoint.y + offset,
     },
     'bottom-left': {
-      x: seatPoint.x - gap - width,
-      y: seatPoint.y + gap,
+      x: seatPoint.x - offset - width,
+      y: seatPoint.y + offset,
     },
     left: {
-      x: seatPoint.x - gap - width,
+      x: seatPoint.x - offset - width,
       y: verticalCenter,
     },
     'top-left': {
-      x: seatPoint.x - gap - width,
-      y: seatPoint.y - gap - height,
+      x: seatPoint.x - offset - width,
+      y: seatPoint.y - offset - height,
     },
   };
   const position = positions[sector] ?? positions.right;
@@ -828,10 +861,11 @@ function buildSeatLabels(
   contentFrame,
   hasExplicitMainTable,
   guestNameFontScale,
-  compact = false
+  compact = false,
+  labelOverrides = {}
 ) {
   const tableKind = isMainTableLabel(table.label, hasExplicitMainTable) ? 'main' : 'regular';
-  const gap = tableKind === 'main' ? 1.2 : 0.8;
+  const gap = tableKind === 'main' ? 1.4 : 1.2;
   const limits = LABEL_DISTANCE_LIMITS[tableKind] ?? LABEL_DISTANCE_LIMITS.regular;
 
   return table.seats
@@ -840,8 +874,17 @@ function buildSeatLabels(
       const seatDot = seatDots.find(dot => dot.seatIndex === seat.seatIndex);
       const sector = SEAT_LOCAL_SECTORS[seat.seatIndex] ?? 'right';
       const textFit = fitFloorDesignLabel(seat.guestName, tableKind, compact, guestNameFontScale);
+      const manualPosition = labelOverrides[seat.guestId] ?? null;
+      const rawLabelBox = manualPosition
+        ? {
+          x: manualPosition.x,
+          y: manualPosition.y,
+          width: textFit.width,
+          height: textFit.height,
+        }
+        : labelBoxForSector(seatDot.printPoint, textFit, sector, gap, seatDot.dotRadius);
       const labelBox = clampLabelBoxToFrame(
-        labelBoxForSector(seatDot.printPoint, textFit, sector, gap),
+        rawLabelBox,
         contentFrame
       );
       const distance = distanceMetrics(seatDot.printPoint, labelBox);
@@ -853,10 +896,11 @@ function buildSeatLabels(
         tableLabel: table.label,
         seatIndex: seat.seatIndex,
         seatNumber: seat.seatNumber,
-        localSector: sector,
+        localSector: manualPosition ? 'manual' : sector,
         labelBox,
         textFit,
         seatPoint: seatDot.printPoint,
+        manualPosition: Boolean(manualPosition),
         connector: {
           fromX: seatDot.printPoint.x,
           fromY: seatDot.printPoint.y,
@@ -864,6 +908,7 @@ function buildSeatLabels(
           toY: distance.nearestPoint.y,
           bendPoints: [],
           length: distance.connectorLength,
+          dotRadius: seatDot.dotRadius,
         },
         distance: {
           edgeDistance: distance.edgeDistance,
@@ -888,7 +933,8 @@ function buildCompactAwareSeatLabels(
   seatDots,
   contentFrame,
   hasExplicitMainTable,
-  guestNameFontScale
+  guestNameFontScale,
+  labelOverrides = {}
 ) {
   const labels = buildSeatLabels(
     table,
@@ -896,7 +942,8 @@ function buildCompactAwareSeatLabels(
     contentFrame,
     hasExplicitMainTable,
     guestNameFontScale,
-    false
+    false,
+    labelOverrides
   );
   const hasCollision = labels.some((label, index) =>
     labels.some((other, otherIndex) =>
@@ -911,7 +958,8 @@ function buildCompactAwareSeatLabels(
       contentFrame,
       hasExplicitMainTable,
       guestNameFontScale,
-      true
+      true,
+      labelOverrides
     )
     : labels;
 }
@@ -970,6 +1018,7 @@ function buildLayoutSignature({
   positionTransform,
   guestNameFontScale,
   showTableOccupancy,
+  labelOverrideSignature = 'none',
   tables,
 }) {
   const tableSignature = tables
@@ -978,6 +1027,7 @@ function buildLayoutSignature({
       table.positionSource,
       `${table.sourcePosition.centerX},${table.sourcePosition.centerY}`,
       `${table.printPosition.centerX},${table.printPosition.centerY}`,
+      `seats:${(table.seats ?? []).map(seat => seat.guestId ?? '-').join(',')}`,
     ].join('@'))
     .join('|');
 
@@ -991,6 +1041,7 @@ function buildLayoutSignature({
     `gapY:${positionTransform.minVerticalTableGapMm}`,
     `nameScale:${guestNameFontScale}`,
     `showCount:${showTableOccupancy}`,
+    `labelOverrides:${labelOverrideSignature}`,
     tableSignature,
   ].join('::');
 }
@@ -1020,6 +1071,8 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     MIN_GUEST_NAME_FONT_SCALE,
     MAX_GUEST_NAME_FONT_SCALE
   );
+  const labelOverrides = normalizeLabelOverrides(options.labelOverrides);
+  const labelOverrideSignature = buildLabelOverrideSignature(labelOverrides);
   const showTableOccupancy = options.showTableOccupancy !== false;
   const layoutMode = normalizeLayoutMode(options);
   const autoSpacing = layoutMode === LAYOUT_MODE_ALIGNED_GRID;
@@ -1084,7 +1137,8 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
       seatDots,
       contentFrame,
       hasExplicitMainTable,
-      guestNameFontScale
+      guestNameFontScale,
+      labelOverrides
     );
 
     return {
@@ -1134,6 +1188,8 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     minHorizontalTableGapMm,
     minVerticalTableGapMm,
     guestNameFontScale,
+    labelOverrides,
+    labelOverrideSignature,
     showTableOccupancy,
     axisSpacing: {
       horizontal: spacingSolution.horizontal,
@@ -1192,6 +1248,10 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
 
   return {
     ...model,
+    baseLayoutSignature: buildLayoutSignature({
+      ...model,
+      labelOverrideSignature: 'none',
+    }),
     layoutSignature: buildLayoutSignature(model),
   };
 }

@@ -245,6 +245,32 @@
   font-weight: 700;
 }
 
+.floor-export-modal__manual-adjust {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid color-mix(in oklch, var(--color-accent), white 62%);
+  border-radius: var(--radius-md);
+  background: color-mix(in oklch, var(--color-accent), white 92%);
+}
+
+.floor-export-modal__manual-adjust div {
+  display: grid;
+  gap: 3px;
+}
+
+.floor-export-modal__manual-adjust strong {
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+}
+
+.floor-export-modal__manual-adjust span,
+.floor-export-modal__manual-adjust small {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
 .floor-export-modal__metrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -346,6 +372,25 @@
   box-shadow: 0 16px 48px oklch(0% 0 0 / 0.22);
   background: #fffaf3;
   overflow: hidden;
+}
+
+.floor-export-modal__paper .wfp-seat-label {
+  cursor: grab;
+  pointer-events: all;
+}
+
+.floor-export-modal__paper .wfp-seat-leader {
+  pointer-events: none;
+}
+
+.floor-export-modal__paper.is-dragging-label {
+  cursor: grabbing;
+  touch-action: none;
+  user-select: none;
+}
+
+.floor-export-modal__paper.is-dragging-label .wfp-seat-label {
+  cursor: grabbing;
 }
 
 .floor-export-modal__paper svg {

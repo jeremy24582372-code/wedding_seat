@@ -37,12 +37,18 @@ const DEFAULT_PREVIEW_SETTINGS = {
   showTableOccupancy: true,
 };
 
+const LABEL_OVERRIDE_STORAGE_PREFIX = 'wedding-floor-label-overrides:';
+
 export default function FloorDesignExportModal({ state, mode = 'pdf', onClose }) {
   const exportConfig = EXPORT_MODE[mode] ?? EXPORT_MODE.pdf;
   const settingsRef = useRef(null);
+  const previewPaperRef = useRef(null);
   const [draftSettings, setDraftSettings] = useState(DEFAULT_PREVIEW_SETTINGS);
   const [preview, setPreview] = useState(null);
+  const [labelOverrides, setLabelOverrides] = useState({});
+  const [activeDrag, setActiveDrag] = useState(null);
   const [isExporting, setIsExporting] = useState(false);
+  const labelOverrideCount = Object.keys(labelOverrides).length;
   const isStale = preview && (
     preview.settings.layoutMode !== draftSettings.layoutMode ||
     preview.settings.horizontal !== draftSettings.horizontal ||
@@ -70,23 +76,52 @@ export default function FloorDesignExportModal({ state, mode = 'pdf', onClose })
       : '目前預覽已保留原有桌距；間距設定作為警示門檻，不會重新排列桌位。';
   }, [draftSettings.layoutMode, isStale, preview]);
 
+  const buildFloorDesignOptions = (settings, overrides = {}) => ({
+    layoutMode: settings.layoutMode,
+    minHorizontalTableGapMm: settings.horizontal,
+    minVerticalTableGapMm: settings.vertical,
+    guestNameFontScale: settings.guestNameFontScale,
+    showTableOccupancy: settings.showTableOccupancy,
+    labelOverrides: overrides,
+  });
+
+  const buildArtifact = (date, settings, overrides = {}) => buildFloorDesignSvgExport(state, {
+    date,
+    floorDesign: buildFloorDesignOptions(settings, overrides),
+  });
+
+  const applyLabelOverrides = overrides => {
+    const normalized = normalizeLabelOverrides(overrides);
+    setLabelOverrides(normalized);
+    setPreview(current => {
+      if (!current) return current;
+
+      persistLabelOverrides(current.storageKey, normalized);
+      return {
+        ...current,
+        artifact: buildArtifact(current.date, current.settings, normalized),
+      };
+    });
+  };
+
   const handleGeneratePreview = () => {
     try {
       const date = new Date();
-      const artifact = buildFloorDesignSvgExport(state, {
-        date,
-        floorDesign: {
-          layoutMode: draftSettings.layoutMode,
-          minHorizontalTableGapMm: draftSettings.horizontal,
-          minVerticalTableGapMm: draftSettings.vertical,
-          guestNameFontScale: draftSettings.guestNameFontScale,
-          showTableOccupancy: draftSettings.showTableOccupancy,
-        },
-      });
+      const baseArtifact = buildArtifact(date, draftSettings);
+      const storageKey = buildLabelOverrideStorageKey(
+        baseArtifact.layoutModel.baseLayoutSignature ?? baseArtifact.layoutModel.layoutSignature
+      );
+      const storedOverrides = readLabelOverrides(storageKey);
+      const artifact = Object.keys(storedOverrides).length > 0
+        ? buildArtifact(date, draftSettings, storedOverrides)
+        : baseArtifact;
+
+      setLabelOverrides(storedOverrides);
       setPreview({
         artifact,
         date,
         settings: { ...draftSettings },
+        storageKey,
       });
     } catch (err) {
       console.error('[FloorDesignExportModal] preview failed:', err);
@@ -115,6 +150,7 @@ export default function FloorDesignExportModal({ state, mode = 'pdf', onClose })
           minVerticalTableGapMm: preview.settings.vertical,
           guestNameFontScale: preview.settings.guestNameFontScale,
           showTableOccupancy: preview.settings.showTableOccupancy,
+          labelOverrides,
         },
       };
 
@@ -153,6 +189,63 @@ export default function FloorDesignExportModal({ state, mode = 'pdf', onClose })
     if (firstControl instanceof HTMLElement) {
       firstControl.focus();
     }
+  };
+
+  const handlePreviewPointerDown = event => {
+    if (!preview || isStale || event.button > 0) return;
+
+    const labelNode = event.target instanceof Element
+      ? event.target.closest('.wfp-seat-label')
+      : null;
+    if (!labelNode) return;
+
+    const guestId = labelNode.getAttribute('data-guest-id');
+    const label = findSeatLabel(preview.artifact.layoutModel, guestId);
+    const point = getSvgPointFromEvent(event, previewPaperRef.current);
+    if (!guestId || !label || !point) return;
+
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    setActiveDrag({
+      guestId,
+      pointerId: event.pointerId,
+      offsetX: point.x - label.labelBox.x,
+      offsetY: point.y - label.labelBox.y,
+    });
+  };
+
+  const handlePreviewPointerMove = event => {
+    if (!activeDrag || activeDrag.pointerId !== event.pointerId || !preview || isStale) return;
+
+    const point = getSvgPointFromEvent(event, previewPaperRef.current);
+    const label = findSeatLabel(preview.artifact.layoutModel, activeDrag.guestId);
+    if (!point) return;
+
+    event.preventDefault();
+    const nextPoint = clampLabelOverridePoint(
+      {
+        x: point.x - activeDrag.offsetX,
+        y: point.y - activeDrag.offsetY,
+      },
+      label?.labelBox,
+      preview.artifact.layoutModel?.contentFrame
+    );
+    applyLabelOverrides({
+      ...labelOverrides,
+      [activeDrag.guestId]: nextPoint,
+    });
+  };
+
+  const handlePreviewPointerEnd = event => {
+    if (!activeDrag || activeDrag.pointerId !== event.pointerId) return;
+
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    setActiveDrag(null);
+  };
+
+  const handleResetLabelOverrides = () => {
+    setActiveDrag(null);
+    applyLabelOverrides({});
   };
 
   return (
@@ -264,6 +357,24 @@ export default function FloorDesignExportModal({ state, mode = 'pdf', onClose })
               產生預覽
             </button>
 
+            {preview && (
+              <div className="floor-export-modal__manual-adjust" aria-label="姓名位置微調">
+                <div>
+                  <strong>姓名位置微調</strong>
+                  <span>直接拖曳預覽圖上的姓名框，匯出會使用調整後的位置。</span>
+                </div>
+                <small>已手動調整 {labelOverrideCount} 個姓名</small>
+                <button
+                  className="btn btn-ghost"
+                  type="button"
+                  onClick={handleResetLabelOverrides}
+                  disabled={labelOverrideCount === 0}
+                >
+                  重設姓名位置
+                </button>
+              </div>
+            )}
+
             {model && (
               <div className="floor-export-modal__metrics" aria-label="預覽解析結果">
                 <span>
@@ -344,7 +455,12 @@ export default function FloorDesignExportModal({ state, mode = 'pdf', onClose })
           <section className="floor-export-modal__preview" aria-label="桌次圖預覽">
             {preview ? (
               <div
-                className="floor-export-modal__paper"
+                ref={previewPaperRef}
+                className={activeDrag ? 'floor-export-modal__paper is-dragging-label' : 'floor-export-modal__paper'}
+                onPointerDown={handlePreviewPointerDown}
+                onPointerMove={handlePreviewPointerMove}
+                onPointerUp={handlePreviewPointerEnd}
+                onPointerCancel={handlePreviewPointerEnd}
                 dangerouslySetInnerHTML={{ __html: preview.artifact.svg }}
               />
             ) : (
@@ -367,6 +483,116 @@ export default function FloorDesignExportModal({ state, mode = 'pdf', onClose })
       </div>
     </div>
   );
+}
+
+function findSeatLabel(layoutModel, guestId) {
+  if (!guestId) return null;
+
+  return (layoutModel?.tables ?? [])
+    .flatMap(table => table.seatLabels ?? [])
+    .find(label => label.guestId === guestId) ?? null;
+}
+
+function getSvgPointFromEvent(event, container) {
+  const svg = container?.querySelector('svg');
+  if (!svg) return null;
+
+  const rect = svg.getBoundingClientRect();
+  const viewBox = svg.viewBox?.baseVal;
+  if (!rect.width || !rect.height || !viewBox?.width || !viewBox?.height) return null;
+
+  return {
+    x: roundPreviewPoint(viewBox.x + (event.clientX - rect.left) * (viewBox.width / rect.width)),
+    y: roundPreviewPoint(viewBox.y + (event.clientY - rect.top) * (viewBox.height / rect.height)),
+  };
+}
+
+function buildLabelOverrideStorageKey(baseLayoutSignature = '') {
+  return `${LABEL_OVERRIDE_STORAGE_PREFIX}${hashString(baseLayoutSignature)}`;
+}
+
+function hashString(value) {
+  let hash = 5381;
+  const text = String(value ?? '');
+
+  for (let index = 0; index < text.length; index += 1) {
+    hash = ((hash << 5) + hash + text.charCodeAt(index)) >>> 0;
+  }
+
+  return hash.toString(36);
+}
+
+function normalizeLabelOverrides(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([guestId, point]) =>
+        typeof guestId === 'string' &&
+        guestId.trim() &&
+        point &&
+        Number.isFinite(point.x) &&
+        Number.isFinite(point.y)
+      )
+      .map(([guestId, point]) => [
+        guestId,
+        {
+          x: roundPreviewPoint(point.x),
+          y: roundPreviewPoint(point.y),
+        },
+      ])
+  );
+}
+
+function readLabelOverrides(storageKey) {
+  try {
+    if (!storageKey || typeof localStorage === 'undefined') return {};
+    return normalizeLabelOverrides(JSON.parse(localStorage.getItem(storageKey) || '{}'));
+  } catch {
+    return {};
+  }
+}
+
+function persistLabelOverrides(storageKey, overrides) {
+  try {
+    if (!storageKey || typeof localStorage === 'undefined') return;
+    const normalized = normalizeLabelOverrides(overrides);
+    if (Object.keys(normalized).length === 0) {
+      localStorage.removeItem(storageKey);
+      return;
+    }
+    localStorage.setItem(storageKey, JSON.stringify(normalized));
+  } catch {
+    // Manual label positions are a local convenience; export remains usable without storage.
+  }
+}
+
+function clampLabelOverridePoint(point, labelBox, frame) {
+  const safeFrame = frame ?? { x: 0, y: 0, width: 210, height: 297 };
+  const width = Number.isFinite(labelBox?.width) ? labelBox.width : 0;
+  const height = Number.isFinite(labelBox?.height) ? labelBox.height : 0;
+
+  return {
+    x: roundPreviewPoint(clamp(
+      point.x,
+      safeFrame.x,
+      safeFrame.x + safeFrame.width - width
+    )),
+    y: roundPreviewPoint(clamp(
+      point.y,
+      safeFrame.y,
+      safeFrame.y + safeFrame.height - height
+    )),
+  };
+}
+
+function clamp(value, min, max) {
+  if (max < min) return min;
+  return Math.min(Math.max(value, min), max);
+}
+
+function roundPreviewPoint(value) {
+  return Math.round(Number(value ?? 0) * 1000) / 1000;
 }
 
 function formatLayoutMode(layoutMode) {

@@ -136,7 +136,7 @@ function renderSeatDot(dot) {
     : 'wfp-seat-dot wfp-seat-dot--occupied';
   const style = dot.isEmpty
     ? ''
-    : `style="--wfp-seat-fill:${cssValue(visual.floorBackground || visual.printColor)};--wfp-seat-stroke:${cssValue(visual.floorBorder || visual.printColor)}"`;
+    : `style="--wfp-seat-fill:${cssValue(visual.printColor || visual.floorBorder)};--wfp-seat-stroke:${cssValue(visual.floorBorder || visual.printColor)}"`;
 
   if (dot.isEmpty) {
     return `
@@ -162,15 +162,77 @@ function renderSeatDot(dot) {
     </g>`;
 }
 
+function buildConnectorGeometry(connector) {
+  const from = {
+    x: Number(connector?.fromX ?? 0),
+    y: Number(connector?.fromY ?? 0),
+  };
+  const to = {
+    x: Number(connector?.toX ?? 0),
+    y: Number(connector?.toY ?? 0),
+  };
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const length = Math.hypot(dx, dy);
+
+  if (length <= 0.01) return null;
+
+  const ux = dx / length;
+  const uy = dy / length;
+  const dotRadius = Math.max(0, Number(connector?.dotRadius ?? 0));
+  const lineStartOffset = Math.min(
+    Math.max(0.24, dotRadius * 0.86),
+    Math.max(0, length - 0.28)
+  );
+  const availableLength = Math.max(0, length - lineStartOffset);
+  const arrowLength = Math.min(1.18, Math.max(0.72, availableLength * 0.5));
+  const arrowWidth = Math.min(0.98, Math.max(0.64, arrowLength * 0.84));
+  const perpX = -uy;
+  const perpY = ux;
+  const arrowBaseInset = Math.min(0.52, Math.max(0.28, length * 0.08));
+  const arrowBase = {
+    x: to.x + ux * arrowBaseInset,
+    y: to.y + uy * arrowBaseInset,
+  };
+  const arrowTip = {
+    x: arrowBase.x - ux * arrowLength,
+    y: arrowBase.y - uy * arrowLength,
+  };
+
+  return {
+    lineStart: {
+      x: from.x + ux * lineStartOffset,
+      y: from.y + uy * lineStartOffset,
+    },
+    lineEnd: arrowBase,
+    arrowTip,
+    arrowBaseA: {
+      x: arrowBase.x + perpX * arrowWidth / 2,
+      y: arrowBase.y + perpY * arrowWidth / 2,
+    },
+    arrowBaseB: {
+      x: arrowBase.x - perpX * arrowWidth / 2,
+      y: arrowBase.y - perpY * arrowWidth / 2,
+    },
+  };
+}
+
 function renderSeatConnector(label, variant) {
   if (!label?.connector || label.connector.length <= 0.01) return '';
 
+  const geometry = buildConnectorGeometry(label.connector);
+  if (!geometry) return '';
+
   const visual = label.categoryVisual ?? {};
   return `
-    <path class="wfp-seat-connector wfp-seat-connector--${variant}"
-      data-guest-id="${attr(label.guestId)}"
-      d="M ${formatNumber(label.connector.fromX)} ${formatNumber(label.connector.fromY)} L ${formatNumber(label.connector.toX)} ${formatNumber(label.connector.toY)}"
-      style="--wfp-seat-stroke:${cssValue(visual.floorBorder || visual.printColor || 'var(--wfp-gold-line)')}"/>`;
+    <g class="wfp-seat-leader wfp-seat-leader--${variant}"
+      style="--wfp-seat-stroke:${cssValue(visual.floorBorder || visual.printColor || 'var(--wfp-gold-line)')}">
+      <path class="wfp-seat-connector wfp-seat-connector--${variant}"
+        data-guest-id="${attr(label.guestId)}"
+        d="M ${formatNumber(geometry.lineStart.x)} ${formatNumber(geometry.lineStart.y)} L ${formatNumber(geometry.lineEnd.x)} ${formatNumber(geometry.lineEnd.y)}"/>
+      <path class="wfp-seat-arrow wfp-seat-arrow--${variant}"
+        d="M ${formatNumber(geometry.arrowBaseA.x)} ${formatNumber(geometry.arrowBaseA.y)} L ${formatNumber(geometry.arrowTip.x)} ${formatNumber(geometry.arrowTip.y)} L ${formatNumber(geometry.arrowBaseB.x)} ${formatNumber(geometry.arrowBaseB.y)} Z"/>
+    </g>`;
 }
 
 function renderSeatLabel(label, variant) {
@@ -179,18 +241,20 @@ function renderSeatLabel(label, variant) {
   const lines = textLines(label);
   const fontSize = label.textFit?.fontSizePt ?? (variant === 'main' ? 6.6 : 5.8);
   const fontSizeUnit = formatNumber(ptToSvgUserUnit(fontSize));
+  const cornerRadius = Math.max(2.1, label.labelBox.height / 2);
 
   return `
     <g class="wfp-seat-label wfp-seat-label--${variant} wfp-seat-label--${label.localSector}"
       data-guest-id="${attr(label.guestId)}"
       data-seat-index="${label.seatIndex}"
-      style="--wfp-seat-stroke:${cssValue(visual.floorBorder || visual.printColor || 'var(--wfp-gold-line)')};--wfp-label-font-size:${fontSizeUnit}px">
+      style="--wfp-seat-stroke:${cssValue(visual.floorBorder || visual.printColor || 'var(--wfp-gold-line)')};--wfp-label-fill:${cssValue(visual.floorBackground || 'oklch(99% 0.008 82 / 0.96)')};--wfp-label-font-size:${fontSizeUnit}px">
       <rect class="wfp-design-label-box"
         x="${formatNumber(label.labelBox.x)}"
         y="${formatNumber(label.labelBox.y)}"
         width="${formatNumber(label.labelBox.width)}"
         height="${formatNumber(label.labelBox.height)}"
-        rx="${variant === 'main' ? '2.2' : '1.4'}"/>
+        rx="${formatNumber(cornerRadius)}"
+        ry="${formatNumber(cornerRadius)}"/>
       <text class="wfp-design-label-text" x="${formatNumber(center.x)}" y="${formatNumber(center.y)}" font-size="${fontSizeUnit}">${renderTextLines(lines, center, fontSize)}</text>
     </g>`;
 }
@@ -242,11 +306,11 @@ function renderTable(table, hasExplicitMainTable, showTableOccupancy) {
       data-table-id="${attr(table.id)}"
       data-table-label="${attr(table.label)}"
       data-position-source="${attr(table.positionSource)}">
-      ${connectors}
       ${dots}
       ${renderTableCore(table, variant, showTableOccupancy)}
       ${renderMainMedallion(table, variant)}
       ${labels}
+      ${connectors}
     </g>`;
 }
 
@@ -435,14 +499,14 @@ function renderStyles() {
         filter: url(#wfp-design-dot-paper);
       }
       .wfp-seat-dot__outer {
-        fill: none;
-        stroke: var(--wfp-seat-stroke);
-        stroke-width: 0.48;
+        fill: oklch(99.4% 0.006 82 / 0.96);
+        stroke: var(--wfp-gold-line);
+        stroke-width: 0.36;
       }
       .wfp-seat-dot__inner {
         fill: var(--wfp-seat-fill);
         stroke: none;
-        opacity: 0.94;
+        opacity: 0.86;
       }
       .wfp-seat-dot--empty {
         --wfp-seat-fill: var(--wfp-empty-seat-fill);
@@ -455,24 +519,29 @@ function renderStyles() {
       .wfp-seat-connector {
         fill: none;
         stroke: var(--wfp-seat-stroke);
-        stroke-width: 0.28;
+        stroke-width: 0.32;
         stroke-linecap: round;
-        opacity: 0.3;
+        opacity: 0.86;
+      }
+      .wfp-seat-arrow {
+        fill: var(--wfp-seat-stroke);
+        stroke: none;
+        opacity: 0.92;
       }
       .wfp-design-label-box {
-        fill: oklch(99% 0.008 82 / 0.96);
+        fill: var(--wfp-label-fill);
+        fill-opacity: 0.8;
         stroke: var(--wfp-seat-stroke);
-        stroke-width: 0.35;
+        stroke-width: 0.26;
         filter: url(#wfp-design-label-shadow);
       }
       .wfp-seat-label--regular .wfp-design-label-box {
-        fill: oklch(99% 0.006 82 / 0.94);
-        stroke-width: 0.3;
+        stroke-width: 0.24;
       }
       .wfp-design-label-text {
         fill: var(--wfp-brown-ink);
         font-size: var(--wfp-label-font-size);
-        font-weight: 600;
+        font-weight: 560;
         line-height: 1;
         text-anchor: middle;
         dominant-baseline: central;
@@ -547,7 +616,7 @@ export function buildWeddingFloorDesignSvg(model, options = {}) {
         <feDropShadow dx="0" dy="0.55" stdDeviation="0.55" flood-color="oklch(44% 0.035 58 / 0.12)"/>
       </filter>
       <filter id="wfp-design-label-shadow" x="-20%" y="-30%" width="140%" height="160%">
-        <feDropShadow dx="0" dy="0.22" stdDeviation="0.32" flood-color="oklch(45% 0.025 62 / 0.12)"/>
+        <feDropShadow dx="0" dy="0.14" stdDeviation="0.22" flood-color="oklch(45% 0.025 62 / 0.1)"/>
       </filter>
       <filter id="wfp-design-dot-paper" x="-40%" y="-40%" width="180%" height="180%">
         <feDropShadow dx="0" dy="0" stdDeviation="0.2" flood-color="oklch(99% 0.008 82 / 0.82)"/>
