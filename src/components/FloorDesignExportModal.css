@@ -95,8 +95,8 @@
 .floor-export-modal__mode legend {
   margin: 0 0 var(--space-2);
   color: var(--color-text-primary);
-  font-size: var(--text-lg);
-  font-weight: 800;
+  font-size: var(--text-base);
+  font-weight: 700;
 }
 
 .floor-export-modal__mode-option {
@@ -180,13 +180,13 @@
 
 .floor-export-modal__field span {
   color: var(--color-text-primary);
-  font-size: var(--text-lg);
-  font-weight: 800;
+  font-size: var(--text-sm);
+  font-weight: 700;
 }
 
 .floor-export-modal__field strong {
   color: var(--color-accent-light);
-  font-size: var(--text-3xl);
+  font-size: var(--text-xl);
   font-variant-numeric: tabular-nums;
 }
 

@@ -183,7 +183,6 @@ export default function FloorDesignExportModal({ state, mode = 'pdf', onClose })
                 />
                 <span>
                   <strong>保留原有桌距</strong>
-                  <small>依互動畫布比例輸出，間距只用來提示風險。</small>
                 </span>
               </label>
               <label className={draftSettings.layoutMode === LAYOUT_MODE_ALIGNED_GRID ? 'floor-export-modal__mode-option is-selected' : 'floor-export-modal__mode-option'}>
@@ -196,7 +195,6 @@ export default function FloorDesignExportModal({ state, mode = 'pdf', onClose })
                 />
                 <span>
                   <strong>依據設定調整</strong>
-                  <small>依左右、上下間距重新整理輸出桌距。</small>
                 </span>
               </label>
             </fieldset>
