@@ -19,7 +19,6 @@ export function buildFloorDesignPrompt(state, layoutModel, options = {}) {
   const coupleName = options.coupleName ?? 'Jeremy & Yuri';
   const weddingDate = options.weddingDate ?? '2026-06-05';
   const totalTables = layoutModel.tables.length;
-  const occupiedTables = layoutModel.tables.filter(t => t.occupancy > 0);
   const emptyTables = layoutModel.tables.filter(t => t.occupancy === 0);
   const totalGuests = layoutModel.tables.reduce((sum, t) => sum + t.occupancy, 0);
   const gridDescription = buildGridDescription(layoutModel);
@@ -137,14 +136,6 @@ function buildGridDescription(layoutModel) {
   });
 
   const regularTables = tables.filter(t => t !== mainTable);
-
-  // Count unique rows and columns from print positions
-  const yPositions = [...new Set(regularTables.map(t =>
-    Math.round(t.printPosition?.centerY ?? t.sourcePosition?.centerY ?? 0)
-  ))].sort((a, b) => a - b);
-  const xPositions = [...new Set(regularTables.map(t =>
-    Math.round(t.printPosition?.centerX ?? t.sourcePosition?.centerX ?? 0)
-  ))].sort((a, b) => a - b);
 
   // Group by rows (with tolerance)
   const rows = groupByProximity(regularTables.map(t =>

@@ -229,6 +229,24 @@ function checkSvgExportContract() {
   assert.match(svg, /font-size: 3\.2px;/, 'Regular table labels must stay compact');
   assert.match(svg, /\.wfp-design-legend-title\s*\{[\s\S]*?font-size: 5px;/, 'Legend title must stay compact');
   assert.match(svg, /\.wfp-design-legend-text\s*\{[\s\S]*?font-size: 3\.8px;/, 'Legend item text must stay compact');
+  assert.equal(
+    countMatches(svg, /class="wfp-design-corner-photo\b/g),
+    4,
+    'SVG export must render the four reference corner PNGs'
+  );
+  [
+    ['top-left', 'top_left.png'],
+    ['top-right', 'top_right.png'],
+    ['bottom-left', 'bottom_left.png'],
+    ['bottom-right', 'bottom_right.png'],
+  ].forEach(([position, fileName]) => {
+    assert.match(
+      svg,
+      new RegExp(`data-corner-photo="${position}"[\\s\\S]*?href="/floor-design-corners/${fileName}"`),
+      `${position} corner must use the reference PNG from public/floor-design-corners`
+    );
+  });
+  assert.doesNotMatch(svg, /class="wfp-design-floral\b/, 'Hand-drawn SVG floral corners must not return');
   assert.match(svg, /class="wfp-design-legend-list" data-layout="single-row" transform="translate\(25 283\)"/, 'Legend list must stay below the expanded content frame in one row');
   assert.equal(
     countMatches(svg, /class="wfp-design-legend-item(?: wfp-design-legend-item--unused)?" transform="translate\([^"]+ 0\)"/g),
@@ -339,6 +357,28 @@ function checkOneTableSvgUsesRegularStyleWithoutMain() {
     artifact.svg,
     /class="wfp-design-table wfp-design-table--regular"[\s\S]*?data-table-id="t1"[\s\S]*?data-table-label="1桌"/,
     '1桌 must keep the same SVG table style as other regular tables'
+  );
+}
+
+function checkCornerPhotoBaseUrlOverride() {
+  const artifact = buildFloorDesignSvgExport(exportState, {
+    cornerPhotoBaseUrl: '/wedding_seat/floor-design-corners/',
+  });
+
+  assert.match(
+    artifact.svg,
+    /href="\/wedding_seat\/floor-design-corners\/top_left\.png"/,
+    'SVG export must honor an explicit corner photo base URL'
+  );
+  assert.match(
+    artifact.svg,
+    /href="\/wedding_seat\/floor-design-corners\/bottom_right\.png"/,
+    'SVG export must honor an explicit corner photo base URL for every corner'
+  );
+  assert.doesNotMatch(
+    artifact.svg,
+    /href="\/floor-design-corners\/top_left\.png"/,
+    'Explicit corner photo base URL must not fall back to the root public path'
   );
 }
 
@@ -541,6 +581,7 @@ function checkWarningGeometryParityAndExportGuard() {
 
 const svgArtifact = checkSvgExportContract();
 checkOneTableSvgUsesRegularStyleWithoutMain();
+checkCornerPhotoBaseUrlOverride();
 checkPromptContract(svgArtifact);
 checkDynamicExportSpacingContract();
 checkWarningGeometryParityAndExportGuard();

@@ -91,6 +91,24 @@ assert.match(html, /\.wfp-design-stage-text\s*\{[\s\S]*?font-size: 6\.2px;/, 'St
 assert.match(html, /font-size: 3\.2px;/, 'Regular table labels must stay compact');
 assert.match(html, /\.wfp-design-legend-title\s*\{[\s\S]*?font-size: 5px;/, 'Legend title must stay compact');
 assert.match(html, /\.wfp-design-legend-text\s*\{[\s\S]*?font-size: 3\.8px;/, 'Legend item text must stay compact');
+assert.equal(
+  countMatches(html, /class="wfp-design-corner-photo\b/g),
+  4,
+  'Rendered PDF first page must use the four reference corner PNGs'
+);
+[
+  ['top-left', 'top_left.png'],
+  ['top-right', 'top_right.png'],
+  ['bottom-left', 'bottom_left.png'],
+  ['bottom-right', 'bottom_right.png'],
+].forEach(([position, fileName]) => {
+  assert.match(
+    html,
+    new RegExp(`data-corner-photo="${position}"[\\s\\S]*?href="/floor-design-corners/${fileName}"`),
+    `${position} corner must use the reference PNG from public/floor-design-corners`
+  );
+});
+assert.doesNotMatch(html, /class="wfp-design-floral\b/, 'Hand-drawn SVG floral corners must not return');
 assert.match(html, /class="wfp-design-legend-list" data-layout="single-row" transform="translate\(25 283\)"/, 'Legend list must stay below the expanded content frame in one row');
 assert.equal(
   countMatches(html, /class="wfp-design-legend-item(?: wfp-design-legend-item--unused)?" transform="translate\([^"]+ 0\)"/g),

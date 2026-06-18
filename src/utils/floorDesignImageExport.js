@@ -29,6 +29,8 @@ export function buildFloorDesignSvgExport(state, options = {}) {
   const svg = buildWeddingFloorDesignSvg(layoutModel, {
     meta: printModel.meta,
     legendItems: printModel.legendItems,
+    cornerPhotoBaseUrl: options.cornerPhotoBaseUrl,
+    cornerPhotoUrls: options.cornerPhotoUrls,
   });
 
   return {

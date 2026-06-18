@@ -57,46 +57,49 @@ function renderTextLines(lines, center, fontSizePt, lineHeight = 0.34) {
     <tspan x="${formatNumber(center.x)}" y="${formatNumber(center.y + yOffset + index * fontSizePt * lineHeight)}">${attr(line)}</tspan>`).join('');
 }
 
-function renderFloralCorner(position) {
-  const transforms = {
-    'top-left': 'translate(-9 -7)',
-    'top-right': 'translate(219 -7) scale(-1 1)',
-    'bottom-left': 'translate(-11 307) scale(1 -1) rotate(4)',
-    'bottom-right': 'translate(221 307) rotate(180)',
-  };
-  const scale = position.includes('bottom') ? 0.66 : 0.56;
+const CORNER_PHOTO_ASSET_DIR = 'floor-design-corners';
+const CORNER_PHOTO_FILES = {
+  'top-left': 'top_left.png',
+  'top-right': 'top_right.png',
+  'bottom-left': 'bottom_left.png',
+  'bottom-right': 'bottom_right.png',
+};
+const CORNER_PHOTO_BOXES = {
+  'top-left': { x: 0, y: 0, width: 70, height: 70, preserveAspectRatio: 'xMinYMin meet' },
+  'top-right': { x: 133.5, y: -2, width: 78, height: 78, preserveAspectRatio: 'xMaxYMin meet' },
+  'bottom-left': { x: -1.5, y: 229, width: 68, height: 68, preserveAspectRatio: 'xMinYMax meet', opacity: 0.62 },
+  'bottom-right': { x: 143.5, y: 229, width: 68, height: 68, preserveAspectRatio: 'xMaxYMax meet', opacity: 0.62 },
+};
+
+function appBaseUrl() {
+  const baseUrl = import.meta.env?.BASE_URL ?? '/';
+  return baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+}
+
+function cornerPhotoUrl(position, options = {}) {
+  const explicitUrl = options.cornerPhotoUrls?.[position];
+  if (explicitUrl) return explicitUrl;
+
+  const baseUrl = options.cornerPhotoBaseUrl ?? `${appBaseUrl()}${CORNER_PHOTO_ASSET_DIR}/`;
+  const normalizedBaseUrl = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+  return `${normalizedBaseUrl}${CORNER_PHOTO_FILES[position]}`;
+}
+
+function renderCornerPhoto(position, options = {}) {
+  const box = CORNER_PHOTO_BOXES[position];
+  const href = cornerPhotoUrl(position, options);
 
   return `
-    <g class="wfp-design-floral wfp-design-floral--${position}" transform="${transforms[position]} scale(${scale})" aria-hidden="true">
-      <path class="wfp-design-floral-stem" d="M12 100 C32 72 49 58 73 50 C92 44 105 30 118 12"/>
-      <path class="wfp-design-floral-stem wfp-design-floral-stem--fine" d="M20 108 C29 88 41 76 57 68 C70 61 77 49 82 34"/>
-      <g class="wfp-design-rose wfp-design-rose--primary">
-        <ellipse cx="31" cy="38" rx="23" ry="11" transform="rotate(-36 31 38)" fill="url(#wfp-design-rose-wash)"/>
-        <ellipse cx="51" cy="27" rx="25" ry="12" transform="rotate(24 51 27)" fill="url(#wfp-design-rose-petal)"/>
-        <ellipse cx="59" cy="48" rx="22" ry="11" transform="rotate(51 59 48)" fill="url(#wfp-design-rose-wash)"/>
-        <ellipse cx="36" cy="57" rx="20" ry="10" transform="rotate(-57 36 57)" fill="url(#wfp-design-rose-petal)" opacity="0.72"/>
-        <ellipse cx="44" cy="37" rx="17" ry="8" transform="rotate(-18 44 37)" fill="var(--wfp-paper-warm)" opacity="0.82"/>
-        <ellipse cx="49" cy="42" rx="13" ry="6" transform="rotate(38 49 42)" fill="var(--wfp-rose-petal)" opacity="0.45"/>
-        <path d="M38 42 C42 32 54 31 58 40 C54 48 43 50 38 42 Z" fill="var(--wfp-rose-deep)" opacity="0.36"/>
-        <circle cx="48" cy="41" r="3.4" fill="var(--wfp-gold-line)" opacity="0.45"/>
-      </g>
-      <g class="wfp-design-rose wfp-design-rose--secondary">
-        <ellipse cx="80" cy="67" rx="12" ry="7" transform="rotate(24 80 67)" fill="url(#wfp-design-rose-wash)"/>
-        <ellipse cx="89" cy="60" rx="11" ry="6" transform="rotate(-28 89 60)" fill="url(#wfp-design-rose-petal)"/>
-        <ellipse cx="87" cy="69" rx="9" ry="5" transform="rotate(52 87 69)" fill="var(--wfp-rose-soft)" opacity="0.68"/>
-        <circle cx="84" cy="63" r="3.4" fill="var(--wfp-gold-line)" opacity="0.42"/>
-      </g>
-      <ellipse cx="82" cy="34" rx="14" ry="5.4" transform="rotate(-34 82 34)" fill="url(#wfp-design-leaf-wash)"/>
-      <ellipse cx="102" cy="22" rx="15" ry="5.5" transform="rotate(-24 102 22)" fill="url(#wfp-design-leaf-wash)"/>
-      <ellipse cx="20" cy="84" rx="13" ry="5.2" transform="rotate(-60 20 84)" fill="url(#wfp-design-leaf-wash)"/>
-      <ellipse cx="35" cy="76" rx="11" ry="4.6" transform="rotate(-38 35 76)" fill="var(--wfp-leaf-soft)" opacity="0.66"/>
-      <ellipse cx="67" cy="77" rx="10" ry="4.3" transform="rotate(28 67 77)" fill="var(--wfp-leaf-soft)" opacity="0.64"/>
-      <circle cx="27" cy="58" r="3.2" fill="var(--wfp-rose-petal)" opacity="0.48"/>
-      <circle cx="106" cy="41" r="2.8" fill="var(--wfp-rose-soft)" opacity="0.72"/>
-      <circle cx="86" cy="73" r="1.8" fill="var(--wfp-gold-line)" opacity="0.45"/>
-      <circle cx="98" cy="64" r="1.2" fill="var(--wfp-gold-line)" opacity="0.5"/>
-      <circle cx="78" cy="85" r="1.3" fill="var(--wfp-gold-line)" opacity="0.38"/>
-    </g>`;
+    <image class="wfp-design-corner-photo wfp-design-corner-photo--${position}"
+      data-corner-photo="${position}"
+      href="${attr(href)}"
+      x="${formatNumber(box.x)}"
+      y="${formatNumber(box.y)}"
+      width="${formatNumber(box.width)}"
+      height="${formatNumber(box.height)}"
+      preserveAspectRatio="${attr(box.preserveAspectRatio)}"
+      opacity="${formatNumber(box.opacity ?? 0.94)}"
+      aria-hidden="true"/>`;
 }
 
 function renderHeader(meta) {
@@ -364,14 +367,9 @@ function renderStyles() {
       }
       .wfp-design-paper { fill: var(--wfp-paper); }
       .wfp-design-paper-wash { fill: url(#wfp-design-paper-wash); opacity: 0.84; }
-      .wfp-design-floral-stem {
-        fill: none;
-        stroke: var(--wfp-leaf);
-        stroke-width: 3.3;
-        stroke-linecap: round;
-        opacity: 0.3;
+      .wfp-design-corner-photo {
+        pointer-events: none;
       }
-      .wfp-design-floral-stem--fine { stroke-width: 2.2; opacity: 0.22; }
       .wfp-design-rose { opacity: 0.82; }
       .wfp-design-rose--secondary { opacity: 0.68; }
       .wfp-design-couple {
@@ -623,10 +621,10 @@ export function buildWeddingFloorDesignSvg(model, options = {}) {
     ${renderStyles()}
     <rect class="wfp-design-paper" width="${model.page.width}" height="${model.page.height}"/>
     <rect class="wfp-design-paper-wash" width="${model.page.width}" height="${model.page.height}"/>
-    ${renderFloralCorner('top-left')}
-    ${renderFloralCorner('top-right')}
-    ${renderFloralCorner('bottom-left')}
-    ${renderFloralCorner('bottom-right')}
+    ${renderCornerPhoto('top-left', options)}
+    ${renderCornerPhoto('top-right', options)}
+    ${renderCornerPhoto('bottom-left', options)}
+    ${renderCornerPhoto('bottom-right', options)}
     ${renderHeader(meta)}
     ${renderStageRibbon()}
     <rect class="wfp-design-content-frame"
