@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -31,7 +31,13 @@ import { useGuestDragAndDrop } from './hooks/useGuestDragAndDrop';
 import { useGuestImportFlow } from './hooks/useGuestImportFlow';
 import { useLockedSeatMoves } from './hooks/useLockedSeatMoves';
 import { useConfirmDialog } from './hooks/useConfirmDialog';
+import { useWorkspaceSettings } from './hooks/useWorkspaceSettings';
 import { performManualSave } from './utils/manualSave';
+import {
+  normalizePortableSnapshot,
+  parsePortableSnapshot,
+} from './utils/portableSnapshot';
+import { replaceAllFloorDesignLabelOverrides } from './utils/floorDesignLabelOverrides';
 
 export default function App() {
   const {
@@ -57,6 +63,7 @@ export default function App() {
     toggleGuestLock,
     toggleGroupLock,
     updateTablePosition,
+    restoreState,
     saveNow,
     saveFailure: firebaseSaveFailure,
     retryFailedSave,
@@ -68,31 +75,43 @@ export default function App() {
   const { toasts, toast } = useToast();
   const { requestConfirm, confirmConfig, resolveConfirm } = useConfirmDialog();
   const {
+    workspaceSettings,
+    replaceWorkspaceSettings,
+    updateFloorPlanSettings,
+    updateFloorDesignExportSettings,
+  } = useWorkspaceSettings();
+  const {
     exportJSON,
+    exportPortableSnapshot,
     exportCSV,
     exportPDF,
     exportFloorDesignPrompt,
-  } = useExport(state, { requestConfirm, toast });
+  } = useExport(state, { requestConfirm, toast, workspaceSettings });
 
   // Modal state
+  const snapshotFileInputRef = useRef(null);
   const [showAddGuest, setShowAddGuest] = useState(false);
   const [editingGuest, setEditingGuest] = useState(null); // Guest object being edited
   const [activeTab, setActiveTab] = useState('overview');
   const [floorExportMode, setFloorExportMode] = useState(null);
   const [manualSaveFailure, setManualSaveFailure] = useState(null);
-  const [tableLockState, setTableLockState] = useState({ locked: false, version: 0 });
-  const tablesLocked = tableLockState.locked;
-  const tableLockVersion = tableLockState.version;
+  const [tableLockVersion, setTableLockVersion] = useState(0);
+  const previousTablesLockedRef = useRef(workspaceSettings.floorPlan.tablesLocked);
+  const tablesLocked = workspaceSettings.floorPlan.tablesLocked;
+
+  useEffect(() => {
+    if (!previousTablesLockedRef.current && tablesLocked) {
+      setTableLockVersion(version => version + 1);
+    }
+    previousTablesLockedRef.current = tablesLocked;
+  }, [tablesLocked]);
 
   const toggleTablesLocked = useCallback(() => {
-    setTableLockState(current => {
-      const locked = !current.locked;
-      return {
-        locked,
-        version: locked ? current.version + 1 : current.version,
-      };
-    });
-  }, []);
+    updateFloorPlanSettings(current => ({
+      ...current,
+      tablesLocked: !current.tablesLocked,
+    }));
+  }, [updateFloorPlanSettings]);
 
   const handleOpenEdit = (guest) => setEditingGuest(guest);
   const handleCloseEdit = () => setEditingGuest(null);
@@ -154,6 +173,43 @@ export default function App() {
     }
     return result;
   };
+
+  const handleOpenSnapshotImport = useCallback(() => {
+    snapshotFileInputRef.current?.click();
+  }, []);
+
+  const handleSnapshotFileChange = useCallback(async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    try {
+      const parsed = parsePortableSnapshot(await file.text());
+      const portableSnapshot = normalizePortableSnapshot(parsed);
+      const confirmed = await requestConfirm(buildSnapshotImportConfirmConfig(
+        portableSnapshot,
+        firebaseStatus
+      ));
+      if (!confirmed) return;
+
+      restoreState(portableSnapshot.appState);
+      replaceWorkspaceSettings(portableSnapshot.workspaceSettings);
+      replaceAllFloorDesignLabelOverrides(
+        portableSnapshot.localStorage.floorDesignLabelOverrides
+      );
+      setActiveTab('overview');
+      toast.success('完整備份快照已匯入，排座資料與工作設定已還原');
+    } catch (error) {
+      console.error('[App] Portable snapshot import failed:', error);
+      toast.error(`完整備份匯入失敗：${error.message ?? '檔案格式錯誤'}`);
+    }
+  }, [
+    firebaseStatus,
+    replaceWorkspaceSettings,
+    requestConfirm,
+    restoreState,
+    toast,
+  ]);
 
   // --- Manual Firebase save handler ---
   const handleManualSave = async () => {
@@ -251,6 +307,15 @@ export default function App() {
 
   return (
     <>
+      <input
+        ref={snapshotFileInputRef}
+        type="file"
+        accept="application/json,.json"
+        onChange={handleSnapshotFileChange}
+        aria-label="匯入完整備份快照"
+        hidden
+      />
+
       {/* Add Guest Modal */}
       {showAddGuest && (
         <AddGuestModal
@@ -283,6 +348,8 @@ export default function App() {
         <FloorDesignExportModal
           state={state}
           mode={floorExportMode}
+          settings={workspaceSettings.floorDesignExport}
+          onSettingsChange={updateFloorDesignExportSettings}
           onClose={() => setFloorExportMode(null)}
         />
       )}
@@ -334,6 +401,8 @@ export default function App() {
               onImport={handleImport}
               onOpenAddGuest={() => setShowAddGuest(true)}
               onGoToSeats={() => setActiveTab('seating')}
+              onExportPortableSnapshot={exportPortableSnapshot}
+              onImportPortableSnapshot={handleOpenSnapshotImport}
               onExportPDF={exportPDF}
               onExportFloorPDF={() => setFloorExportMode('pdf')}
               onExportFloorDesignPNG={() => setFloorExportMode('png')}
@@ -375,6 +444,8 @@ export default function App() {
                 onOpenAddGuest={() => setShowAddGuest(true)}
                 onOpenAutoSeat={handleOpenAutoSeat}
                 onExportJSON={exportJSON}
+                onExportPortableSnapshot={exportPortableSnapshot}
+                onImportPortableSnapshot={handleOpenSnapshotImport}
                 onExportCSV={exportCSV}
                 onExportPDF={exportPDF}
                 onExportFloorPDF={() => setFloorExportMode('pdf')}
@@ -436,6 +507,8 @@ export default function App() {
                       tablesLocked={tablesLocked}
                       tableLockVersion={tableLockVersion}
                       onToggleTablesLocked={toggleTablesLocked}
+                      floorPlanSettings={workspaceSettings.floorPlan}
+                      onFloorPlanSettingsChange={updateFloorPlanSettings}
                     />
                   )}
                 </main>
@@ -463,4 +536,53 @@ export default function App() {
       </DndContext>
     </>
   );
+}
+
+function buildSnapshotImportConfirmConfig(snapshot, firebaseStatus) {
+  const state = snapshot.appState;
+  const overrideCount = Object.values(snapshot.localStorage.floorDesignLabelOverrides ?? {})
+    .reduce((sum, overrides) => sum + Object.keys(overrides ?? {}).length, 0);
+  const sourceLabel = snapshot.source === 'legacy-json'
+    ? '舊版 JSON 備份'
+    : '完整備份快照';
+
+  return {
+    kicker: '匯入完整備份',
+    title: '要覆蓋目前排座資料嗎？',
+    description: firebaseStatus === 'connected'
+      ? '匯入後會覆蓋目前畫面資料，並透過既有自動儲存同步到 Firebase。'
+      : '匯入後會覆蓋目前畫面資料；目前不是 Firebase 連線狀態，資料會先保留在此瀏覽器工作階段。',
+    tone: 'warning',
+    metrics: [
+      { label: '來源', value: sourceLabel },
+      { label: '匯出時間', value: formatSnapshotDate(snapshot.exportedAt) },
+      { label: '桌次', value: String(state.tables.length) },
+      { label: '來源筆數', value: String((state.partyRows ?? []).length) },
+      { label: '實際座位數', value: String((state.guests ?? []).length) },
+      { label: '姓名微調', value: String(overrideCount) },
+    ],
+    items: [
+      '目前賓客、桌次、桌位座標、群組、鎖定、自動排座規則都會被快照內容取代。',
+      '不會匯入 Firebase keys、Google Apps Script URL、密碼或登入狀態。',
+    ],
+    details: [
+      '若需要保留目前資料，請先使用「完整備份快照」匯出目前狀態。',
+    ],
+    cancelLabel: '取消匯入',
+    confirmLabel: '覆蓋並匯入',
+    confirmTone: 'warning',
+  };
+}
+
+function formatSnapshotDate(iso) {
+  if (!iso) return '未知';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '未知';
+  return date.toLocaleString('zh-TW', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }

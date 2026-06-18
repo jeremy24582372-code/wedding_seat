@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import './AddGuestModal.css';
-import { CATEGORIES, isBuiltinCategory, normalizeCategory } from '../utils/constants';
+import { CATEGORIES, DEFAULT_CATEGORY, isBuiltinCategory, normalizeCategory } from '../utils/constants';
 import { PARTY_ROLE_COMPANION } from '../utils/partyRows';
 
 /**
@@ -15,17 +15,19 @@ import { PARTY_ROLE_COMPANION } from '../utils/partyRows';
 export default function AddGuestModal({ onAdd, onUpdate, onClose, initialGuest }) {
   const isEditMode = Boolean(initialGuest);
   const isCompanion = isEditMode && initialGuest?.partyRole === PARTY_ROLE_COMPANION;
+  const initialCategory = normalizeCategory(initialGuest?.category);
+  const initialIsCustomCategory = initialCategory && !isBuiltinCategory(initialCategory);
 
   const [name, setName]             = useState(initialGuest?.name     ?? '');
-  const [category, setCategory]     = useState(normalizeCategory(initialGuest?.category));
+  const [category, setCategory]     = useState(initialIsCustomCategory ? DEFAULT_CATEGORY : initialCategory);
+  const [customCategory, setCustomCategory] = useState(initialIsCustomCategory ? initialCategory : '');
   const [diet, setDiet]             = useState(initialGuest?.diet     ?? '葷食');
   const [nameEdited, setNameEdited] = useState(initialGuest?.nameEdited === true);
   const [error, setError]           = useState('');
 
-  const categoryOptions = useMemo(() => {
-    if (!category || isBuiltinCategory(category)) return CATEGORIES;
-    return [...CATEGORIES, { id: category, label: `${category}（自訂）` }];
-  }, [category]);
+  const resolvedCategory = category === DEFAULT_CATEGORY && customCategory.trim()
+    ? customCategory.trim()
+    : category;
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -37,14 +39,19 @@ export default function AddGuestModal({ onAdd, onUpdate, onClose, initialGuest }
     if (isEditMode) {
       onUpdate(initialGuest.id, {
         name: name.trim(),
-        category: normalizeCategory(category),
+        category: normalizeCategory(resolvedCategory),
         diet,
         ...(isCompanion ? { nameEdited } : {}),
       });
     } else {
-      onAdd({ name: name.trim(), category: normalizeCategory(category), diet });
+      onAdd({ name: name.trim(), category: normalizeCategory(resolvedCategory), diet });
     }
     onClose();
+  };
+
+  const handleCategoryChange = (value) => {
+    setCategory(value);
+    if (value !== DEFAULT_CATEGORY) setCustomCategory('');
   };
 
   const handleBackdrop = (e) => {
@@ -115,12 +122,28 @@ export default function AddGuestModal({ onAdd, onUpdate, onClose, initialGuest }
               id="guest-category"
               className="modal__input modal__select"
               value={category}
-              onChange={e => setCategory(e.target.value)}
+              onChange={e => handleCategoryChange(e.target.value)}
             >
-              {categoryOptions.map(cat => (
+              {CATEGORIES.map(cat => (
                 <option key={cat.id} value={cat.id}>{cat.label}</option>
               ))}
             </select>
+            {category === DEFAULT_CATEGORY && (
+              <div className="modal__subfield">
+                <label className="modal__label" htmlFor="guest-custom-category">
+                  自訂分類 <span className="modal__optional">選填</span>
+                </label>
+                <input
+                  id="guest-custom-category"
+                  className="modal__input"
+                  type="text"
+                  value={customCategory}
+                  onChange={e => setCustomCategory(e.target.value)}
+                  placeholder="例如：大學同學、親戚"
+                  maxLength={16}
+                />
+              </div>
+            )}
           </div>
 
           {/* Diet */}

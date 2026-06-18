@@ -17,6 +17,7 @@ import {
 } from '../utils/guestGroups.js';
 import {
   createNextTableLabel,
+  normalizeSeatingStateFromFirebase,
   removeTableFromState,
 } from '../utils/seatingIntegrity.js';
 import { deriveGuestTableState, emptySeats } from '../utils/seatingHelpers.js';
@@ -461,6 +462,13 @@ export function useSeatingState() {
     setState(buildInitialState());
   }, [setState]);
 
+  const restoreState = useCallback((nextState) => {
+    setState({
+      ...normalizeSeatingStateFromFirebase(nextState),
+      lastSaved: new Date().toISOString(),
+    });
+  }, [setState]);
+
   // ─── Derived helpers ─────────────────────────────────────────────────────────
 
   const getGuestById = useCallback((id) => state.guests.find(g => g.id === id), [state.guests]);
@@ -509,6 +517,7 @@ export function useSeatingState() {
     toggleGuestLock,
     toggleGroupLock,
     updateTablePosition,
+    restoreState,
     resetAll,
     saveNow,
     saveFailure,

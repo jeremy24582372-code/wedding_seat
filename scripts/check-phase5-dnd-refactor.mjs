@@ -231,8 +231,13 @@ assert.match(
 
 assert.match(
   appSource,
-  /const \[tableLockState, setTableLockState\] = useState\(\{ locked: false, version: 0 \}\)/,
-  'App should own table lock state so toolbar and floor plan share one lock source'
+  /const tablesLocked = workspaceSettings\.floorPlan\.tablesLocked/,
+  'App should own table lock state through workspace settings so toolbar and floor plan share one lock source'
+);
+assert.match(
+  appSource,
+  /updateFloorPlanSettings\(current => \(\{/,
+  'App table lock toggle must update the shared workspace floor plan settings'
 );
 assert.match(
   appSource,

@@ -9,6 +9,7 @@ const nodeGates = [
   ['Phase 3 auto-seat and groups', 'scripts/check-phase3-auto-seat-groups.mjs'],
   ['Phase 4 export contract', 'scripts/check-phase4-export-contract.mjs'],
   ['Phase 4 designer UX', 'scripts/check-phase4-designer-ux.mjs'],
+  ['Portable snapshot import/export', 'scripts/check-portable-snapshot.mjs'],
   ['Phase 5 drag and drop', 'scripts/check-phase5-dnd-refactor.mjs'],
   ['Phase 5 import concurrency', 'scripts/check-phase0-import-party.mjs'],
   ['Phase 5 Firebase failure recovery', 'scripts/check-phase0-firebase.mjs'],

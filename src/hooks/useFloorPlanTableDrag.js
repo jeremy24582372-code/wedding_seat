@@ -101,6 +101,10 @@ export function useFloorPlanTableDrag({
   getPos,
   onUpdatePosition,
   onSelectTableFromPointer,
+  snapEnabled: controlledSnapEnabled,
+  guidesEnabled: controlledGuidesEnabled,
+  onSnapEnabledChange,
+  onGuidesEnabledChange,
 }) {
   const tableDrag = useRef(null);
   const livePosGroupRef = useRef({});
@@ -108,9 +112,43 @@ export function useFloorPlanTableDrag({
   const [livePos, setLivePos] = useState(null);
   const [dragGroupState, setDragGroupState] = useState([]);
   const [dragOriginalsState, setDragOriginalsState] = useState({});
-  const [snapEnabled, setSnapEnabled] = useState(true);
-  const [guidesEnabled, setGuidesEnabled] = useState(true);
+  const [uncontrolledSnapEnabled, setUncontrolledSnapEnabled] = useState(true);
+  const [uncontrolledGuidesEnabled, setUncontrolledGuidesEnabled] = useState(true);
   const [guides, setGuides] = useState({ h: [], v: [] });
+  const snapEnabled = typeof controlledSnapEnabled === 'boolean'
+    ? controlledSnapEnabled
+    : uncontrolledSnapEnabled;
+  const guidesEnabled = typeof controlledGuidesEnabled === 'boolean'
+    ? controlledGuidesEnabled
+    : uncontrolledGuidesEnabled;
+
+  const setSnapEnabled = useCallback((valueOrUpdater) => {
+    const nextValue = typeof valueOrUpdater === 'function'
+      ? valueOrUpdater(snapEnabled)
+      : valueOrUpdater;
+    const nextSnapEnabled = nextValue !== false;
+
+    if (typeof onSnapEnabledChange === 'function') {
+      onSnapEnabledChange(nextSnapEnabled);
+      return;
+    }
+
+    setUncontrolledSnapEnabled(nextSnapEnabled);
+  }, [onSnapEnabledChange, snapEnabled]);
+
+  const setGuidesEnabled = useCallback((valueOrUpdater) => {
+    const nextValue = typeof valueOrUpdater === 'function'
+      ? valueOrUpdater(guidesEnabled)
+      : valueOrUpdater;
+    const nextGuidesEnabled = nextValue !== false;
+
+    if (typeof onGuidesEnabledChange === 'function') {
+      onGuidesEnabledChange(nextGuidesEnabled);
+      return;
+    }
+
+    setUncontrolledGuidesEnabled(nextGuidesEnabled);
+  }, [guidesEnabled, onGuidesEnabledChange]);
 
   const resetDragState = useCallback(() => {
     tableDrag.current = null;

@@ -77,6 +77,16 @@
   gap: var(--space-2);
 }
 
+.modal__subfield {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-card);
+}
+
 .modal__label {
   font-size: var(--text-sm);
   font-weight: 500;

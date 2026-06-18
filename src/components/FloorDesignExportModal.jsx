@@ -4,8 +4,18 @@ import {
   createFloorDesignSvgBlob,
   renderFloorDesignPngBlob,
 } from '../utils/floorDesignImageExport';
+import {
+  buildFloorDesignLabelOverrideStorageKey,
+  normalizeFloorDesignLabelOverrides,
+  persistFloorDesignLabelOverrides,
+  readFloorDesignLabelOverrides,
+} from '../utils/floorDesignLabelOverrides';
 import { buildWeddingFloorPrintHTML } from '../utils/floorPrintHTMLBuilder';
 import { openPrintDocument } from '../utils/printWindow';
+import {
+  DEFAULT_FLOOR_DESIGN_EXPORT_SETTINGS,
+  normalizeFloorDesignExportSettings,
+} from '../utils/workspaceSettings';
 import './FloorDesignExportModal.css';
 
 const EXPORT_MODE = {
@@ -32,21 +42,17 @@ const PREVIEW_ZOOM_MIN = 0.75;
 const PREVIEW_ZOOM_MAX = 2.5;
 const PREVIEW_ZOOM_STEP = 0.25;
 
-const DEFAULT_PREVIEW_SETTINGS = {
-  layoutMode: LAYOUT_MODE_ALIGNED_GRID,
-  horizontal: 31,
-  vertical: 16,
-  guestNameFontScale: 1.4,
-  showTableOccupancy: true,
-};
-
-const LABEL_OVERRIDE_STORAGE_PREFIX = 'wedding-floor-label-overrides:';
-
-export default function FloorDesignExportModal({ state, mode = 'pdf', onClose }) {
+export default function FloorDesignExportModal({
+  state,
+  mode = 'pdf',
+  settings = DEFAULT_FLOOR_DESIGN_EXPORT_SETTINGS,
+  onSettingsChange = () => {},
+  onClose,
+}) {
   const exportConfig = EXPORT_MODE[mode] ?? EXPORT_MODE.pdf;
   const settingsRef = useRef(null);
   const previewPaperRef = useRef(null);
-  const [draftSettings, setDraftSettings] = useState(DEFAULT_PREVIEW_SETTINGS);
+  const [draftSettings, setDraftSettings] = useState(() => normalizeFloorDesignExportSettings(settings));
   const [preview, setPreview] = useState(null);
   const [labelOverrides, setLabelOverrides] = useState({});
   const [activeDrag, setActiveDrag] = useState(null);
@@ -95,12 +101,12 @@ export default function FloorDesignExportModal({ state, mode = 'pdf', onClose })
   });
 
   const applyLabelOverrides = overrides => {
-    const normalized = normalizeLabelOverrides(overrides);
+    const normalized = normalizeFloorDesignLabelOverrides(overrides);
     setLabelOverrides(normalized);
     setPreview(current => {
       if (!current) return current;
 
-      persistLabelOverrides(current.storageKey, normalized);
+      persistFloorDesignLabelOverrides(current.storageKey, normalized);
       return {
         ...current,
         artifact: buildArtifact(current.date, current.settings, normalized),
@@ -112,10 +118,10 @@ export default function FloorDesignExportModal({ state, mode = 'pdf', onClose })
     try {
       const date = new Date();
       const baseArtifact = buildArtifact(date, draftSettings);
-      const storageKey = buildLabelOverrideStorageKey(
+      const storageKey = buildFloorDesignLabelOverrideStorageKey(
         baseArtifact.layoutModel.baseLayoutSignature ?? baseArtifact.layoutModel.layoutSignature
       );
-      const storedOverrides = readLabelOverrides(storageKey);
+      const storedOverrides = readFloorDesignLabelOverrides(storageKey);
       const artifact = Object.keys(storedOverrides).length > 0
         ? buildArtifact(date, draftSettings, storedOverrides)
         : baseArtifact;
@@ -134,10 +140,12 @@ export default function FloorDesignExportModal({ state, mode = 'pdf', onClose })
   };
 
   const handleSettingChange = (setting, value) => {
-    setDraftSettings(current => ({
-      ...current,
+    const nextSettings = normalizeFloorDesignExportSettings({
+      ...draftSettings,
       [setting]: value,
-    }));
+    });
+    setDraftSettings(nextSettings);
+    onSettingsChange(nextSettings);
   };
 
   const handleExport = async () => {
@@ -463,31 +471,36 @@ export default function FloorDesignExportModal({ state, mode = 'pdf', onClose })
           <section className="floor-export-modal__preview" aria-label="桌次圖預覽">
             {preview ? (
               <>
-                <div className="floor-export-modal__zoom-controls" aria-label="預覽圖縮放控制">
-                  <button
-                    type="button"
-                    onClick={() => changePreviewZoom(-PREVIEW_ZOOM_STEP)}
-                    disabled={previewZoom <= PREVIEW_ZOOM_MIN}
-                    aria-label="縮小預覽圖"
-                  >
-                    －
-                  </button>
-                  <output aria-label="目前預覽圖縮放比例">{Math.round(previewZoom * 100)}%</output>
-                  <button
-                    type="button"
-                    onClick={() => changePreviewZoom(PREVIEW_ZOOM_STEP)}
-                    disabled={previewZoom >= PREVIEW_ZOOM_MAX}
-                    aria-label="放大預覽圖"
-                  >
-                    ＋
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewZoom(1)}
-                    disabled={previewZoom === 1}
-                  >
-                    重置
-                  </button>
+                <div className="floor-export-modal__preview-toolbar">
+                  <p className="floor-export-modal__preview-hint">
+                    姓名位置可拖曳：在預覽圖上移動姓名框，匯出會套用調整後的位置。
+                  </p>
+                  <div className="floor-export-modal__zoom-controls" aria-label="預覽圖縮放控制">
+                    <button
+                      type="button"
+                      onClick={() => changePreviewZoom(-PREVIEW_ZOOM_STEP)}
+                      disabled={previewZoom <= PREVIEW_ZOOM_MIN}
+                      aria-label="縮小預覽圖"
+                    >
+                      －
+                    </button>
+                    <output aria-label="目前預覽圖縮放比例">{Math.round(previewZoom * 100)}%</output>
+                    <button
+                      type="button"
+                      onClick={() => changePreviewZoom(PREVIEW_ZOOM_STEP)}
+                      disabled={previewZoom >= PREVIEW_ZOOM_MAX}
+                      aria-label="放大預覽圖"
+                    >
+                      ＋
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewZoom(1)}
+                      disabled={previewZoom === 1}
+                    >
+                      重置
+                    </button>
+                  </div>
                 </div>
                 <div
                   ref={previewPaperRef}
@@ -542,66 +555,6 @@ function getSvgPointFromEvent(event, container) {
     x: roundPreviewPoint(viewBox.x + (event.clientX - rect.left) * (viewBox.width / rect.width)),
     y: roundPreviewPoint(viewBox.y + (event.clientY - rect.top) * (viewBox.height / rect.height)),
   };
-}
-
-function buildLabelOverrideStorageKey(baseLayoutSignature = '') {
-  return `${LABEL_OVERRIDE_STORAGE_PREFIX}${hashString(baseLayoutSignature)}`;
-}
-
-function hashString(value) {
-  let hash = 5381;
-  const text = String(value ?? '');
-
-  for (let index = 0; index < text.length; index += 1) {
-    hash = ((hash << 5) + hash + text.charCodeAt(index)) >>> 0;
-  }
-
-  return hash.toString(36);
-}
-
-function normalizeLabelOverrides(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([guestId, point]) =>
-        typeof guestId === 'string' &&
-        guestId.trim() &&
-        point &&
-        Number.isFinite(point.x) &&
-        Number.isFinite(point.y)
-      )
-      .map(([guestId, point]) => [
-        guestId,
-        {
-          x: roundPreviewPoint(point.x),
-          y: roundPreviewPoint(point.y),
-        },
-      ])
-  );
-}
-
-function readLabelOverrides(storageKey) {
-  try {
-    if (!storageKey || typeof localStorage === 'undefined') return {};
-    return normalizeLabelOverrides(JSON.parse(localStorage.getItem(storageKey) || '{}'));
-  } catch {
-    return {};
-  }
-}
-
-function persistLabelOverrides(storageKey, overrides) {
-  try {
-    if (!storageKey || typeof localStorage === 'undefined') return;
-    const normalized = normalizeLabelOverrides(overrides);
-    if (Object.keys(normalized).length === 0) {
-      localStorage.removeItem(storageKey);
-      return;
-    }
-    localStorage.setItem(storageKey, JSON.stringify(normalized));
-  } catch {
-    // Manual label positions are a local convenience; export remains usable without storage.
-  }
 }
 
 function clampLabelOverridePoint(point, labelBox, frame) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { buildGuestDashboardModel } from '../src/utils/guestDashboard.js';
 import { buildJsonBackup } from '../src/utils/jsonExportBuilder.js';
+import { buildPortableSnapshot, normalizePortableSnapshot } from '../src/utils/portableSnapshot.js';
 import { deriveGuestTableState } from '../src/utils/seatingHelpers.js';
 import { normalizeSeatingStateFromFirebase } from '../src/utils/seatingIntegrity.js';
 
@@ -31,6 +32,29 @@ function makeGuest(id, patch = {}) {
     partyId: null,
     partyRole: 'primary',
     ...patch,
+  };
+}
+
+function createMemoryStorage(initial = {}) {
+  const store = { ...initial };
+
+  return {
+    store,
+    get length() {
+      return Object.keys(store).length;
+    },
+    key(index) {
+      return Object.keys(store)[index] ?? null;
+    },
+    getItem(key) {
+      return Object.hasOwn(store, key) ? store[key] : null;
+    },
+    setItem(key, value) {
+      store[key] = String(value);
+    },
+    removeItem(key) {
+      delete store[key];
+    },
   };
 }
 
@@ -154,11 +178,45 @@ function assertStatePartition(state, label) {
   for (const field of TOP_LEVEL_BACKUP_FIELDS) {
     assert.equal(Object.hasOwn(backup, field), true, `JSON backup should preserve ${field}`);
   }
+  assert.equal(Object.hasOwn(backup, 'kind'), false, 'Legacy JSON backup must not be converted into portable snapshot format');
 
   const restored = normalizeSeatingStateFromFirebase(JSON.parse(JSON.stringify(backup)));
   assertStatePartition(restored, 'JSON backup round trip');
   assert.deepEqual(restored.tablePositions, state.tablePositions);
   assert.deepEqual(restored.lockedAssignments, state.lockedAssignments);
+
+  const workspaceSettings = {
+    floorPlan: {
+      zoom: 1.2,
+      snapEnabled: false,
+      guidesEnabled: true,
+      tablesLocked: true,
+    },
+    floorDesignExport: {
+      layoutMode: 'source-position',
+      horizontal: 20,
+      vertical: 8,
+      guestNameFontScale: 1,
+      showTableOccupancy: false,
+    },
+  };
+  const storage = createMemoryStorage({
+    'wedding-floor-label-overrides:test-layout': JSON.stringify({ g1: { x: 10.4, y: 20.6 } }),
+  });
+  const portableSnapshot = buildPortableSnapshot(state, workspaceSettings, storage);
+  const portableRestored = normalizePortableSnapshot(JSON.parse(JSON.stringify(portableSnapshot)), {
+    importedAt: '2026-06-18T00:00:00.000Z',
+  });
+
+  assert.equal(portableSnapshot.kind, 'wedding-seating-portable-snapshot');
+  assert.equal(portableSnapshot.version, 1);
+  assert.deepEqual(portableRestored.workspaceSettings, workspaceSettings);
+  assert.deepEqual(
+    portableRestored.localStorage.floorDesignLabelOverrides,
+    { 'wedding-floor-label-overrides:test-layout': { g1: { x: 10.4, y: 20.6 } } },
+    'Portable snapshot must preserve local label overrides'
+  );
+  assertStatePartition(portableRestored.appState, 'portable JSON snapshot round trip');
 }
 
 {

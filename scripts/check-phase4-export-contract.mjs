@@ -9,6 +9,7 @@ import {
   buildWeddingFloorPrintHTML,
 } from '../src/utils/floorPrintHTMLBuilder.js';
 import { buildJsonBackup } from '../src/utils/jsonExportBuilder.js';
+import { buildPortableSnapshot, normalizePortableSnapshot } from '../src/utils/portableSnapshot.js';
 import { buildPrintHTML } from '../src/utils/printHTMLBuilder.js';
 import { openPrintDocument } from '../src/utils/printWindow.js';
 
@@ -286,6 +287,23 @@ function sorted(values) {
   return [...values].sort((a, b) => String(a).localeCompare(String(b)));
 }
 
+function createMemoryStorage(initial = {}) {
+  const store = { ...initial };
+
+  return {
+    store,
+    get length() {
+      return Object.keys(store).length;
+    },
+    key(index) {
+      return Object.keys(store)[index] ?? null;
+    },
+    getItem(key) {
+      return Object.hasOwn(store, key) ? store[key] : null;
+    },
+  };
+}
+
 function extractRenderedGuestIds(html, className) {
   const guestIds = [];
   const pattern = new RegExp(`class="${className}\\b[^"]*"[^>]*data-guest-id="([^"]+)"`, 'g');
@@ -328,6 +346,46 @@ function checkJsonContract() {
   assert.equal(backup.guestGroups.length, 1);
   assert.equal(backup.lockedAssignments.g1, true);
   assert.equal(backup.seatingRules.fillStrategy, 'balanced');
+  assert.equal(Object.hasOwn(backup, 'kind'), false, 'Legacy JSON export must remain a raw AppState backup');
+}
+
+function checkPortableSnapshotContract() {
+  const workspaceSettings = {
+    floorPlan: {
+      zoom: 1.1,
+      snapEnabled: false,
+      guidesEnabled: false,
+      tablesLocked: true,
+    },
+    floorDesignExport: {
+      layoutMode: 'source-position',
+      horizontal: 14,
+      vertical: 7,
+      guestNameFontScale: 0.9,
+      showTableOccupancy: false,
+    },
+  };
+  const storage = createMemoryStorage({
+    'wedding-floor-label-overrides:phase4-layout': JSON.stringify({
+      g1: { x: 10.1254, y: 20.9876 },
+    }),
+  });
+  const snapshot = buildPortableSnapshot(sampleState, workspaceSettings, storage);
+  const restored = normalizePortableSnapshot(snapshot, {
+    importedAt: '2026-06-18T12:00:00.000Z',
+  });
+
+  assert.equal(snapshot.kind, 'wedding-seating-portable-snapshot');
+  assert.equal(snapshot.version, 1);
+  assert.equal(snapshot.appState.guests.length, sampleState.guests.length);
+  assert.deepEqual(snapshot.workspaceSettings, workspaceSettings);
+  assert.deepEqual(restored.workspaceSettings, workspaceSettings);
+  assert.deepEqual(restored.appState.tablePositions, sampleState.tablePositions);
+  assert.deepEqual(restored.localStorage.floorDesignLabelOverrides, {
+    'wedding-floor-label-overrides:phase4-layout': {
+      g1: { x: 10.125, y: 20.988 },
+    },
+  });
 }
 
 function checkPrintHtmlContract() {
@@ -580,6 +638,7 @@ function checkPrintWindowOneShotGuard() {
 
 checkCsvContract();
 checkJsonContract();
+checkPortableSnapshotContract();
 checkPrintHtmlContract();
 checkFloorPrintHtmlContract();
 checkFloorDesignExportContract();

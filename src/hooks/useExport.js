@@ -9,6 +9,10 @@ import {
 import { buildFloorDesignPromptExport } from '../utils/floorDesignPromptBuilder';
 import { buildWeddingFloorPrintHTML } from '../utils/floorPrintHTMLBuilder';
 import { buildJsonBackup } from '../utils/jsonExportBuilder';
+import {
+  buildPortableSnapshot,
+  buildPortableSnapshotFileName,
+} from '../utils/portableSnapshot';
 import { buildPrintHTML } from '../utils/printHTMLBuilder';
 import { formatExportDate } from '../utils/exportShared';
 import { openPrintDocument } from '../utils/printWindow';
@@ -19,6 +23,7 @@ import { openPrintDocument } from '../utils/printWindow';
  */
 export function useExport(state, options = {}) {
   const floorDesignMinTableGapMm = options.floorDesignMinTableGapMm ?? 4;
+  const workspaceSettings = options.workspaceSettings;
   const requestConfirm = options.requestConfirm;
   const toast = options.toast;
   const floorDesignOptions = useMemo(
@@ -34,6 +39,18 @@ export function useExport(state, options = {}) {
     triggerDownload(url, `排座位_${formatExportDate()}.json`);
     URL.revokeObjectURL(url);
   }, [state]);
+
+  const exportPortableSnapshot = useCallback(() => {
+    if (!state) return;
+
+    const snapshot = buildPortableSnapshot(state, workspaceSettings);
+    const json = JSON.stringify(snapshot, null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    triggerDownload(url, buildPortableSnapshotFileName());
+    URL.revokeObjectURL(url);
+    toast?.success?.('完整備份快照已匯出');
+  }, [state, toast, workspaceSettings]);
 
   const exportCSV = useCallback(() => {
     if (!state) return;
@@ -144,6 +161,7 @@ export function useExport(state, options = {}) {
 
   return {
     exportJSON,
+    exportPortableSnapshot,
     exportCSV,
     exportPDF,
     exportFloorPDF,

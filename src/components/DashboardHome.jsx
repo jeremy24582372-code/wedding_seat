@@ -23,6 +23,8 @@ export default function DashboardHome({
   onExportFloorPDF,
   onExportFloorDesignPNG,
   onExportFloorDesignPrompt,
+  onExportPortableSnapshot,
+  onImportPortableSnapshot,
   onSyncSheets,
 }) {
   const [syncState, setSyncState] = useState('idle');
@@ -112,6 +114,14 @@ export default function DashboardHome({
             <button className="dashboard-home__action" type="button" onClick={onExportFloorDesignPrompt}>
               <span>AI 生圖提示詞</span>
               <small>搭配設計圖做視覺美化</small>
+            </button>
+            <button className="dashboard-home__action" type="button" onClick={onExportPortableSnapshot}>
+              <span>完整備份快照</span>
+              <small>搬移到其他電腦使用</small>
+            </button>
+            <button className="dashboard-home__action" type="button" onClick={onImportPortableSnapshot}>
+              <span>匯入完整快照</span>
+              <small>還原資料與畫布設定</small>
             </button>
           </div>
         </section>

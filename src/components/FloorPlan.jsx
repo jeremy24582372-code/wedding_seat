@@ -41,6 +41,8 @@ export default function FloorPlan({
   tablesLocked = false,
   tableLockVersion = 0,
   onToggleTablesLocked = () => {},
+  floorPlanSettings = {},
+  onFloorPlanSettingsChange = () => {},
 }) {
   // ── Inline rename state ───────────────────────────────────────
   const [renamingTableId, setRenamingTableId] = useState(null);
@@ -59,7 +61,13 @@ export default function FloorPlan({
     zoomIn,
     zoomOut,
     resetView,
-  } = useFloorPlanViewport();
+  } = useFloorPlanViewport({
+    zoom: floorPlanSettings.zoom,
+    onZoomChange: zoomValue => onFloorPlanSettingsChange(current => ({
+      ...current,
+      zoom: zoomValue,
+    })),
+  });
 
   const {
     selectedTableIds,
@@ -90,6 +98,16 @@ export default function FloorPlan({
     getPos,
     onUpdatePosition,
     onSelectTableFromPointer: selectTableFromPointer,
+    snapEnabled: floorPlanSettings.snapEnabled,
+    guidesEnabled: floorPlanSettings.guidesEnabled,
+    onSnapEnabledChange: snapEnabledValue => onFloorPlanSettingsChange(current => ({
+      ...current,
+      snapEnabled: snapEnabledValue,
+    })),
+    onGuidesEnabledChange: guidesEnabledValue => onFloorPlanSettingsChange(current => ({
+      ...current,
+      guidesEnabled: guidesEnabledValue,
+    })),
   });
 
   const selectedTableCount = tables.reduce(

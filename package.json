@@ -17,6 +17,7 @@
     "check:phase3-auto-seat-groups": "node scripts/check-phase3-auto-seat-groups.mjs",
     "check:phase4-export-contract": "node scripts/check-phase4-export-contract.mjs",
     "check:phase4-designer-ux": "node scripts/check-phase4-designer-ux.mjs",
+    "check:portable-snapshot": "node scripts/check-portable-snapshot.mjs",
     "check:phase5-dnd-refactor": "node scripts/check-phase5-dnd-refactor.mjs",
     "check:manual-save": "node scripts/check-manual-save.mjs",
     "check:phase0-import-party": "node scripts/check-phase0-import-party.mjs",

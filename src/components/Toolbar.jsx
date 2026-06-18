@@ -15,9 +15,12 @@ export default function Toolbar({
   onExportFloorDesignSVG,
   onExportFloorDesignPNG,
   onExportFloorDesignPrompt,
+  onExportPortableSnapshot,
+  onImportPortableSnapshot,
   onSyncSheets,
   importLoading,
 }) {
+  const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [syncState, setSyncState] = useState('idle');
   const syncTimerRef = useRef(null);
@@ -53,6 +56,11 @@ export default function Toolbar({
   const handleExportClick = (fn) => {
     fn();
     setExportOpen(false);
+  };
+
+  const handleImportClick = (fn) => {
+    fn();
+    setImportOpen(false);
   };
 
   const handleAddTableClick = () => {
@@ -124,7 +132,30 @@ export default function Toolbar({
           <div className="toolbar__export-wrapper">
             <button
               className="btn btn-secondary toolbar__btn"
-              onClick={() => setExportOpen(value => !value)}
+              onClick={() => {
+                setImportOpen(value => !value);
+                setExportOpen(false);
+              }}
+              id="btn-import-snapshot"
+              aria-haspopup="true"
+              aria-expanded={importOpen}
+            >
+              匯入
+            </button>
+            {importOpen ? (
+              <div className="toolbar__export-menu" role="menu">
+                <ExportItem id="btn-import-portable-snapshot" onClick={() => handleImportClick(onImportPortableSnapshot)}>匯入完整快照</ExportItem>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="toolbar__export-wrapper">
+            <button
+              className="btn btn-secondary toolbar__btn"
+              onClick={() => {
+                setExportOpen(value => !value);
+                setImportOpen(false);
+              }}
               id="btn-export"
               aria-haspopup="true"
               aria-expanded={exportOpen}
@@ -140,6 +171,7 @@ export default function Toolbar({
                 <ExportItem id="btn-export-floor-design-png" onClick={() => handleExportClick(onExportFloorDesignPNG)}>座位圖設計圖 PNG</ExportItem>
                 <ExportItem id="btn-export-floor-design-svg" onClick={() => handleExportClick(onExportFloorDesignSVG)}>座位圖設計圖 SVG</ExportItem>
                 <ExportItem id="btn-export-floor-design-prompt" onClick={() => handleExportClick(onExportFloorDesignPrompt)}>AI 生圖提示詞</ExportItem>
+                <ExportItem id="btn-export-portable-snapshot" onClick={() => handleExportClick(onExportPortableSnapshot)}>完整備份快照</ExportItem>
               </div>
             ) : null}
           </div>
