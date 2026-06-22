@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview",
+    "preview": "npm run build && wrangler dev",
     "check:phase1-data-integrity": "node scripts/check-phase1-data-integrity.mjs",
     "check:phase2-google-sheets-sync": "node scripts/check-phase2-google-sheets-sync.mjs",
     "check:floor-design-layout": "node scripts/check-floor-design-layout.mjs",
@@ -24,7 +24,8 @@
     "check:phase0-firebase": "node scripts/check-phase0-firebase.mjs",
     "check:qa": "node scripts/check-qa.mjs",
     "rules:check": "node scripts/check-rtdb-rules.mjs",
-    "rules:deploy": "npx firebase-tools@latest deploy --only database"
+    "rules:deploy": "npx firebase-tools@latest deploy --only database",
+    "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -37,6 +38,7 @@
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.42.1",
     "@eslint/js": "^10.0.1",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
@@ -45,6 +47,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.5.0",
-    "vite": "^8.0.10"
+    "vite": "^8.0.10",
+    "wrangler": "^4.103.0"
   }
 }
