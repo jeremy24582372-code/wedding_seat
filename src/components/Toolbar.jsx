@@ -109,9 +109,9 @@ export default function Toolbar({
             onClick={onImport}
             disabled={importLoading}
             id="btn-import-sheets"
-            aria-label="從 Google Sheets 匯入賓客"
+            aria-label="開啟匯入清單窗格"
           >
-            {importLoading ? '匯入中…' : '匯入名單'}
+            {importLoading ? '匯入中…' : '匯入清單'}
           </button>
           <button
             className={`btn toolbar__btn ${

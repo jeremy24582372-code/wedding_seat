@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  normalizeCoupleNames,
   normalizeFloorDesignExportSettings,
   normalizeFloorPlanSettings,
   normalizeWorkspaceSettings,
@@ -42,10 +43,23 @@ export function useWorkspaceSettings() {
     });
   }, []);
 
+  const updateCoupleNames = useCallback((valueOrUpdater) => {
+    setSettings(current => {
+      const nextCoupleNames = typeof valueOrUpdater === 'function'
+        ? valueOrUpdater(current.coupleNames)
+        : valueOrUpdater;
+      return {
+        ...current,
+        coupleNames: normalizeCoupleNames(nextCoupleNames),
+      };
+    });
+  }, []);
+
   return {
     workspaceSettings: settings,
     replaceWorkspaceSettings,
     updateFloorPlanSettings,
     updateFloorDesignExportSettings,
+    updateCoupleNames,
   };
 }

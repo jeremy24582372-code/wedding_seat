@@ -18,6 +18,7 @@ import DragGuestToken from './components/DragGuestToken';
 import AddGuestModal from './components/AddGuestModal';
 import AutoSeatRulesModal from './components/AutoSeatRulesModal';
 import FloorDesignExportModal from './components/FloorDesignExportModal';
+import ImportGuestsModal from './components/ImportGuestsModal';
 import ToastContainer from './components/Toast';
 import ConfirmDialog from './components/ConfirmDialog';
 
@@ -79,6 +80,7 @@ export default function App() {
     replaceWorkspaceSettings,
     updateFloorPlanSettings,
     updateFloorDesignExportSettings,
+    updateCoupleNames,
   } = useWorkspaceSettings();
   const {
     exportJSON,
@@ -91,6 +93,7 @@ export default function App() {
   // Modal state
   const snapshotFileInputRef = useRef(null);
   const [showAddGuest, setShowAddGuest] = useState(false);
+  const [showImportGuests, setShowImportGuests] = useState(false);
   const [editingGuest, setEditingGuest] = useState(null); // Guest object being edited
   const [activeTab, setActiveTab] = useState('overview');
   const [floorExportMode, setFloorExportMode] = useState(null);
@@ -115,11 +118,12 @@ export default function App() {
 
   const handleOpenEdit = (guest) => setEditingGuest(guest);
   const handleCloseEdit = () => setEditingGuest(null);
-  const { lastImportSummary, handleImport } = useGuestImportFlow({
+  const { lastImportSummary, handleImport, handleImportRows } = useGuestImportFlow({
     fetchGuests,
     importGuests,
     toast,
   });
+  const handleOpenImportGuests = useCallback(() => setShowImportGuests(true), []);
 
   const {
     showAutoSeatRules,
@@ -333,6 +337,15 @@ export default function App() {
         />
       )}
 
+      {showImportGuests && (
+        <ImportGuestsModal
+          importLoading={importLoading}
+          onImportPaste={handleImportRows}
+          onImportSheets={handleImport}
+          onClose={() => setShowImportGuests(false)}
+        />
+      )}
+
       {showAutoSeatRules && (
         <AutoSeatRulesModal
           initialRules={state.seatingRules}
@@ -349,6 +362,7 @@ export default function App() {
           state={state}
           mode={floorExportMode}
           settings={workspaceSettings.floorDesignExport}
+          coupleNames={workspaceSettings.coupleNames}
           onSettingsChange={updateFloorDesignExportSettings}
           onClose={() => setFloorExportMode(null)}
         />
@@ -381,6 +395,7 @@ export default function App() {
           activeTab={activeTab}
           tabs={plannerTabs}
           onTabChange={setActiveTab}
+          coupleNames={workspaceSettings.coupleNames}
           firebaseStatus={firebaseStatus}
           lastSaved={state.lastSaved}
           onManualSave={handleManualSave}
@@ -398,7 +413,9 @@ export default function App() {
               firebaseStatus={firebaseStatus}
               lastSaved={state.lastSaved}
               importLoading={importLoading}
-              onImport={handleImport}
+              coupleNames={workspaceSettings.coupleNames}
+              onCoupleNamesChange={updateCoupleNames}
+              onImport={handleOpenImportGuests}
               onOpenAddGuest={() => setShowAddGuest(true)}
               onGoToSeats={() => setActiveTab('seating')}
               onExportPortableSnapshot={exportPortableSnapshot}
@@ -415,7 +432,7 @@ export default function App() {
               stats={stats}
               importSummary={lastImportSummary}
               importLoading={importLoading}
-              onImport={handleImport}
+              onImport={handleOpenImportGuests}
               onOpenAddGuest={() => setShowAddGuest(true)}
               onGoToSeats={() => setActiveTab('seating')}
               onEditGuest={handleOpenEdit}
@@ -437,7 +454,7 @@ export default function App() {
             <div className="planner-workspace seating-workspace">
               {/* Toolbar */}
               <Toolbar
-                onImport={handleImport}
+                onImport={handleOpenImportGuests}
                 onAddTable={addTable}
                 addTableDisabled={tablesLocked}
                 addTableDisabledReason="桌子已鎖定"
@@ -563,7 +580,7 @@ function buildSnapshotImportConfirmConfig(snapshot, firebaseStatus) {
     ],
     items: [
       '目前賓客、桌次、桌位座標、群組、鎖定、自動排座規則都會被快照內容取代。',
-      '不會匯入 Firebase keys、Google Apps Script URL、密碼或登入狀態。',
+      '不會匯入 Firebase keys 或 Google Apps Script URL。',
     ],
     details: [
       '若需要保留目前資料，請先使用「完整備份快照」匯出目前狀態。',

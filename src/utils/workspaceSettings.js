@@ -15,7 +15,13 @@ export const DEFAULT_FLOOR_DESIGN_EXPORT_SETTINGS = {
   showTableOccupancy: true,
 };
 
+export const DEFAULT_COUPLE_NAMES = {
+  groomName: 'Jeremy',
+  brideName: 'Yuri',
+};
+
 export const DEFAULT_WORKSPACE_SETTINGS = {
+  coupleNames: DEFAULT_COUPLE_NAMES,
   floorPlan: DEFAULT_FLOOR_PLAN_SETTINGS,
   floorDesignExport: DEFAULT_FLOOR_DESIGN_EXPORT_SETTINGS,
 };
@@ -24,9 +30,30 @@ export function normalizeWorkspaceSettings(value) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 
   return {
+    coupleNames: normalizeCoupleNames(source.coupleNames),
     floorPlan: normalizeFloorPlanSettings(source.floorPlan),
     floorDesignExport: normalizeFloorDesignExportSettings(source.floorDesignExport),
   };
+}
+
+export function normalizeCoupleNames(value) {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+
+  return {
+    groomName: normalizeCoupleName(source.groomName, DEFAULT_COUPLE_NAMES.groomName),
+    brideName: normalizeCoupleName(source.brideName, DEFAULT_COUPLE_NAMES.brideName),
+  };
+}
+
+export function formatCoupleNames(value, separator = ' & ') {
+  const names = normalizeCoupleNames(value);
+  const groomName = names.groomName.trim() || DEFAULT_COUPLE_NAMES.groomName;
+  const brideName = names.brideName.trim() || DEFAULT_COUPLE_NAMES.brideName;
+  return `${groomName}${separator}${brideName}`;
+}
+
+export function formatCoupleNamesForAria(value) {
+  return formatCoupleNames(value, ' and ');
 }
 
 export function normalizeFloorPlanSettings(value) {
@@ -81,6 +108,11 @@ export function persistWorkspaceSettings(settings, storage = getBrowserStorage()
 
 function clampInteger(value, min, max, fallback) {
   return Math.round(clampNumber(value, min, max, fallback));
+}
+
+function normalizeCoupleName(value, fallback) {
+  if (value == null) return fallback;
+  return String(value).replace(/\s+/g, ' ').slice(0, 40);
 }
 
 function clampNumber(value, min, max, fallback) {

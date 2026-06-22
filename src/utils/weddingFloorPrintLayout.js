@@ -9,6 +9,7 @@ import {
   formatExportDate,
   isGuestLockedForExport,
 } from './exportShared.js';
+import { formatCoupleNames, formatCoupleNamesForAria } from './workspaceSettings.js';
 import {
   buildSeatAnnotations,
   getMainTableOverviewGroupBox,
@@ -456,6 +457,8 @@ export function buildWeddingFloorLayoutModel(state, options = {}) {
   return {
     meta: {
       exportDate: formatExportDate(options.date ?? new Date()),
+      coupleDisplayName: formatCoupleNames(options.coupleNames),
+      coupleAriaName: formatCoupleNamesForAria(options.coupleNames),
       tableCount: tables.length,
       partyRowCount: Array.isArray(state?.partyRows) ? state.partyRows.length : 0,
       guestCount: guests.length,

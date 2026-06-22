@@ -46,6 +46,7 @@ export default function FloorDesignExportModal({
   state,
   mode = 'pdf',
   settings = DEFAULT_FLOOR_DESIGN_EXPORT_SETTINGS,
+  coupleNames,
   onSettingsChange = () => {},
   onClose,
 }) {
@@ -98,6 +99,7 @@ export default function FloorDesignExportModal({
   const buildArtifact = (date, settings, overrides = {}) => buildFloorDesignSvgExport(state, {
     date,
     floorDesign: buildFloorDesignOptions(settings, overrides),
+    coupleNames,
   });
 
   const applyLabelOverrides = overrides => {
@@ -156,6 +158,7 @@ export default function FloorDesignExportModal({
       const options = {
         date: preview.date,
         floorDesignLayoutModel: preview.artifact.layoutModel,
+        coupleNames,
         floorDesign: {
           layoutMode: preview.settings.layoutMode,
           minHorizontalTableGapMm: preview.settings.horizontal,

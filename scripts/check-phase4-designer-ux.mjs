@@ -15,6 +15,10 @@ const useExportSource = read('../src/hooks/useExport.js');
 const lockedMovesSource = read('../src/hooks/useLockedSeatMoves.js');
 const toolbarSource = read('../src/components/Toolbar.jsx');
 const dashboardHomeSource = read('../src/components/DashboardHome.jsx');
+const importGuestsModalSource = read('../src/components/ImportGuestsModal.jsx');
+const importGuestsModalCss = read('../src/components/ImportGuestsModal.css');
+const pastedGuestRowsSource = read('../src/utils/pastedGuestRows.js');
+const useGoogleSheetsSource = read('../src/hooks/useGoogleSheets.js');
 const confirmDialogSource = read('../src/components/ConfirmDialog.jsx');
 const confirmDialogCss = read('../src/components/ConfirmDialog.css');
 const floorModalSource = read('../src/components/FloorDesignExportModal.jsx');
@@ -67,6 +71,14 @@ assertIncludes(appSource, [
   '<ConfirmDialog',
 ], 'App must mount the shared confirm dialog for floor export warnings and locked-seat overrides');
 assertIncludes(appSource, [
+  'ImportGuestsModal',
+  'showImportGuests',
+  'handleOpenImportGuests',
+  'handleImportRows',
+  'onImportPaste={handleImportRows}',
+  'onImportSheets={handleImport}',
+], 'App must route import list actions through the manual paste import modal');
+assertIncludes(appSource, [
   'exportFloorDesignPrompt',
   'onExportFloorDesignPrompt={exportFloorDesignPrompt}',
 ], 'AI prompt action must call the direct copy export callback from App');
@@ -86,12 +98,15 @@ assert.equal(
 );
 
 assertIncludes(toolbarSource, [
+  '開啟匯入清單窗格',
+  '匯入清單',
   'onExportPortableSnapshot',
   'onImportPortableSnapshot',
   '完整備份快照',
   '匯入完整快照',
-], 'Toolbar export menu must expose complete portable snapshot export and import actions');
+], 'Toolbar must expose the import list modal and complete portable snapshot export/import actions');
 assertIncludes(dashboardHomeSource, [
+  '匯入清單',
   'onExportPortableSnapshot',
   'onImportPortableSnapshot',
   '完整備份快照',
@@ -99,6 +114,70 @@ assertIncludes(dashboardHomeSource, [
   '匯入完整快照',
   '還原資料與畫布設定',
 ], 'Dashboard quick actions must expose portable snapshot migration actions in Traditional Chinese');
+assertIncludes(dashboardHomeSource, [
+  'coupleNames',
+  'onCoupleNamesChange',
+  '新人設定',
+  '新郎名稱',
+  '新娘名稱',
+  'formatCoupleNames',
+], 'Dashboard overview must expose editable couple name settings');
+assertIncludes(`${importGuestsModalSource}\n${pastedGuestRowsSource}`, [
+  'parsePastedGuestRows',
+  'normalizePastedGuestDraftRows',
+  'useDeferredValue',
+  'PASTE_IMPORT_COLUMNS',
+  'MIN_GRID_ROWS',
+  'handleSpreadsheetPaste',
+  'overlayDraftRows',
+  '匯入清單',
+  '貼上、檢查，再匯入',
+  '姓名',
+  '關係分類',
+  '桌次',
+  '人數',
+  'Apps Script Web App URL',
+  '從此網址匯入',
+  '貼上資料',
+  '貼上資料表格',
+  '可貼上匯入資料表',
+  '新增 10 列',
+  '匯入全部表格資料',
+  'localStorage.setItem',
+  'aria-modal="true"',
+  "event.key === 'Escape'",
+], 'ImportGuestsModal must explain fields, support direct spreadsheet paste rows, and preserve URL-driven Google Sheets import');
+assert.equal(
+  importGuestsModalSource.includes('轉成表格'),
+  false,
+  'ImportGuestsModal must not require a separate textarea-to-grid conversion step'
+);
+assert.equal(
+  importGuestsModalSource.includes('textarea'),
+  false,
+  'ImportGuestsModal paste area must be the spreadsheet grid itself, not a textarea'
+);
+assert.equal(
+  importGuestsModalSource.includes('import-guests-modal__grid'),
+  false,
+  'ImportGuestsModal must keep only the three primary sections: fields, Sheets import, and paste grid'
+);
+assertIncludes(importGuestsModalCss, [
+  '.import-guests-modal',
+  '.import-guests-modal__field-list',
+  '.import-guests-modal__paste',
+  '.import-guests-modal__spreadsheet',
+  '.import-guests-modal__add-cell button',
+  'grid-template-columns: minmax(260px, 0.52fr) minmax(320px, 0.6fr) minmax(640px, 1.45fr)',
+  'scrollbar-gutter: stable both-edges',
+  'content-visibility: auto',
+  '@media (max-width: 1020px)',
+], 'ImportGuestsModal CSS must style the modal, field list, direct spreadsheet paste area, and responsive layout');
+assertIncludes(useGoogleSheetsSource, [
+  'fetchGuests = useCallback(async (options = {})',
+  'options.url',
+  'Google Apps Script 網址',
+], 'useGoogleSheets must accept a user-entered URL override from the import modal');
 
 assertIncludes(floorModalSource, [
   'floor-export-modal__risk',
@@ -119,11 +198,16 @@ assertIncludes(workspaceSettingsSource, [
   'vertical: 16',
   'guestNameFontScale: 1.4',
   'showTableOccupancy: true',
+  'DEFAULT_COUPLE_NAMES',
+  "groomName: 'Jeremy'",
+  "brideName: 'Yuri'",
+  'normalizeCoupleNames',
+  'formatCoupleNames',
   'zoom: 0.85',
   'snapEnabled: true',
   'guidesEnabled: true',
   'tablesLocked: false',
-], 'Workspace settings must own the portable floor plan and design export defaults');
+], 'Workspace settings must own portable couple name, floor plan, and design export defaults');
 assert.equal(
   floorModalSource.includes('buildFloorDesignPromptExport'),
   false,
@@ -165,6 +249,9 @@ assertIncludes(useExportSource, [
 }
 
 assertIncludes(appShellSource, [
+  'formatCoupleNames',
+  'coupleNames',
+  'Wedding Seating',
   'saveFailure',
   'onRetrySave',
   'onDismissSaveFailure',

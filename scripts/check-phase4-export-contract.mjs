@@ -351,6 +351,10 @@ function checkJsonContract() {
 
 function checkPortableSnapshotContract() {
   const workspaceSettings = {
+    coupleNames: {
+      groomName: 'Alex',
+      brideName: 'Mina',
+    },
     floorPlan: {
       zoom: 1.1,
       snapEnabled: false,
@@ -550,6 +554,31 @@ function checkFloorDesignExportContract() {
   assert.match(promptArtifact.prompt, /preserve exact table layout and relative positions from the attached reference image/);
   assert.match(promptArtifact.prompt, /keep all names close to their corresponding seat dots/);
   assert.match(promptArtifact.prompt, /do not invent, remove, or rename guests/);
+
+  const coupleNames = {
+    groomName: 'Alex',
+    brideName: 'Mina',
+  };
+  const customSvgArtifact = buildFloorDesignSvgExport(floorSeatLabelState, {
+    date: new Date(2026, 5, 8),
+    coupleNames,
+  });
+  const customPromptArtifact = buildFloorDesignPromptExport(floorSeatLabelState, {
+    date: new Date(2026, 5, 8),
+    coupleNames,
+  });
+  const customPrintHtml = buildWeddingFloorPrintHTML(floorSeatLabelState, {
+    date: new Date(2026, 5, 8),
+    coupleNames,
+    floorDesignLayoutModel: customSvgArtifact.layoutModel,
+  });
+
+  assert.match(customSvgArtifact.svg, /Alex &amp; Mina/);
+  assert.match(customPrintHtml, /Alex &amp; Mina/);
+  assert.match(customPromptArtifact.prompt, /Alex & Mina/);
+  assert.doesNotMatch(customSvgArtifact.svg, /Jeremy &amp; Yuri/);
+  assert.doesNotMatch(customPrintHtml, /Jeremy &amp; Yuri/);
+  assert.doesNotMatch(customPromptArtifact.prompt, /Jeremy & Yuri/);
 
   const spaciousOptions = {
     date: new Date(2026, 5, 8),

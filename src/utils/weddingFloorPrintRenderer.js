@@ -2,6 +2,7 @@ import { escHtml } from './exportShared.js';
 import { buildFloorDesignLayoutModel } from './floorDesignLayoutModel.js';
 import { buildWeddingFloorDesignSvg } from './floorDesignSvgBuilder.js';
 import { buildWeddingFloorLayoutModel } from './weddingFloorPrintLayout.js';
+import { formatCoupleNames } from './workspaceSettings.js';
 import {
   buildWeddingFloorFontFaces,
   buildWeddingFloorFontVariables,
@@ -145,6 +146,7 @@ function renderSeatDot(seat, className = '') {
 
 function renderHeader(model, compact = false) {
   const meta = model.meta;
+  const coupleName = escHtml(meta.coupleDisplayName ?? formatCoupleNames());
   const metaText = [
     `列印日期：${meta.exportDate}`,
     `共 ${meta.tableCount} 桌`,
@@ -154,7 +156,7 @@ function renderHeader(model, compact = false) {
   if (compact) {
     return `
       <header class="wfp-compact-header">
-        <span class="wfp-compact-mark">Jeremy &amp; Yuri</span>
+        <span class="wfp-compact-mark">${coupleName}</span>
         <span>婚禮桌次位置圖</span>
         <span>第 ${compact} 頁</span>
       </header>`;
@@ -162,7 +164,7 @@ function renderHeader(model, compact = false) {
 
   return `
     <header class="wfp-header">
-      <p class="wfp-couple">Jeremy &amp; Yuri</p>
+      <p class="wfp-couple">${coupleName}</p>
       <div class="wfp-header-ornament" aria-hidden="true"><span></span><i>&#9829;</i><span></span></div>
       <h1>婚 禮 桌 次 位 置 圖</h1>
       <p class="wfp-meta">${escHtml(metaText)}</p>
@@ -375,10 +377,12 @@ function renderChartPage(model, page, index) {
     </section>`;
 }
 
-function renderDetailHeader(page) {
+function renderDetailHeader(page, model) {
+  const coupleName = escHtml(model.meta.coupleDisplayName ?? formatCoupleNames());
+
   return `
     <header class="wfp-detail-header">
-      <p>Jeremy &amp; Yuri</p>
+      <p>${coupleName}</p>
       <h2>桌次詳圖</h2>
       <span>第 ${page.pageNumber} 頁</span>
     </header>`;
@@ -393,12 +397,12 @@ function renderDetailTable(table) {
   });
 }
 
-function renderDetailPage(page, pageIndex) {
+function renderDetailPage(model, page, pageIndex) {
   return `
     <section class="wfp-page wfp-page--detail">
       ${renderFloralDecorations()}
       <div class="wfp-content">
-        ${renderDetailHeader(page)}
+        ${renderDetailHeader(page, model)}
         <p class="wfp-detail-subtitle">每位已入座賓客皆以座位點、姓名標籤與連結線呈現</p>
         <div class="wfp-detail-grid" aria-label="桌次詳圖 ${pageIndex + 1}">
           ${page.tables.map(renderDetailTable).join('')}
@@ -448,12 +452,14 @@ function renderGuestIndexSection(section) {
 }
 
 function renderGuestIndexPage(model, sections, pageIndex, totalPages) {
+  const coupleName = escHtml(model.meta.coupleDisplayName ?? formatCoupleNames());
+
   return `
     <section class="wfp-page wfp-page--index">
       ${renderFloralDecorations()}
       <div class="wfp-content">
         <header class="wfp-index-header">
-          <p>Jeremy &amp; Yuri</p>
+          <p>${coupleName}</p>
           <h2>完整桌次名單</h2>
           <span>第 ${pageIndex + 1} / ${totalPages} 頁</span>
         </header>
@@ -466,7 +472,7 @@ function renderGuestIndexPage(model, sections, pageIndex, totalPages) {
 
 function renderPages(model) {
   const chartPages = [renderChartPage(model, { pageNumber: 1, kind: 'first', tables: [] }, 0)];
-  const detailPages = model.detailPages.map((page, pageIndex) => renderDetailPage(page, pageIndex));
+  const detailPages = model.detailPages.map((page, pageIndex) => renderDetailPage(model, page, pageIndex));
   const indexSections = model.fullGuestIndex.filter(section => section.guests.length > 0);
   const indexPages = paginateIndexSections(indexSections).map((sections, pageIndex, pages) =>
     renderGuestIndexPage(model, sections, pageIndex, pages.length)
@@ -1071,12 +1077,13 @@ function renderStyles() {
 
 export function renderWeddingFloorPrintHTML(model) {
   const date = model.meta.exportDate;
+  const coupleName = model.meta.coupleDisplayName ?? formatCoupleNames();
 
   return `<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
-  <title>婚禮桌次位置圖 - ${escHtml(date)}</title>
+  <title>${escHtml(coupleName)} 婚禮桌次位置圖 - ${escHtml(date)}</title>
   ${renderStyles()}
 </head>
 <body>

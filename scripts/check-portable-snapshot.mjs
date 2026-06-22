@@ -105,6 +105,10 @@ function makeState() {
 
 function makeWorkspaceSettings() {
   return {
+    coupleNames: {
+      groomName: 'Alex',
+      brideName: 'Mina',
+    },
     floorPlan: {
       zoom: 1.25,
       snapEnabled: false,
@@ -195,6 +199,10 @@ function assertStatePartition(state, label) {
   assert.equal(restored.source, 'legacy-json');
   assert.equal(restored.exportedAt, legacyState.lastSaved);
   assert.equal(restored.appState.lastSaved, IMPORTED_AT);
+  assert.deepEqual(restored.workspaceSettings.coupleNames, {
+    groomName: 'Jeremy',
+    brideName: 'Yuri',
+  });
   assert.equal(restored.workspaceSettings.floorPlan.zoom, 0.85);
   assert.deepEqual(restored.localStorage.floorDesignLabelOverrides, {});
   assertStatePartition(restored.appState, 'legacy JSON import');

@@ -37,13 +37,12 @@ function formatHeadcountIssueCounts(counts) {
 export function useGuestImportFlow({ fetchGuests, importGuests, toast }) {
   const [lastImportSummary, setLastImportSummary] = useState(null);
 
-  const handleImport = useCallback(async () => {
+  const handleImportRows = useCallback((guests, options = {}) => {
     try {
-      const guests = await fetchGuests();
-      if (!guests) return;
+      if (!guests) return false;
       if (guests.length === 0) {
-        toast.info('來源試算表沒有可匯入的賓客');
-        return;
+        toast.info(options.emptyMessage ?? '沒有可匯入的賓客資料');
+        return false;
       }
 
       const headcountIssues = summarizeHeadcountDiagnostics(guests);
@@ -67,13 +66,14 @@ export function useGuestImportFlow({ fetchGuests, importGuests, toast }) {
         assigned,
         createdTables,
         unassignedDueToFullTables,
-        sourceRows: guests.length,
+        sourceRows: options.sourceRowCount ?? guests.length,
         missingHeadcountRows,
         invalidHeadcountRows: (headcountIssues.counts.invalid ?? 0) + (headcountIssues.counts['below-min'] ?? 0),
         nonIntegerHeadcountRows: headcountIssues.counts['non-integer'] ?? 0,
         truncatedHeadcountRows: headcountIssues.counts.truncated ?? 0,
         headcountIssueCounts: headcountIssues.counts,
         headcountDiagnostics: headcountIssues.diagnostics,
+        sourceType: options.sourceType ?? 'google-sheets',
         importedAt: new Date().toISOString(),
       });
 
@@ -103,13 +103,30 @@ export function useGuestImportFlow({ fetchGuests, importGuests, toast }) {
         const issueSummary = formatHeadcountIssueCounts(headcountIssues.counts);
         toast.warn(`匯入人數需確認：${issueSummary}；已用安全值處理，請檢查來源資料的人數欄位。`);
       }
+
+      return true;
     } catch (err) {
       toast.error(`匯入失敗：${err?.message ?? '未知錯誤'}`);
+      return false;
     }
-  }, [fetchGuests, importGuests, toast]);
+  }, [importGuests, toast]);
+
+  const handleImport = useCallback(async (options = {}) => {
+    try {
+      const guests = await fetchGuests({ url: options.url });
+      return handleImportRows(guests, {
+        emptyMessage: '來源試算表沒有可匯入的賓客',
+        sourceType: 'google-sheets',
+      });
+    } catch (err) {
+      toast.error(`匯入失敗：${err?.message ?? '未知錯誤'}`);
+      return false;
+    }
+  }, [fetchGuests, handleImportRows, toast]);
 
   return {
     lastImportSummary,
     handleImport,
+    handleImportRows,
   };
 }

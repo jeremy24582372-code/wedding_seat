@@ -24,6 +24,7 @@ import { openPrintDocument } from '../utils/printWindow';
 export function useExport(state, options = {}) {
   const floorDesignMinTableGapMm = options.floorDesignMinTableGapMm ?? 4;
   const workspaceSettings = options.workspaceSettings;
+  const coupleNames = workspaceSettings?.coupleNames;
   const requestConfirm = options.requestConfirm;
   const toast = options.toast;
   const floorDesignOptions = useMemo(
@@ -84,6 +85,7 @@ export function useExport(state, options = {}) {
     try {
       const artifact = buildFloorDesignSvgExport(state, {
         floorDesign: floorDesignOptions,
+        coupleNames,
       });
       if (!await confirmFloorDesignWarnings(artifact.layoutModel, '桌次圖 PDF', requestConfirm)) return;
 
@@ -91,6 +93,7 @@ export function useExport(state, options = {}) {
         html: buildWeddingFloorPrintHTML(state, {
           floorDesign: floorDesignOptions,
           floorDesignLayoutModel: artifact.layoutModel,
+          coupleNames,
         }),
         popupMessage: '請先允許瀏覽器開啟彈出視窗，再點選「匯出桌次圖」。\n（網址列右方通常有封鎖提示）',
         failureMessage: '桌次圖 PDF 匯出失敗，請稍後再試',
@@ -100,7 +103,7 @@ export function useExport(state, options = {}) {
       console.error('[useExport] Floor PDF export failed:', err);
       alert('桌次圖 PDF 匯出失敗，請稍後再試');
     }
-  }, [state, floorDesignOptions, requestConfirm]);
+  }, [state, floorDesignOptions, coupleNames, requestConfirm]);
 
   const exportFloorDesignSVG = useCallback(async () => {
     if (!state) return;
@@ -108,6 +111,7 @@ export function useExport(state, options = {}) {
     try {
       const artifact = buildFloorDesignSvgExport(state, {
         floorDesign: floorDesignOptions,
+        coupleNames,
       });
       if (!await confirmFloorDesignWarnings(artifact.layoutModel, '座位圖 SVG', requestConfirm)) return;
 
@@ -119,7 +123,7 @@ export function useExport(state, options = {}) {
       console.error('[useExport] Floor design SVG export failed:', err);
       alert('座位圖 SVG 匯出失敗，請稍後再試');
     }
-  }, [state, floorDesignOptions, requestConfirm]);
+  }, [state, floorDesignOptions, coupleNames, requestConfirm]);
 
   const exportFloorDesignPNG = useCallback(async () => {
     if (!state) return;
@@ -127,6 +131,7 @@ export function useExport(state, options = {}) {
     try {
       const artifact = buildFloorDesignSvgExport(state, {
         floorDesign: floorDesignOptions,
+        coupleNames,
       });
       if (!await confirmFloorDesignWarnings(artifact.layoutModel, '座位圖 PNG', requestConfirm)) return;
 
@@ -138,7 +143,7 @@ export function useExport(state, options = {}) {
       console.error('[useExport] Floor design PNG export failed:', err);
       alert('座位圖 PNG 匯出失敗，請稍後再試');
     }
-  }, [state, floorDesignOptions, requestConfirm]);
+  }, [state, floorDesignOptions, coupleNames, requestConfirm]);
 
   const exportFloorDesignPrompt = useCallback(async () => {
     if (!state) return;
@@ -146,6 +151,7 @@ export function useExport(state, options = {}) {
     try {
       const artifact = buildFloorDesignPromptExport(state, {
         floorDesign: floorDesignOptions,
+        coupleNames,
       });
       await copyTextToClipboard(artifact.prompt);
       toast?.success?.('AI 生圖提示詞已複製到剪貼簿');
@@ -157,7 +163,7 @@ export function useExport(state, options = {}) {
         alert('AI 生圖提示詞複製失敗，請稍後再試');
       }
     }
-  }, [state, floorDesignOptions, toast]);
+  }, [state, floorDesignOptions, coupleNames, toast]);
 
   return {
     exportJSON,

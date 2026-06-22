@@ -101,6 +101,78 @@
   gap: var(--space-4);
 }
 
+.dashboard-home__panel--couple {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.dashboard-home__panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.dashboard-home__couple-preview {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  min-width: 0;
+  text-align: right;
+}
+
+.dashboard-home__couple-preview small {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 650;
+}
+
+.dashboard-home__couple-preview strong {
+  max-width: 260px;
+  color: var(--color-accent);
+  font-size: var(--text-lg);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-home__couple-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.dashboard-home__couple-fields label {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.dashboard-home__couple-fields span {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.dashboard-home__couple-fields input {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-card);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  padding: var(--space-3);
+  outline: none;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast);
+}
+
+.dashboard-home__couple-fields input:focus {
+  border-color: var(--color-accent);
+  box-shadow: var(--focus-ring);
+  background: var(--color-bg-surface);
+}
+
 .dashboard-home__action-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -236,6 +308,24 @@
 @media (max-width: 560px) {
   .dashboard-home__action-list {
     grid-template-columns: 1fr;
+  }
+
+  .dashboard-home__panel-head,
+  .dashboard-home__couple-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-home__panel-head {
+    display: grid;
+  }
+
+  .dashboard-home__couple-preview {
+    justify-items: start;
+    text-align: left;
+  }
+
+  .dashboard-home__couple-preview strong {
+    max-width: 100%;
   }
 
   .progress-summary__header {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import MetricRail from './MetricRail';
 import PageHeader from './PageHeader';
 import ProgressSummary from './ProgressSummary';
+import { formatCoupleNames } from '../utils/workspaceSettings';
 import './DashboardHome.css';
 
 const FIREBASE_LABELS = {
@@ -26,6 +27,8 @@ export default function DashboardHome({
   onExportPortableSnapshot,
   onImportPortableSnapshot,
   onSyncSheets,
+  coupleNames,
+  onCoupleNamesChange,
 }) {
   const [syncState, setSyncState] = useState('idle');
   const syncTimerRef = useRef(null);
@@ -38,6 +41,7 @@ export default function DashboardHome({
     onGoToSeats,
     onExportFloorPDF,
   });
+  const coupleDisplayName = formatCoupleNames(coupleNames);
 
   useEffect(() => () => {
     mountedRef.current = false;
@@ -57,6 +61,13 @@ export default function DashboardHome({
 
     if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
     syncTimerRef.current = window.setTimeout(() => setSyncState('idle'), 3000);
+  };
+
+  const handleCoupleNameChange = (field, value) => {
+    onCoupleNamesChange?.(current => ({
+      ...current,
+      [field]: value,
+    }));
   };
 
   return (
@@ -80,6 +91,38 @@ export default function DashboardHome({
           seatTotal={stats.seatTotal}
           tableCapacity={dashboard.tableCapacity}
         />
+
+        <section className="dashboard-home__panel dashboard-home__panel--couple" aria-label="新人名稱設定">
+          <div className="dashboard-home__panel-head">
+            <h2 className="dashboard-home__section-title">新人設定</h2>
+            <div className="dashboard-home__couple-preview" aria-label="目前新人名稱">
+              <small>目前顯示</small>
+              <strong>{coupleDisplayName}</strong>
+            </div>
+          </div>
+          <div className="dashboard-home__couple-fields">
+            <label htmlFor="dashboard-groom-name">
+              <span>新郎名稱</span>
+              <input
+                id="dashboard-groom-name"
+                type="text"
+                value={coupleNames?.groomName ?? ''}
+                onChange={event => handleCoupleNameChange('groomName', event.target.value)}
+                autoComplete="off"
+              />
+            </label>
+            <label htmlFor="dashboard-bride-name">
+              <span>新娘名稱</span>
+              <input
+                id="dashboard-bride-name"
+                type="text"
+                value={coupleNames?.brideName ?? ''}
+                onChange={event => handleCoupleNameChange('brideName', event.target.value)}
+                autoComplete="off"
+              />
+            </label>
+          </div>
+        </section>
 
         <section className="dashboard-home__panel dashboard-home__panel--actions" aria-label="快速操作">
           <div>
@@ -170,7 +213,7 @@ export default function DashboardHome({
 function getPrimaryAction({ stats, importLoading, onImport, onGoToSeats, onExportFloorPDF }) {
   if (stats.partyTotal === 0) {
     return {
-      label: importLoading ? '匯入中' : '匯入名單',
+      label: importLoading ? '匯入中' : '匯入清單',
       onClick: onImport,
       disabled: importLoading,
     };

@@ -405,6 +405,36 @@ function checkPromptContract(svgArtifact) {
   assert.doesNotMatch(prompt, /完整座位標註見第/);
 }
 
+function checkCustomCoupleNamesPropagate() {
+  const coupleNames = {
+    groomName: 'Alex',
+    brideName: 'Mina',
+  };
+  const svgArtifact = buildFloorDesignSvgExport(exportState, {
+    date: new Date(2026, 5, 10),
+    coupleNames,
+  });
+  const promptArtifact = buildFloorDesignPromptExport(exportState, {
+    date: new Date(2026, 5, 10),
+    coupleNames,
+  });
+  const pdfHtml = buildWeddingFloorPrintHTML(exportState, {
+    date: new Date(2026, 5, 10),
+    coupleNames,
+    floorDesignLayoutModel: svgArtifact.layoutModel,
+  });
+
+  assert.match(svgArtifact.svg, /Alex &amp; Mina/);
+  assert.match(svgArtifact.svg, /aria-label="Alex and Mina 婚禮桌次位置圖"/);
+  assert.doesNotMatch(svgArtifact.svg, /Jeremy &amp; Yuri/);
+  assert.match(pdfHtml, /Alex &amp; Mina/);
+  assert.match(pdfHtml, /<title>Alex &amp; Mina 婚禮桌次位置圖 - 2026-06-10<\/title>/);
+  assert.doesNotMatch(pdfHtml, /Jeremy &amp; Yuri/);
+  assert.match(promptArtifact.prompt, /Create an A4 portrait wedding seating chart for Alex & Mina\./);
+  assert.match(promptArtifact.prompt, /Couple name "Alex & Mina"/);
+  assert.doesNotMatch(promptArtifact.prompt, /Jeremy & Yuri/);
+}
+
 function checkDynamicExportSpacingContract() {
   const spacingGuests = Array.from({ length: 16 }, (_, index) =>
     guest(
@@ -583,6 +613,7 @@ const svgArtifact = checkSvgExportContract();
 checkOneTableSvgUsesRegularStyleWithoutMain();
 checkCornerPhotoBaseUrlOverride();
 checkPromptContract(svgArtifact);
+checkCustomCoupleNamesPropagate();
 checkDynamicExportSpacingContract();
 checkWarningGeometryParityAndExportGuard();
 

@@ -186,6 +186,10 @@ function assertStatePartition(state, label) {
   assert.deepEqual(restored.lockedAssignments, state.lockedAssignments);
 
   const workspaceSettings = {
+    coupleNames: {
+      groomName: 'Alex',
+      brideName: 'Mina',
+    },
     floorPlan: {
       zoom: 1.2,
       snapEnabled: false,

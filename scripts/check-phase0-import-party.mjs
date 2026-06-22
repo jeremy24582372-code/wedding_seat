@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { applyGuestImport } from '../src/utils/importGuests.js';
+import {
+  normalizePastedGuestDraftRows,
+  parsePastedGuestRows,
+} from '../src/utils/pastedGuestRows.js';
 
 const useGoogleSheetsPath = fileURLToPath(new URL('../src/hooks/useGoogleSheets.js', import.meta.url));
 
@@ -39,6 +43,70 @@ function simulateCurrentCompanionDeletion(state, guestId) {
       })
       .filter(row => row.guestIds.length > 0),
   };
+}
+
+{
+  const parsed = parsePastedGuestRows([
+    '姓名\t關係分類\t桌次\t人數',
+    '手動貼上甲\t新郎親友\t1桌\t2',
+    '手動貼上乙\t新娘親友\t\t1',
+  ].join('\n'));
+
+  assert.equal(parsed.hasHeader, true, '含標題列的貼上資料應使用標題對應欄位');
+  assert.equal(parsed.sourceRowCount, 2);
+  assert.equal(parsed.draftRows.length, 2);
+  assert.equal(parsed.rows.length, 2);
+  assert.equal(parsed.rows[0].name, '手動貼上甲');
+  assert.equal(parsed.rows[0].category, '新郎親友');
+  assert.equal(parsed.rows[0].tableLabel, '1桌');
+  assert.equal(parsed.rows[0].headcount, 2);
+  assert.equal(parsed.rows[1].tableLabel, '');
+}
+
+{
+  const pastedRows = [
+    '姓名\t關係分類\t桌次\t人數',
+    ...Array.from({ length: 240 }, (_, index) => {
+      const seat = index + 1;
+      return `大量賓客${seat}\t${index % 2 === 0 ? '新郎親友' : '新娘親友'}\t${(index % 20) + 1}桌\t1`;
+    }),
+  ].join('\n');
+  const parsed = parsePastedGuestRows(pastedRows);
+
+  assert.equal(parsed.draftRows.length, 240, '幾百筆貼上資料應保留完整 draft grid rows');
+  assert.equal(parsed.rows.length, 240, '幾百筆貼上資料應全部可轉為匯入列');
+  const editedRows = parsed.draftRows.map((row, index) => (
+    index === 10 ? { ...row, headcount: '3', tableLabel: '第5桌' } : row
+  ));
+  const normalizedEditedRows = normalizePastedGuestDraftRows(editedRows);
+  assert.equal(normalizedEditedRows[10].headcount, 3, '格線編輯後的人數應能重新正規化');
+  assert.equal(normalizedEditedRows[10].tableLabel, '第5桌', '格線編輯後的桌次應保留給既有匯入規則處理');
+}
+
+{
+  const parsed = parsePastedGuestRows('無標題甲\t共同朋友\t第3桌\t4');
+
+  assert.equal(parsed.hasHeader, false, '無標題貼上資料應依預設欄位順序解析');
+  assert.equal(parsed.rows.length, 1);
+  assert.equal(parsed.rows[0].name, '無標題甲');
+  assert.equal(parsed.rows[0].category, '共同朋友');
+  assert.equal(parsed.rows[0].tableLabel, '第3桌');
+  assert.equal(parsed.rows[0].headcount, 4);
+}
+
+{
+  const parsed = parsePastedGuestRows([
+    '姓名,關係分類,桌次,人數',
+    '"CSV,甲",同事,2,3',
+    ',新郎親友,1,1',
+  ].join('\n'));
+
+  assert.equal(parsed.rows.length, 1, '空白姓名列不應匯入');
+  assert.equal(parsed.skippedBlankRows, 1);
+  assert.equal(parsed.rows[0].name, 'CSV,甲');
+  assert.equal(parsed.rows[0].category, '同事');
+  assert.equal(parsed.rows[0].tableLabel, '2');
+  assert.equal(parsed.rows[0].headcount, 3);
 }
 
 {

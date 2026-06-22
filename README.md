@@ -29,7 +29,7 @@ npm run rules:check
 npm run rules:deploy
 ```
 
-這份規則會拒絕根節點與未知路徑，只開放目前 app 實際使用的 `/wedding-seating`，並檢查座位資料的基本 schema。注意：目前前端只有 `PasswordGate`，沒有 Firebase Auth；因此這是「不破壞現有流程」的最小安全化，不是完整身分驗證。若要真正限制只有授權人員可讀寫，下一步要加入 Firebase Auth 或後端 proxy。
+這份規則會拒絕根節點與未知路徑，只開放目前 app 實際使用的 `/wedding-seating`，並檢查座位資料的基本 schema。注意：目前前端沒有 Firebase Auth；因此這是「不破壞現有流程」的最小安全化，不是完整身分驗證。若要真正限制只有授權人員可讀寫，下一步要加入 Firebase Auth 或後端 proxy。
 
 Currently, two official plugins are available:
 

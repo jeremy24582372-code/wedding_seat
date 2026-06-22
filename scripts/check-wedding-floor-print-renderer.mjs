@@ -62,6 +62,13 @@ const floorDesignModel = buildFloorDesignLayoutModel(sampleState);
 const html = buildWeddingFloorPrintHTML(sampleState, {
   date: new Date(2026, 5, 8),
 });
+const customCoupleHtml = buildWeddingFloorPrintHTML(sampleState, {
+  date: new Date(2026, 5, 8),
+  coupleNames: {
+    groomName: 'Alex',
+    brideName: 'Mina',
+  },
+});
 const expectedRenderedAnnotationCount = floorDesignModel.tables.reduce(
   (sum, tableLayout) => sum + tableLayout.seatLabels.length,
   0
@@ -78,6 +85,9 @@ const expectedSeatDotCount = floorDesignModel.tables.reduce(
 );
 
 assert.match(html, /Jeremy &amp; Yuri/);
+assert.match(customCoupleHtml, /Alex &amp; Mina/);
+assert.match(customCoupleHtml, /<title>Alex &amp; Mina 婚禮桌次位置圖 - 2026-06-08<\/title>/);
+assert.doesNotMatch(customCoupleHtml, /Jeremy &amp; Yuri/);
 assert.match(html, /婚 禮 桌 次 位 置 圖/);
 assert.doesNotMatch(html, /WEDDING SEATING CHART/, 'Removed English subtitle must not return');
 assert.match(html, /aria-label="舞台"/, 'Stage ribbon accessibility label must use 舞台 only');

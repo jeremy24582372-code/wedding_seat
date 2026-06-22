@@ -1,6 +1,7 @@
 import { formatExportDate } from './exportShared.js';
 import { buildFloorDesignLayoutModel } from './floorDesignLayoutModel.js';
 import { normalizeCategory, getCategoryVisual, CATEGORIES } from './constants.js';
+import { formatCoupleNames } from './workspaceSettings.js';
 
 export const FLOOR_DESIGN_PROMPT_REQUIRED_PHRASES = [
   'preserve exact table layout and relative positions from the attached reference image',
@@ -16,7 +17,7 @@ export function buildFloorDesignPromptFileName(date = new Date()) {
 }
 
 export function buildFloorDesignPrompt(state, layoutModel, options = {}) {
-  const coupleName = options.coupleName ?? 'Jeremy & Yuri';
+  const coupleName = options.coupleName ?? formatCoupleNames(options.coupleNames);
   const weddingDate = options.weddingDate ?? '2026-06-05';
   const totalTables = layoutModel.tables.length;
   const emptyTables = layoutModel.tables.filter(t => t.occupancy === 0);

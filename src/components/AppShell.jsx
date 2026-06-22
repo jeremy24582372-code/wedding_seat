@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import PlannerTabs from './PlannerTabs';
+import { formatCoupleNames } from '../utils/workspaceSettings';
 import './AppShell.css';
 
 export default function AppShell({
   activeTab,
   tabs,
   onTabChange,
+  coupleNames,
   firebaseStatus,
   lastSaved,
   onManualSave,
@@ -35,7 +37,7 @@ export default function AppShell({
         <div className="app-shell__brand-block">
           <span className="app-shell__brand-mark" aria-hidden="true" />
           <div>
-            <p className="app-shell__eyebrow">Jeremy &amp; Yuri Wedding Seating</p>
+            <p className="app-shell__eyebrow">{formatCoupleNames(coupleNames)} Wedding Seating</p>
             <h1 className="app-shell__title">排座位幫手</h1>
           </div>
         </div>

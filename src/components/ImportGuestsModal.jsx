@@ -1,0 +1,418 @@
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  PASTE_IMPORT_COLUMNS,
+  createBlankDraftGuestRow,
+  normalizePastedGuestDraftRows,
+  parsePastedGuestRows,
+} from '../utils/pastedGuestRows.js';
+import './ImportGuestsModal.css';
+
+const REQUIRED_FIELD_SUMMARY = '姓名 / 關係分類 / 桌次 / 人數';
+const MIN_GRID_ROWS = 50;
+const BLANK_ROWS_TO_APPEND = 10;
+const SHEETS_URL_STORAGE_KEY = 'wedding-seating.googleSheetsUrl';
+
+function getInitialSheetsUrl() {
+  const envUrl = String(import.meta.env.VITE_SHEETS_URL ?? '').trim();
+  try {
+    return localStorage.getItem(SHEETS_URL_STORAGE_KEY) || envUrl;
+  } catch {
+    return envUrl;
+  }
+}
+
+function persistSheetsUrl(url) {
+  try {
+    if (url) {
+      localStorage.setItem(SHEETS_URL_STORAGE_KEY, url);
+    } else {
+      localStorage.removeItem(SHEETS_URL_STORAGE_KEY);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function validateSheetsUrl(url) {
+  const value = String(url ?? '').trim();
+  if (!value) return '請填入 Google Apps Script Web App URL。';
+
+  try {
+    const parsed = new URL(value);
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+      return '網址必須以 http:// 或 https:// 開頭。';
+    }
+    return '';
+  } catch {
+    return '網址格式不正確，請貼上完整的 Google Apps Script Web App URL。';
+  }
+}
+
+function createBlankDraftRows(count) {
+  return Array.from({ length: count }, () => createBlankDraftGuestRow());
+}
+
+function hasDraftRowContent(row) {
+  return PASTE_IMPORT_COLUMNS.some(column => String(row?.[column.key] ?? '').trim());
+}
+
+function getFilledDraftRows(draftRows) {
+  return (draftRows ?? []).filter(hasDraftRowContent);
+}
+
+function toGridDraftRow(row) {
+  return {
+    name: String(row?.name ?? ''),
+    category: String(row?.category ?? ''),
+    tableLabel: String(row?.tableLabel ?? ''),
+    headcount: String(row?.headcount ?? ''),
+  };
+}
+
+function ensureMinimumDraftRows(rows, minimumRows = MIN_GRID_ROWS) {
+  const nextRows = (rows ?? []).map(toGridDraftRow);
+  while (nextRows.length < minimumRows) {
+    nextRows.push(createBlankDraftGuestRow());
+  }
+  return nextRows;
+}
+
+function overlayDraftRows(baseRows, incomingRows, startRowIndex) {
+  const safeStartIndex = Math.max(0, startRowIndex);
+  const nextRows = ensureMinimumDraftRows(baseRows, safeStartIndex + incomingRows.length);
+
+  incomingRows.forEach((row, index) => {
+    nextRows[safeStartIndex + index] = toGridDraftRow(row);
+  });
+
+  return ensureMinimumDraftRows(
+    nextRows,
+    Math.max(MIN_GRID_ROWS, safeStartIndex + incomingRows.length + BLANK_ROWS_TO_APPEND)
+  );
+}
+
+function shouldHandleStructuredPaste(text) {
+  const value = String(text ?? '');
+  return value.includes('\t') || value.includes('\n') || value.includes('\r') || value.includes(',');
+}
+
+function summarizeDraftRows(draftRows, normalizedRows) {
+  const filledRows = getFilledDraftRows(draftRows);
+  const blankNameRows = filledRows.filter(row => !String(row.name ?? '').trim()).length;
+  const headcountWarningRows = normalizedRows.filter(row =>
+    row._sourceHeadcountStatus && row._sourceHeadcountStatus !== 'ok'
+  ).length;
+
+  return {
+    totalRows: draftRows.length,
+    filledRows: filledRows.length,
+    validRows: normalizedRows.length,
+    blankNameRows,
+    headcountWarningRows,
+  };
+}
+
+export default function ImportGuestsModal({
+  importLoading = false,
+  onImportPaste,
+  onImportSheets,
+  onClose,
+}) {
+  const titleId = useId();
+  const descId = useId();
+  const panelRef = useRef(null);
+  const firstCellRef = useRef(null);
+  const activeRowIndexRef = useRef(0);
+  const [draftRows, setDraftRows] = useState(() => createBlankDraftRows(MIN_GRID_ROWS));
+  const [pasteHasHeader, setPasteHasHeader] = useState(false);
+  const [sheetUrl, setSheetUrl] = useState(getInitialSheetsUrl);
+  const [error, setError] = useState('');
+  const [sheetsMessage, setSheetsMessage] = useState('');
+
+  const deferredDraftRows = useDeferredValue(draftRows);
+  const normalizedRows = useMemo(
+    () => normalizePastedGuestDraftRows(deferredDraftRows),
+    [deferredDraftRows]
+  );
+  const stats = useMemo(
+    () => summarizeDraftRows(deferredDraftRows, normalizedRows),
+    [deferredDraftRows, normalizedRows]
+  );
+
+  useEffect(() => {
+    const previousActiveElement = document.activeElement;
+    firstCellRef.current?.focus();
+    return () => {
+      if (previousActiveElement instanceof HTMLElement) {
+        previousActiveElement.focus();
+      }
+    };
+  }, []);
+
+  const updateDraftCell = (rowIndex, field, value) => {
+    setDraftRows(rows => rows.map((row, index) => (
+      index === rowIndex ? { ...row, [field]: value } : row
+    )));
+    setError('');
+  };
+
+  const appendBlankRows = () => {
+    setDraftRows(rows => [...rows, ...createBlankDraftRows(BLANK_ROWS_TO_APPEND)]);
+    setError('');
+  };
+
+  const handleKeyDown = (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      onClose();
+      return;
+    }
+
+    if (event.key !== 'Tab') return;
+
+    const focusable = panelRef.current?.querySelectorAll(
+      'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])'
+    );
+    if (!focusable?.length) return;
+
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  const handleSpreadsheetPaste = (event) => {
+    const pasted = event.clipboardData.getData('text');
+    if (!pasted || !shouldHandleStructuredPaste(pasted)) return;
+
+    event.preventDefault();
+    const parsed = parsePastedGuestRows(pasted);
+    if (parsed.draftRows.length === 0) {
+      setError('貼上的內容沒有可辨識的資料列。');
+      return;
+    }
+
+    setDraftRows(rows => overlayDraftRows(rows, parsed.draftRows, activeRowIndexRef.current));
+    setPasteHasHeader(parsed.hasHeader);
+    setError('');
+  };
+
+  const handleSaveSheetsUrl = () => {
+    const url = sheetUrl.trim();
+    const urlError = validateSheetsUrl(url);
+    if (urlError) {
+      setSheetsMessage(urlError);
+      return false;
+    }
+
+    const saved = persistSheetsUrl(url);
+    setSheetsMessage(saved ? '已儲存此網址。' : '此瀏覽器無法儲存網址，但本次仍可用此網址匯入。');
+    return true;
+  };
+
+  const handleSheetsImport = async () => {
+    setError('');
+    const url = sheetUrl.trim();
+    const urlError = validateSheetsUrl(url);
+    if (urlError) {
+      setSheetsMessage(urlError);
+      return;
+    }
+
+    persistSheetsUrl(url);
+    setSheetsMessage('');
+    const success = await onImportSheets({ url });
+    if (success) onClose();
+  };
+
+  const handlePasteImport = async () => {
+    const filledDraftRows = getFilledDraftRows(draftRows);
+    const rowsToImport = normalizePastedGuestDraftRows(filledDraftRows);
+
+    if (filledDraftRows.length === 0) {
+      setError('請先在表格貼上資料，或手動填寫至少一列。');
+      return;
+    }
+
+    if (rowsToImport.length === 0) {
+      setError('找不到可匯入的姓名；請確認「姓名」欄有資料。');
+      return;
+    }
+
+    setError('');
+    const success = await onImportPaste(rowsToImport, {
+      sourceRowCount: filledDraftRows.length,
+      sourceType: 'manual-paste',
+    });
+    if (success) onClose();
+  };
+
+  return (
+    <div className="import-guests-modal" role="presentation" onKeyDown={handleKeyDown}>
+      <div
+        ref={panelRef}
+        className="import-guests-modal__panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+      >
+        <header className="import-guests-modal__header">
+          <div>
+            <p className="import-guests-modal__kicker">匯入清單</p>
+            <h2 id={titleId}>貼上、檢查，再匯入。</h2>
+            <p id={descId}>支援從 Excel 或 Google Sheets 複製整段表格，直接貼到表格列中後檢查匯入。</p>
+          </div>
+          <button className="btn btn-ghost" type="button" onClick={onClose} aria-label="關閉匯入清單窗格">
+            關閉
+          </button>
+        </header>
+
+        <div className="import-guests-modal__body">
+          <section className="import-guests-modal__requirements" aria-label="匯入欄位需求">
+            <div className="import-guests-modal__section-head">
+              <h3>需要的資料欄位</h3>
+              <span>可有標題列</span>
+            </div>
+            <p className="import-guests-modal__field-summary">{REQUIRED_FIELD_SUMMARY}</p>
+
+            <dl className="import-guests-modal__field-list">
+              {PASTE_IMPORT_COLUMNS.map(column => (
+                <div key={column.key} className={column.required ? 'is-required' : undefined}>
+                  <dt>
+                    {column.label}
+                    {column.required ? <span>必填</span> : <span>可空白</span>}
+                  </dt>
+                  <dd>{column.description}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
+          <section className="import-guests-modal__sheets" aria-label="Google Sheets 匯入網址">
+            <div className="import-guests-modal__section-head">
+              <h3>Google Sheets 匯入</h3>
+            </div>
+            <label className="import-guests-modal__url-field" htmlFor="manual-import-sheets-url">
+              <span>Apps Script Web App URL</span>
+              <input
+                id="manual-import-sheets-url"
+                type="url"
+                value={sheetUrl}
+                onChange={event => {
+                  setSheetUrl(event.target.value);
+                  setSheetsMessage('');
+                }}
+                placeholder="https://script.google.com/macros/s/.../exec"
+                autoComplete="off"
+              />
+            </label>
+            <p>貼上部署後的 Apps Script Web App URL；一般 Google Sheet 分享網址通常不能直接讀取。</p>
+            {sheetsMessage ? <p className="import-guests-modal__sheets-message" role="status">{sheetsMessage}</p> : null}
+            <div className="import-guests-modal__sheets-actions">
+              <button className="btn btn-secondary" type="button" onClick={handleSaveSheetsUrl}>
+                儲存網址
+              </button>
+              <button className="btn btn-secondary" type="button" onClick={handleSheetsImport} disabled={importLoading}>
+                {importLoading ? '匯入中…' : '從此網址匯入'}
+              </button>
+            </div>
+          </section>
+
+          <section className="import-guests-modal__paste" aria-label="手動貼上匯入資料">
+            <div className="import-guests-modal__section-head">
+              <h3>貼上資料</h3>
+              <div className="import-guests-modal__paste-summary" aria-live="polite">
+                <span>{stats.validRows > 0 ? `可匯入 ${stats.validRows} 筆` : '尚無可匯入資料'}</span>
+                <small>
+                  {stats.filledRows > 0 ? `已填 ${stats.filledRows} 列` : `可輸入 ${stats.totalRows} 列`}
+                  {pasteHasHeader ? '，已套用標題列' : ''}
+                </small>
+              </div>
+            </div>
+
+            <div className="import-guests-modal__parse-status" aria-live="polite">
+              <span>{stats.validRows > 0 ? `已辨識 ${stats.validRows} 筆可匯入資料` : '尚未辨識到可匯入資料'}</span>
+              <small>
+                {stats.blankNameRows > 0 ? `有 ${stats.blankNameRows} 列缺少姓名，匯入時會略過。` : '姓名欄完整。'}
+                {stats.headcountWarningRows > 0 ? ` ${stats.headcountWarningRows} 筆人數會套用安全值。` : ' 人數欄位目前沒有明顯問題。'}
+              </small>
+            </div>
+
+            <div
+              className="import-guests-modal__spreadsheet"
+              role="region"
+              aria-label="可貼上匯入資料表"
+              onPaste={handleSpreadsheetPaste}
+            >
+              <table aria-label="貼上資料表格">
+                <colgroup>
+                  <col className="import-guests-modal__row-number-col" />
+                  {PASTE_IMPORT_COLUMNS.map(column => (
+                    <col key={column.key} className={`import-guests-modal__column-${column.key}`} />
+                  ))}
+                  <col className="import-guests-modal__add-col" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th className="import-guests-modal__row-number" aria-label="列號"></th>
+                    {PASTE_IMPORT_COLUMNS.map(column => (
+                      <th key={column.key}>{column.label}</th>
+                    ))}
+                    <th className="import-guests-modal__add-cell">
+                      <button type="button" onClick={appendBlankRows} aria-label="新增 10 列">
+                        +
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {draftRows.map((row, rowIndex) => {
+                    const missingName = hasDraftRowContent(row) && !String(row.name ?? '').trim();
+                    return (
+                      <tr key={rowIndex} className={missingName ? 'is-warning' : undefined}>
+                        <td className="import-guests-modal__row-number">{rowIndex + 1}</td>
+                        {PASTE_IMPORT_COLUMNS.map(column => (
+                          <td key={column.key}>
+                            <input
+                              ref={rowIndex === 0 && column.key === 'name' ? firstCellRef : undefined}
+                              value={row[column.key]}
+                              onChange={event => updateDraftCell(rowIndex, column.key, event.target.value)}
+                              onFocus={() => {
+                                activeRowIndexRef.current = rowIndex;
+                              }}
+                              inputMode={column.key === 'headcount' ? 'numeric' : undefined}
+                              aria-label={`第 ${rowIndex + 1} 列${column.label}`}
+                            />
+                          </td>
+                        ))}
+                        <td className="import-guests-modal__add-cell" aria-hidden="true"></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {error ? <p className="import-guests-modal__error" role="alert">{error}</p> : null}
+          </section>
+        </div>
+
+        <footer className="import-guests-modal__footer">
+          <button className="btn btn-secondary" type="button" onClick={onClose}>
+            取消
+          </button>
+          <button className="btn btn-primary" type="button" onClick={handlePasteImport} disabled={importLoading}>
+            匯入全部表格資料
+          </button>
+        </footer>
+      </div>
+    </div>
+  );
+}

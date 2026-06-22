@@ -1,4 +1,5 @@
 import { escHtml } from './exportShared.js';
+import { formatCoupleNames, formatCoupleNamesForAria } from './workspaceSettings.js';
 import {
   buildWeddingFloorFontFaces,
   buildWeddingFloorFontVariables,
@@ -111,7 +112,7 @@ function renderHeader(meta) {
 
   return `
     <g class="wfp-design-header">
-      <text class="wfp-design-couple" x="105" y="24">Jeremy &amp; Yuri</text>
+      <text class="wfp-design-couple" x="105" y="24">${attr(meta.coupleDisplayName)}</text>
       <line class="wfp-design-gold-rule" x1="62" y1="31" x2="96" y2="31"/>
       <text class="wfp-design-heart" x="105" y="33">&#9829;</text>
       <line class="wfp-design-gold-rule" x1="114" y1="31" x2="148" y2="31"/>
@@ -570,6 +571,8 @@ function normalizeMeta(model, options) {
     tableCount: meta.tableCount ?? model.tables.length,
     partyRowCount: meta.partyRowCount ?? 0,
     guestCount: meta.guestCount ?? model.tables.reduce((sum, table) => sum + table.occupancy, 0),
+    coupleDisplayName: meta.coupleDisplayName ?? formatCoupleNames(options.coupleNames),
+    coupleAriaName: meta.coupleAriaName ?? formatCoupleNamesForAria(options.coupleNames),
   };
 }
 
@@ -586,7 +589,7 @@ export function buildWeddingFloorDesignSvg(model, options = {}) {
     width="${model.page.width}mm"
     height="${model.page.height}mm"
     role="img"
-    aria-label="Jeremy and Yuri 婚禮桌次位置圖"
+    aria-label="${attr(`${meta.coupleAriaName} 婚禮桌次位置圖`)}"
     data-layout-signature="${attr(model.layoutSignature)}">
     <defs>
       <radialGradient id="wfp-design-paper-wash" cx="24%" cy="24%" r="72%">
