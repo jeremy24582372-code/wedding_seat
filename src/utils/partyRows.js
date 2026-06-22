@@ -2,6 +2,14 @@ import { MAX_SEATS, normalizeCategory } from './constants.js';
 
 export const PARTY_ROLE_PRIMARY = 'primary';
 export const PARTY_ROLE_COMPANION = 'companion';
+export const IMPORT_SOURCE_GOOGLE_SHEETS = 'google-sheets';
+export const IMPORT_SOURCE_MANUAL_PASTE = 'manual-paste';
+
+export function normalizeImportSourceType(value) {
+  return value === IMPORT_SOURCE_MANUAL_PASTE
+    ? IMPORT_SOURCE_MANUAL_PASTE
+    : IMPORT_SOURCE_GOOGLE_SHEETS;
+}
 
 export function normalizeHeadcountWithDiagnostics(value, options = {}) {
   const hasField = options.hasField !== false;
@@ -101,6 +109,7 @@ export function normalizePartyRows(partyRows = []) {
         headcount: normalizeHeadcount(row?.headcount),
         guestIds,
         source: row?.source === 'manual' ? 'manual' : 'import',
+        sourceType: normalizeImportSourceType(row?.sourceType),
       };
     })
     .filter(Boolean);

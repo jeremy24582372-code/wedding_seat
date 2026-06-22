@@ -3,6 +3,7 @@ import { MAX_SEATS, normalizeCategory } from './constants.js';
 import {
   buildCompanionName,
   normalizeHeadcount,
+  normalizeImportSourceType,
   normalizePartyRole,
   normalizePartyRows,
   PARTY_ROLE_COMPANION,
@@ -77,7 +78,7 @@ function removeGuestsFromTableSeats(tables, guestIds) {
   });
 }
 
-export function applyGuestImport(prev, guestList) {
+export function applyGuestImport(prev, guestList, options = {}) {
   const result = {
     added: 0,
     updated: 0,
@@ -87,7 +88,7 @@ export function applyGuestImport(prev, guestList) {
     createdTables: 0,
     unassignedDueToFullTables: 0,
   };
-
+  const importSourceType = normalizeImportSourceType(options.sourceType);
   const incomingByName = new Map();
   (guestList ?? []).forEach(g => {
     const name = g.name?.trim();
@@ -165,6 +166,7 @@ export function applyGuestImport(prev, guestList) {
         category,
         diet,
         source: 'import',
+        sourceType: importSourceType,
         partyId,
         partyRole: PARTY_ROLE_PRIMARY,
       });
@@ -176,6 +178,7 @@ export function applyGuestImport(prev, guestList) {
         diet,
         tableId: null,
         source: 'import',
+        sourceType: importSourceType,
         partyId,
         partyRole: PARTY_ROLE_PRIMARY,
       };
@@ -205,6 +208,7 @@ export function applyGuestImport(prev, guestList) {
         diet,
         tableId: null,
         source: 'import',
+        sourceType: importSourceType,
         partyId,
         partyRole: PARTY_ROLE_COMPANION,
         nameEdited: false, // New companions start unlocked
@@ -223,6 +227,7 @@ export function applyGuestImport(prev, guestList) {
         category,
         diet,
         source: 'import',
+        sourceType: importSourceType,
         partyId,
         partyRole: PARTY_ROLE_COMPANION,
       });
@@ -237,6 +242,7 @@ export function applyGuestImport(prev, guestList) {
       headcount,
       guestIds: partyGuestIds,
       source: 'import',
+      sourceType: importSourceType,
     };
     partyRows = [
       ...partyRows.filter(row => row.id !== partyId && row.sourceName !== sourceName),

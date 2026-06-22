@@ -1,21 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import MetricRail from './MetricRail';
 import PageHeader from './PageHeader';
 import ProgressSummary from './ProgressSummary';
+import { analyzeSeatingConflicts } from '../utils/seatingConflicts';
 import { formatCoupleNames } from '../utils/workspaceSettings';
 import './DashboardHome.css';
 
-const FIREBASE_LABELS = {
-  connected: 'Firebase 已連線',
-  disconnected: 'Firebase 斷線',
-  unconfigured: '本機模式',
-};
-
 export default function DashboardHome({
   state,
+  currentEvent,
   stats,
-  firebaseStatus,
   lastSaved,
+  lastBackupExportedAt,
   importLoading,
   onImport,
   onOpenAddGuest,
@@ -26,14 +22,14 @@ export default function DashboardHome({
   onExportFloorDesignPrompt,
   onExportPortableSnapshot,
   onImportPortableSnapshot,
-  onSyncSheets,
+  onClearCurrentEvent,
   coupleNames,
   onCoupleNamesChange,
 }) {
-  const [syncState, setSyncState] = useState('idle');
-  const syncTimerRef = useRef(null);
-  const mountedRef = useRef(true);
-  const dashboard = useMemo(() => buildDashboardState(state, stats, firebaseStatus), [state, stats, firebaseStatus]);
+  const dashboard = useMemo(
+    () => buildDashboardState(state, stats, lastSaved, lastBackupExportedAt),
+    [state, stats, lastSaved, lastBackupExportedAt]
+  );
   const primaryAction = getPrimaryAction({
     stats,
     importLoading,
@@ -42,26 +38,7 @@ export default function DashboardHome({
     onExportFloorPDF,
   });
   const coupleDisplayName = formatCoupleNames(coupleNames);
-
-  useEffect(() => () => {
-    mountedRef.current = false;
-    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
-  }, []);
-
-  const handleSync = async () => {
-    setSyncState('syncing');
-    try {
-      await onSyncSheets();
-      if (!mountedRef.current) return;
-      setSyncState('success');
-    } catch {
-      if (!mountedRef.current) return;
-      setSyncState('error');
-    }
-
-    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
-    syncTimerRef.current = window.setTimeout(() => setSyncState('idle'), 3000);
-  };
+  const currentEventSummary = formatEventSummary(currentEvent);
 
   const handleCoupleNameChange = (field, value) => {
     onCoupleNamesChange?.(current => ({
@@ -84,6 +61,23 @@ export default function DashboardHome({
       />
 
       <MetricRail metrics={dashboard.metrics} label="排座統計" />
+
+      <section className="dashboard-home__local-notice" aria-label="本機資料提醒">
+        <div className="dashboard-home__local-notice-copy">
+          <h2>資料只保存在此瀏覽器</h2>
+          <p>目前活動只存在這台桌面瀏覽器。清除瀏覽器資料、改用其他裝置或無痕視窗時，都可能看不到這份排座資料。</p>
+          <div className="dashboard-home__local-event" aria-label="目前活動摘要">
+            <strong>{currentEvent?.name ?? '未命名活動'}</strong>
+            <span>{currentEventSummary}</span>
+          </div>
+        </div>
+        <div className="dashboard-home__local-notice-actions">
+          <span>{lastBackupExportedAt ? `上次備份 ${formatSaved(lastBackupExportedAt)}` : '尚未匯出備份'}</span>
+          <button className="btn btn-primary" type="button" onClick={onExportPortableSnapshot}>立即備份</button>
+          <button className="btn btn-secondary" type="button" onClick={onImportPortableSnapshot}>匯入備份</button>
+          <button className="btn btn-ghost dashboard-home__danger-action" type="button" onClick={onClearCurrentEvent}>清除目前活動資料</button>
+        </div>
+      </section>
 
       <div className="dashboard-home__content-grid">
         <ProgressSummary
@@ -133,15 +127,6 @@ export default function DashboardHome({
               <span>新增賓客</span>
               <small>手動補一位座位需求</small>
             </button>
-            <button
-              className="dashboard-home__action"
-              type="button"
-              onClick={handleSync}
-              disabled={syncState === 'syncing'}
-            >
-              <span>{syncState === 'syncing' ? '同步中' : syncState === 'error' ? '同步失敗' : syncState === 'success' ? '同步完成' : '同步試算表'}</span>
-              <small>把目前排位結果回寫</small>
-            </button>
             <button className="dashboard-home__action" type="button" onClick={onExportFloorPDF}>
               <span>匯出桌次圖</span>
               <small>交付場地的桌位位置圖</small>
@@ -159,7 +144,7 @@ export default function DashboardHome({
               <small>搭配設計圖做視覺美化</small>
             </button>
             <button className="dashboard-home__action" type="button" onClick={onExportPortableSnapshot}>
-              <span>完整備份快照</span>
+              <span>匯出完整快照</span>
               <small>搬移到其他電腦使用</small>
             </button>
             <button className="dashboard-home__action" type="button" onClick={onImportPortableSnapshot}>
@@ -169,6 +154,26 @@ export default function DashboardHome({
           </div>
         </section>
 
+        <section className="dashboard-home__panel dashboard-home__panel--conflicts" aria-label="衝突檢查">
+          <div className="dashboard-home__panel-head">
+            <h2 className="dashboard-home__section-title">衝突檢查</h2>
+            <span className={`dashboard-home__conflict-badge dashboard-home__conflict-badge--${dashboard.conflictReport.hasBlockingIssues ? 'warning' : 'done'}`}>
+              {formatConflictSummary(dashboard.conflictReport.summary)}
+            </span>
+          </div>
+          {dashboard.conflictReport.issues.length > 0 ? (
+            <ul className="dashboard-home__conflict-list">
+              {dashboard.conflictReport.issues.slice(0, 6).map(issue => (
+                <li className={`dashboard-home__conflict dashboard-home__conflict--${issue.severity}`} key={issue.id}>
+                  <strong>{issue.title}</strong>
+                  <span>{issue.detail}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="dashboard-home__conflict-empty">目前沒有偵測到座位衝突。</p>
+          )}
+        </section>
         <section className="dashboard-home__panel dashboard-home__panel--tasks" aria-label="待辦檢查">
           <div>
             <h2 className="dashboard-home__section-title">待處理項目</h2>
@@ -188,16 +193,24 @@ export default function DashboardHome({
 
         <section className="dashboard-home__panel dashboard-home__panel--status" aria-label="系統摘要">
           <div>
-            <h2 className="dashboard-home__section-title">同步與儲存</h2>
+            <h2 className="dashboard-home__section-title">本機資料</h2>
           </div>
           <dl className="dashboard-home__status-list">
             <div>
-              <dt>Firebase</dt>
-              <dd>{FIREBASE_LABELS[firebaseStatus] ?? '狀態未知'}</dd>
+              <dt>目前活動</dt>
+              <dd>{currentEvent?.name ?? '未命名活動'}</dd>
+            </div>
+            <div>
+              <dt>儲存位置</dt>
+              <dd>此瀏覽器 IndexedDB</dd>
             </div>
             <div>
               <dt>最後儲存</dt>
               <dd>{formatSaved(lastSaved)}</dd>
+            </div>
+            <div>
+              <dt>上次備份</dt>
+              <dd>{formatSaved(lastBackupExportedAt)}</dd>
             </div>
             <div>
               <dt>桌次容量</dt>
@@ -210,6 +223,11 @@ export default function DashboardHome({
   );
 }
 
+function formatEventSummary(event) {
+  if (!event) return '活動資訊未設定';
+  const details = [event.eventDate || '日期未設定', event.venueName || '場地未設定'];
+  return details.join(' · ');
+}
 function getPrimaryAction({ stats, importLoading, onImport, onGoToSeats, onExportFloorPDF }) {
   if (stats.partyTotal === 0) {
     return {
@@ -234,13 +252,14 @@ function getPrimaryAction({ stats, importLoading, onImport, onGoToSeats, onExpor
   };
 }
 
-function buildDashboardState(state, stats, firebaseStatus) {
+function buildDashboardState(state, stats, lastSaved, lastBackupExportedAt) {
   const tableCapacity = (state.tables ?? []).reduce((sum, table) => sum + (table.seats ?? 10), 0);
   const fullTableCount = (state.tables ?? []).filter(table =>
     (table.guestIds ?? []).filter(Boolean).length >= (table.seats ?? 10)
   ).length;
   const incompletePartyCount = countIncompleteParties(state);
   const categoryReviewCount = (state.guests ?? []).filter(guest => !guest.category || guest.category === '其他').length;
+  const conflictReport = analyzeSeatingConflicts(state);
 
   const tasks = [
     {
@@ -269,9 +288,14 @@ function buildDashboardState(state, stats, firebaseStatus) {
       state: categoryReviewCount > 0 ? 'notice' : 'done',
     },
     {
-      label: '同步狀態',
-      detail: firebaseStatus === 'connected' ? '自動儲存可用' : '目前不在 Firebase 連線狀態',
-      state: firebaseStatus === 'connected' ? 'done' : 'notice',
+      label: '本機儲存',
+      detail: lastSaved ? '排座資料已保存於此瀏覽器' : '等待首次變更後自動儲存',
+      state: lastSaved ? 'done' : 'notice',
+    },
+    {
+      label: '備份提醒',
+      detail: lastBackupExportedAt ? `上次完整備份 ${formatSaved(lastBackupExportedAt)}` : '尚未匯出完整快照',
+      state: lastBackupExportedAt ? 'done' : 'warning',
     },
   ];
 
@@ -286,6 +310,7 @@ function buildDashboardState(state, stats, firebaseStatus) {
       { label: '滿桌數', value: fullTableCount, note: fullTableCount > 0 ? '容量已滿' : '仍有餘裕' },
     ],
     tasks,
+    conflictReport,
   };
 }
 
@@ -300,6 +325,12 @@ function countIncompleteParties(state) {
   }).length;
 }
 
+function formatConflictSummary(summary) {
+  if (!summary?.total) return '無衝突';
+  const blocking = (summary.error ?? 0) + (summary.warning ?? 0);
+  if (blocking > 0) return `${blocking} 項需處理`;
+  return `${summary.notice ?? 0} 項提醒`;
+}
 function formatSaved(iso) {
   if (!iso) return '尚未儲存';
   const d = new Date(iso);

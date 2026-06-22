@@ -195,6 +195,7 @@ function assertStatePartition(state, label) {
       snapEnabled: false,
       guidesEnabled: true,
       tablesLocked: true,
+      gridSize: 40,
     },
     floorDesignExport: {
       layoutMode: 'source-position',
@@ -213,7 +214,9 @@ function assertStatePartition(state, label) {
   });
 
   assert.equal(portableSnapshot.kind, 'wedding-seating-portable-snapshot');
-  assert.equal(portableSnapshot.version, 1);
+  assert.equal(portableSnapshot.version, 2);
+  assert.equal(portableSnapshot.schemaVersion, 2);
+  assert.equal(portableSnapshot.activity.name, '排座活動');
   assert.deepEqual(portableRestored.workspaceSettings, workspaceSettings);
   assert.deepEqual(
     portableRestored.localStorage.floorDesignLabelOverrides,

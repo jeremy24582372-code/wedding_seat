@@ -36,7 +36,7 @@ export default class ErrorBoundary extends Component {
           <span className="error-boundary__icon" aria-hidden="true" />
           <h2 className="error-boundary__title">應用程式發生錯誤</h2>
           <p className="error-boundary__desc">
-            排座位幫手遇到無法自動恢復的畫面錯誤。請先嘗試重試畫面；若仍失敗，再重新整理並確認 Firebase 狀態。
+            排座位幫手遇到無法自動恢復的畫面錯誤。請先嘗試重試畫面；若仍失敗，再重新整理並確認瀏覽器本機資料狀態。
           </p>
           {this.state.error?.message && (
             <pre className="error-boundary__detail">{this.state.error.message}</pre>

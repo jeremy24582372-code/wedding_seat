@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   PASTE_IMPORT_COLUMNS,
   createBlankDraftGuestRow,
@@ -10,6 +10,7 @@ import './ImportGuestsModal.css';
 const REQUIRED_FIELD_SUMMARY = '姓名 / 關係分類 / 桌次 / 人數';
 const MIN_GRID_ROWS = 50;
 const BLANK_ROWS_TO_APPEND = 10;
+const REMOVE_ROWS_COUNT = 10;
 const SHEETS_URL_STORAGE_KEY = 'wedding-seating.googleSheetsUrl';
 
 function getInitialSheetsUrl() {
@@ -129,6 +130,7 @@ export default function ImportGuestsModal({
   const [sheetUrl, setSheetUrl] = useState(getInitialSheetsUrl);
   const [error, setError] = useState('');
   const [sheetsMessage, setSheetsMessage] = useState('');
+  const [selectedRows, setSelectedRows] = useState(() => new Set());
 
   const deferredDraftRows = useDeferredValue(draftRows);
   const normalizedRows = useMemo(
@@ -161,6 +163,64 @@ export default function ImportGuestsModal({
     setDraftRows(rows => [...rows, ...createBlankDraftRows(BLANK_ROWS_TO_APPEND)]);
     setError('');
   };
+
+  const removeBlankRows = () => {
+    setDraftRows(rows => {
+      if (rows.length <= MIN_GRID_ROWS) return rows;
+      // Remove trailing blank rows up to REMOVE_ROWS_COUNT, but keep at least MIN_GRID_ROWS
+      let removeCount = 0;
+      for (let i = rows.length - 1; i >= MIN_GRID_ROWS && removeCount < REMOVE_ROWS_COUNT; i--) {
+        if (!hasDraftRowContent(rows[i])) {
+          removeCount++;
+        } else {
+          break;
+        }
+      }
+      if (removeCount === 0) return rows;
+      const nextRows = rows.slice(0, rows.length - removeCount);
+      // Clear selected rows that are beyond the new length
+      setSelectedRows(prev => {
+        const next = new Set(prev);
+        for (const idx of prev) {
+          if (idx >= nextRows.length) next.delete(idx);
+        }
+        return next.size !== prev.size ? next : prev;
+      });
+      return nextRows;
+    });
+    setError('');
+  };
+
+  const toggleRowSelection = useCallback((rowIndex) => {
+    setSelectedRows(prev => {
+      const next = new Set(prev);
+      if (next.has(rowIndex)) {
+        next.delete(rowIndex);
+      } else {
+        next.add(rowIndex);
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleSelectAll = useCallback(() => {
+    setSelectedRows(prev => {
+      if (prev.size === draftRows.length) {
+        return new Set();
+      }
+      return new Set(draftRows.map((_, i) => i));
+    });
+  }, [draftRows]);
+
+  const deleteSelectedRows = useCallback(() => {
+    if (selectedRows.size === 0) return;
+    setDraftRows(rows => {
+      const nextRows = rows.filter((_, i) => !selectedRows.has(i));
+      setSelectedRows(new Set());
+      return ensureMinimumDraftRows(nextRows, MIN_GRID_ROWS);
+    });
+    setError('');
+  }, [selectedRows]);
 
   const handleKeyDown = (event) => {
     if (event.key === 'Escape') {
@@ -345,6 +405,24 @@ export default function ImportGuestsModal({
               </small>
             </div>
 
+            <div className="import-guests-modal__row-toolbar">
+              <div className="import-guests-modal__row-toolbar-left">
+                <button className="btn btn-sm btn-outline" type="button" onClick={appendBlankRows}>
+                  ＋ 新增 10 列
+                </button>
+                <button className="btn btn-sm btn-outline" type="button" onClick={removeBlankRows} disabled={draftRows.length <= MIN_GRID_ROWS}>
+                  － 減少資料列
+                </button>
+              </div>
+              <div className="import-guests-modal__row-toolbar-right">
+                {selectedRows.size > 0 && (
+                  <button className="btn btn-sm btn-danger" type="button" onClick={deleteSelectedRows}>
+                    刪除選取列（{selectedRows.size}）
+                  </button>
+                )}
+              </div>
+            </div>
+
             <div
               className="import-guests-modal__spreadsheet"
               role="region"
@@ -353,30 +431,46 @@ export default function ImportGuestsModal({
             >
               <table aria-label="貼上資料表格">
                 <colgroup>
+                  <col className="import-guests-modal__checkbox-col" />
                   <col className="import-guests-modal__row-number-col" />
                   {PASTE_IMPORT_COLUMNS.map(column => (
                     <col key={column.key} className={`import-guests-modal__column-${column.key}`} />
                   ))}
-                  <col className="import-guests-modal__add-col" />
                 </colgroup>
                 <thead>
                   <tr>
+                    <th className="import-guests-modal__checkbox-cell">
+                      <input
+                        type="checkbox"
+                        checked={draftRows.length > 0 && selectedRows.size === draftRows.length}
+                        ref={el => { if (el) el.indeterminate = selectedRows.size > 0 && selectedRows.size < draftRows.length; }}
+                        onChange={toggleSelectAll}
+                        aria-label="全選 / 取消全選"
+                      />
+                    </th>
                     <th className="import-guests-modal__row-number" aria-label="列號"></th>
                     {PASTE_IMPORT_COLUMNS.map(column => (
                       <th key={column.key}>{column.label}</th>
                     ))}
-                    <th className="import-guests-modal__add-cell">
-                      <button type="button" onClick={appendBlankRows} aria-label="新增 10 列">
-                        +
-                      </button>
-                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {draftRows.map((row, rowIndex) => {
                     const missingName = hasDraftRowContent(row) && !String(row.name ?? '').trim();
+                    const isSelected = selectedRows.has(rowIndex);
                     return (
-                      <tr key={rowIndex} className={missingName ? 'is-warning' : undefined}>
+                      <tr key={rowIndex} className={[
+                        missingName ? 'is-warning' : '',
+                        isSelected ? 'is-selected' : '',
+                      ].filter(Boolean).join(' ') || undefined}>
+                        <td className="import-guests-modal__checkbox-cell">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleRowSelection(rowIndex)}
+                            aria-label={`選取第 ${rowIndex + 1} 列`}
+                          />
+                        </td>
                         <td className="import-guests-modal__row-number">{rowIndex + 1}</td>
                         {PASTE_IMPORT_COLUMNS.map(column => (
                           <td key={column.key}>
@@ -392,7 +486,6 @@ export default function ImportGuestsModal({
                             />
                           </td>
                         ))}
-                        <td className="import-guests-modal__add-cell" aria-hidden="true"></td>
                       </tr>
                     );
                   })}

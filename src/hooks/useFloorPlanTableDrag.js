@@ -1,14 +1,14 @@
 import { useCallback, useRef, useState } from 'react';
-import { CANVAS_HEIGHT, CANVAS_WIDTH, defaultTablePosition } from '../utils/constants';
+import { DEFAULT_CANVAS_HEIGHT, DEFAULT_CANVAS_WIDTH, defaultTablePosition } from '../utils/constants';
 
-const GRID_SIZE = 40;
+const DEFAULT_GRID_SIZE = 40;
 const SNAP_THRESHOLD = 12;
 const GUIDE_THRESHOLD = 8;
 const TABLE_WIDTH = 280;
 const TABLE_HEIGHT = 320;
 
-function snapToGrid(value) {
-  const snapped = Math.round(value / GRID_SIZE) * GRID_SIZE;
+function snapToGrid(value, gridSize) {
+  const snapped = Math.round(value / gridSize) * gridSize;
   return Math.abs(value - snapped) < SNAP_THRESHOLD ? snapped : value;
 }
 
@@ -86,10 +86,10 @@ function computeGuidesAndSnap(dragX, dragY, otherPositions) {
   };
 }
 
-function clampTablePosition(position) {
+function clampTablePosition(position, canvasW, canvasH) {
   return {
-    x: Math.max(0, Math.min(CANVAS_WIDTH - TABLE_WIDTH, position.x)),
-    y: Math.max(0, Math.min(CANVAS_HEIGHT - TABLE_HEIGHT, position.y)),
+    x: Math.max(0, Math.min(canvasW - TABLE_WIDTH, position.x)),
+    y: Math.max(0, Math.min(canvasH - TABLE_HEIGHT, position.y)),
   };
 }
 
@@ -103,9 +103,15 @@ export function useFloorPlanTableDrag({
   onSelectTableFromPointer,
   snapEnabled: controlledSnapEnabled,
   guidesEnabled: controlledGuidesEnabled,
+  gridSize: controlledGridSize,
+  canvasWidth: controlledCanvasWidth,
+  canvasHeight: controlledCanvasHeight,
   onSnapEnabledChange,
   onGuidesEnabledChange,
+  onGridSizeChange,
 }) {
+  const canvasW = Number.isFinite(controlledCanvasWidth) ? controlledCanvasWidth : DEFAULT_CANVAS_WIDTH;
+  const canvasH = Number.isFinite(controlledCanvasHeight) ? controlledCanvasHeight : DEFAULT_CANVAS_HEIGHT;
   const tableDrag = useRef(null);
   const livePosGroupRef = useRef({});
   const [draggingTableId, setDraggingTableId] = useState(null);
@@ -121,6 +127,7 @@ export function useFloorPlanTableDrag({
   const guidesEnabled = typeof controlledGuidesEnabled === 'boolean'
     ? controlledGuidesEnabled
     : uncontrolledGuidesEnabled;
+  const gridSize = controlledGridSize ?? DEFAULT_GRID_SIZE;
 
   const setSnapEnabled = useCallback((valueOrUpdater) => {
     const nextValue = typeof valueOrUpdater === 'function'
@@ -207,7 +214,7 @@ export function useFloorPlanTableDrag({
     const dx = rawDx / zoom;
     const dy = rawDy / zoom;
     const { origX, origY, originals, dragGroup } = tableDrag.current;
-    const rawPosition = clampTablePosition({ x: origX + dx, y: origY + dy });
+    const rawPosition = clampTablePosition({ x: origX + dx, y: origY + dy }, canvasW, canvasH);
 
     const otherPositions = tables
       .filter(table => !dragGroup.includes(table.id))
@@ -238,8 +245,8 @@ export function useFloorPlanTableDrag({
     let finalY = ySnapped ? snappedY : rawPosition.y;
 
     if (snapEnabled) {
-      if (!xSnapped) finalX = snapToGrid(finalX);
-      if (!ySnapped) finalY = snapToGrid(finalY);
+      if (!xSnapped) finalX = snapToGrid(finalX, gridSize);
+      if (!ySnapped) finalY = snapToGrid(finalY, gridSize);
     }
 
     const snapDx = finalX - origX;
@@ -252,13 +259,13 @@ export function useFloorPlanTableDrag({
       groupSnapshot[id] = clampTablePosition({
         x: origin.x + snapDx,
         y: origin.y + snapDy,
-      });
+      }, canvasW, canvasH);
     });
     livePosGroupRef.current = groupSnapshot;
 
     setGuides(guidesEnabled ? { h: hGuides, v: vGuides } : { h: [], v: [] });
     setLivePos({ x: finalX, y: finalY });
-  }, [guidesEnabled, positions, snapEnabled, tables, zoom]);
+  }, [gridSize, guidesEnabled, positions, snapEnabled, tables, zoom]);
 
   const handleTableDragEnd = useCallback((event) => {
     if (!tableDrag.current) return;
@@ -297,13 +304,14 @@ export function useFloorPlanTableDrag({
     return clampTablePosition({
       x: tableOrigin.x + livePos.x - primaryOrigin.x,
       y: tableOrigin.y + livePos.y - primaryOrigin.y,
-    });
+    }, canvasW, canvasH);
   }, [dragGroupState, dragOriginalsState, draggingTableId, livePos]);
 
   return {
     guides,
     guidesEnabled,
     snapEnabled,
+    gridSize,
     setGuidesEnabled,
     setSnapEnabled,
     getLivePosForTable,

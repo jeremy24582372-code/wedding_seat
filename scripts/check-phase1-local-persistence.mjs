@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { buildInitialState } from '../src/utils/seatingStateCore.js';
+import {
+  createIndexedDbPersistenceAdapter,
+  createMemoryPersistenceDriver,
+  LOCAL_FIRST_STORE_NAMES,
+} from '../src/utils/indexedDbPersistence.js';
+
+const projectRoot = process.cwd();
+
+function read(path) {
+  return readFileSync(resolve(projectRoot, path), 'utf8');
+}
+
+function assertIncludes(source, fragments, message) {
+  const missing = fragments.filter(fragment => !source.includes(fragment));
+  assert.deepEqual(missing, [], message);
+}
+
+function assertExcludes(source, fragments, message) {
+  const present = fragments.filter(fragment => source.includes(fragment));
+  assert.deepEqual(present, [], message);
+}
+
+const adapterSource = read('src/utils/indexedDbPersistence.js');
+const legacyAdapterSource = read('src/utils/legacyFirebasePersistence.js');
+const persistedStoreSource = read('src/hooks/usePersistedSeatingStore.js');
+const appSource = read('src/App.jsx');
+const appShellSource = read('src/components/AppShell.jsx');
+const dashboardHomeSource = read('src/components/DashboardHome.jsx');
+const toolbarSource = read('src/components/Toolbar.jsx');
+const errorBoundarySource = read('src/components/ErrorBoundary.jsx');
+
+assertIncludes(adapterSource, [
+  'createIndexedDbPersistenceAdapter',
+  'createIndexedDbDriver',
+  'indexedDBFactory.open',
+  "events: 'events'",
+  "eventSnapshots: 'eventSnapshots'",
+  "settings: 'settings'",
+  'createObjectStore',
+  'saveState',
+  'loadState',
+], 'IndexedDB persistence adapter must own the public Local-first storage boundary and stores');
+
+assert.deepEqual(
+  Object.values(LOCAL_FIRST_STORE_NAMES).sort(),
+  ['eventSnapshots', 'events', 'settings'].sort(),
+  'Local-first store contract must include events, eventSnapshots, and settings'
+);
+
+assertIncludes(legacyAdapterSource, [
+  'createLegacyFirebasePersistenceAdapter',
+  'loadStateFromFirebase',
+  'saveStateToFirebase',
+  'subscribeToState',
+  "mode: 'legacy-firebase'",
+], 'Legacy Firebase helpers must be wrapped behind the same adapter boundary');
+
+assertExcludes(persistedStoreSource, [
+  "../firebase",
+  'useFirebaseListener',
+  'saveStateToFirebase',
+  'loadStateFromFirebase',
+  'legacyFirebasePersistence',
+  'Firebase',
+  'fbReady',
+], 'Public persisted store must not import or expose Firebase runtime details');
+
+assertIncludes(persistedStoreSource, [
+  'localFirstPersistenceAdapter',
+  'adapter.loadState()',
+  'adapter.saveState(next)',
+  'storageReady',
+  'storageStatus',
+  'retryFailedSave',
+], 'Public persisted store must use the Local-first adapter and expose local save status');
+
+assertExcludes(`${appSource}\n${appShellSource}\n${dashboardHomeSource}\n${toolbarSource}\n${errorBoundarySource}`, [
+  'Firebase',
+  'firebaseStatus',
+  'useFirebaseStatus',
+  'syncToGoogleSheets',
+  'performManualSave',
+  'manualSave',
+  'fbReady',
+  'onSyncSheets',
+  'btn-sync-sheets',
+  '同步試算表',
+  '同步到試算表',
+  '同步排位結果到 Google Sheets',
+], 'Public UI must not expose Firebase status, manual Firebase save, or Google Sheets write-back sync');
+
+assertIncludes(`${appSource}\n${appShellSource}\n${dashboardHomeSource}\n${toolbarSource}\n${errorBoundarySource}`, [
+  'storageReady',
+  'storageStatus',
+  '本機已啟用',
+  '本機儲存失敗',
+  '此瀏覽器 IndexedDB',
+  '匯入清單',
+  '匯出完整快照',
+  '匯入完整快照',
+], 'Public UI must expose local storage status, Google Sheets import, and portable backup actions');
+
+const memoryDriver = createMemoryPersistenceDriver();
+const adapter = createIndexedDbPersistenceAdapter({ driver: memoryDriver });
+const state = buildInitialState();
+const mutatedState = {
+  ...state,
+  guests: [
+    {
+      id: 'guest-1',
+      name: '測試賓客',
+      category: '新郎親友',
+      diet: '',
+      tableId: null,
+      source: 'manual',
+      partyId: null,
+      partyRole: 'primary',
+      nameEdited: false,
+    },
+  ],
+  unassignedGuestIds: ['guest-1'],
+  partyRows: [
+    {
+      id: 'party-1',
+      sourceName: '測試賓客',
+      category: '新郎親友',
+      tableLabel: '',
+      headcount: 1,
+      guestIds: ['guest-1'],
+      source: 'manual',
+    },
+  ],
+  lastSaved: '2026-06-22T00:00:00.000Z',
+};
+
+await adapter.saveState(mutatedState);
+const restoredState = await adapter.loadState();
+assert.deepEqual(restoredState, mutatedState, 'Local-first persistence adapter must round-trip the complete AppState');
+assert.equal(memoryDriver.stores.events.size, 1, 'Adapter must create an event wrapper record for the AppState');
+assert.equal(memoryDriver.stores.eventSnapshots.size, 1, 'Adapter must create the current event snapshot record');
+
+console.log('Phase 1 Local-first persistence smoke passed.');

@@ -35,10 +35,6 @@
 - **Runtime QA**: desktop Browser/Chrome verification is allowed and expected for drag/drop, layout, Firebase status, import/sync, export, and toast behavior.
 - **Out of scope by default**: mobile viewport, phone-specific layout, tablet-specific layout, and cross-device visual QA. Only test these when the user explicitly asks for mobile/tablet support.
 
-## Password
-
-20270123
-
 ## Data Models
 
 ### Guest (seat-unit)

@@ -201,6 +201,7 @@ export default function TableZone({
   onDelete,
   tableLocked = false,
   tableLockVersion = 0,
+  isDraggingGuest = false,
 }) {
   const filledCount = table.guestIds.filter(Boolean).length;
   const isFull      = filledCount >= MAX_SEATS;
@@ -275,6 +276,7 @@ export default function TableZone({
         isFull ? 'table-zone--full table-zone--locked' : '',
         isAlmostFull ? 'table-zone--almost-full' : '',
         tableLocked ? 'table-zone--table-locked' : '',
+        isDraggingGuest && !isFull ? 'table-zone--drop-ready' : '',
       ].filter(Boolean).join(' ')}
       data-full={isFull ? 'true' : 'false'}
       aria-label={`${table.label}，${filledCount}/${MAX_SEATS} 人${isFull ? '，已滿桌' : ''}`}

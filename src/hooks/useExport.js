@@ -27,6 +27,8 @@ export function useExport(state, options = {}) {
   const coupleNames = workspaceSettings?.coupleNames;
   const requestConfirm = options.requestConfirm;
   const toast = options.toast;
+  const onPortableSnapshotExported = options.onPortableSnapshotExported;
+  const currentEvent = options.currentEvent;
   const floorDesignOptions = useMemo(
     () => ({ minTableGapMm: floorDesignMinTableGapMm }),
     [floorDesignMinTableGapMm]
@@ -44,14 +46,15 @@ export function useExport(state, options = {}) {
   const exportPortableSnapshot = useCallback(() => {
     if (!state) return;
 
-    const snapshot = buildPortableSnapshot(state, workspaceSettings);
+    const snapshot = buildPortableSnapshot(state, workspaceSettings, undefined, { activity: currentEvent });
     const json = JSON.stringify(snapshot, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     triggerDownload(url, buildPortableSnapshotFileName());
     URL.revokeObjectURL(url);
-    toast?.success?.('完整備份快照已匯出');
-  }, [state, toast, workspaceSettings]);
+    onPortableSnapshotExported?.(snapshot.exportedAt);
+    toast?.success?.('完整快照已匯出');
+  }, [currentEvent, onPortableSnapshotExported, state, toast, workspaceSettings]);
 
   const exportCSV = useCallback(() => {
     if (!state) return;

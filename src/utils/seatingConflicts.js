@@ -1,0 +1,210 @@
+export const CONFLICT_SEVERITY = {
+  error: 'error',
+  warning: 'warning',
+  notice: 'notice',
+};
+
+export function analyzeSeatingConflicts(state = {}) {
+  const guests = Array.isArray(state.guests) ? state.guests : [];
+  const tables = Array.isArray(state.tables) ? state.tables : [];
+  const guestById = new Map(guests.map(guest => [guest.id, guest]));
+  const tableById = new Map(tables.map(table => [table.id, table]));
+  const assignments = buildAssignmentIndex(tables);
+  const issues = [];
+
+  addUnassignedGuestIssue(issues, guests, assignments, state.unassignedGuestIds);
+  addDuplicateAssignmentIssues(issues, assignments, guestById);
+  addTableCapacityIssues(issues, tables);
+  addEmptyTableIssue(issues, tables);
+  addHeadTableIssue(issues, tables);
+  addSameTableGroupIssues(issues, state.guestGroups, guestById, assignments);
+  addLockedAssignmentIssues(issues, state.lockedAssignments, guestById, assignments);
+  addDietNoticeIssue(issues, guests);
+
+  const summary = issues.reduce((acc, issue) => {
+    acc.total += 1;
+    acc[issue.severity] = (acc[issue.severity] ?? 0) + 1;
+    return acc;
+  }, { total: 0, error: 0, warning: 0, notice: 0 });
+
+  return {
+    issues,
+    summary,
+    hasBlockingIssues: summary.error > 0 || summary.warning > 0,
+    tableCount: tableById.size,
+    guestCount: guestById.size,
+  };
+}
+
+function buildAssignmentIndex(tables) {
+  const byGuestId = new Map();
+
+  for (const table of tables) {
+    const seats = Array.isArray(table.guestIds) ? table.guestIds : [];
+    seats.forEach((guestId, seatIndex) => {
+      if (!guestId) return;
+      const assignments = byGuestId.get(guestId) ?? [];
+      assignments.push({ tableId: table.id, tableLabel: table.label, seatIndex });
+      byGuestId.set(guestId, assignments);
+    });
+  }
+
+  return byGuestId;
+}
+
+function addIssue(issues, issue) {
+  issues.push({
+    severity: CONFLICT_SEVERITY.notice,
+    guestIds: [],
+    tableIds: [],
+    ...issue,
+  });
+}
+
+function addUnassignedGuestIssue(issues, guests, assignments, unassignedGuestIds = []) {
+  const explicitUnassigned = new Set(Array.isArray(unassignedGuestIds) ? unassignedGuestIds : []);
+  const unassigned = guests.filter(guest => explicitUnassigned.has(guest.id) || !assignments.has(guest.id));
+  if (unassigned.length === 0) return;
+
+  addIssue(issues, {
+    id: 'unassigned-guests',
+    type: 'unassigned-guests',
+    severity: CONFLICT_SEVERITY.warning,
+    title: '仍有賓客未安排座位',
+    detail: `${unassigned.length} 位賓客仍在未分配狀態。`,
+    guestIds: unassigned.map(guest => guest.id),
+  });
+}
+
+function addDuplicateAssignmentIssues(issues, assignments, guestById) {
+  const duplicated = [...assignments.entries()]
+    .filter(([, guestAssignments]) => guestAssignments.length > 1)
+    .map(([guestId, guestAssignments]) => ({ guestId, guestAssignments }));
+
+  if (duplicated.length === 0) return;
+
+  addIssue(issues, {
+    id: 'duplicate-assignments',
+    type: 'duplicate-assignments',
+    severity: CONFLICT_SEVERITY.error,
+    title: '同一位賓客被重複安排',
+    detail: duplicated.map(item => `${guestById.get(item.guestId)?.name ?? item.guestId} 出現在 ${item.guestAssignments.length} 個座位`).join('；'),
+    guestIds: duplicated.map(item => item.guestId),
+    tableIds: [...new Set(duplicated.flatMap(item => item.guestAssignments.map(assignment => assignment.tableId)))],
+  });
+}
+
+function addTableCapacityIssues(issues, tables) {
+  const overCapacityTables = tables.filter(table => {
+    const seats = Array.isArray(table.guestIds) ? table.guestIds : [];
+    const occupied = seats.filter(Boolean).length;
+    const capacity = Number.isInteger(table.seats) ? table.seats : 10;
+    return occupied > capacity || occupied > 10;
+  });
+
+  for (const table of overCapacityTables) {
+    const occupied = (table.guestIds ?? []).filter(Boolean).length;
+    const capacity = Math.min(Number.isInteger(table.seats) ? table.seats : 10, 10);
+    addIssue(issues, {
+      id: `table-over-capacity:${table.id}`,
+      type: 'table-over-capacity',
+      severity: CONFLICT_SEVERITY.error,
+      title: `${table.label} 超過容量`,
+      detail: `${table.label} 目前 ${occupied} 位，最多 ${capacity} 位。`,
+      tableIds: [table.id],
+    });
+  }
+}
+
+function addEmptyTableIssue(issues, tables) {
+  const emptyTables = tables.filter(table => (table.guestIds ?? []).filter(Boolean).length === 0);
+  if (emptyTables.length === 0) return;
+
+  addIssue(issues, {
+    id: 'empty-tables',
+    type: 'empty-tables',
+    severity: CONFLICT_SEVERITY.notice,
+    title: '仍有空桌',
+    detail: `${emptyTables.length} 桌尚未安排任何賓客。`,
+    tableIds: emptyTables.map(table => table.id),
+  });
+}
+
+function addHeadTableIssue(issues, tables) {
+  const headTable = tables.find(table => /主桌|^1桌$|^Table 1$/i.test(String(table.label ?? '').trim()));
+  if (!headTable) return;
+  const occupied = (headTable.guestIds ?? []).filter(Boolean).length;
+  if (occupied > 0) return;
+
+  addIssue(issues, {
+    id: `head-table-empty:${headTable.id}`,
+    type: 'head-table-empty',
+    severity: CONFLICT_SEVERITY.warning,
+    title: '主桌尚未安排賓客',
+    detail: `${headTable.label} 目前沒有任何賓客。`,
+    tableIds: [headTable.id],
+  });
+}
+
+function addSameTableGroupIssues(issues, guestGroups = [], guestById, assignments) {
+  const groups = Array.isArray(guestGroups) ? guestGroups : [];
+
+  for (const group of groups) {
+    if (group.preference !== 'same-table') continue;
+    const validGuestIds = (group.guestIds ?? []).filter(guestId => guestById.has(guestId));
+    if (validGuestIds.length <= 1) continue;
+
+    const assignedTableIds = new Set(validGuestIds
+      .map(guestId => assignments.get(guestId)?.[0]?.tableId ?? null)
+      .filter(Boolean));
+    const assignedCount = validGuestIds.filter(guestId => assignments.has(guestId)).length;
+    const split = assignedTableIds.size > 1;
+    const partial = assignedCount > 0 && assignedCount < validGuestIds.length;
+    if (!split && !partial) continue;
+
+    addIssue(issues, {
+      id: `same-table-group:${group.id}`,
+      type: 'same-table-group',
+      severity: CONFLICT_SEVERITY.warning,
+      title: `同桌群組「${group.name}」需確認`,
+      detail: split ? '群組成員被安排到不同桌。' : '群組只有部分成員已安排座位。',
+      guestIds: validGuestIds,
+      tableIds: [...assignedTableIds],
+    });
+  }
+}
+
+function addLockedAssignmentIssues(issues, lockedAssignments = {}, guestById, assignments) {
+  const lockedGuestIds = Object.entries(lockedAssignments ?? {})
+    .filter(([, locked]) => Boolean(locked))
+    .map(([guestId]) => guestId)
+    .filter(guestId => guestById.has(guestId));
+  const unseatedLockedGuests = lockedGuestIds.filter(guestId => !assignments.has(guestId));
+  if (unseatedLockedGuests.length === 0) return;
+
+  addIssue(issues, {
+    id: 'locked-unseated-guests',
+    type: 'locked-unseated-guests',
+    severity: CONFLICT_SEVERITY.warning,
+    title: '鎖定賓客未安排座位',
+    detail: `${unseatedLockedGuests.length} 位已鎖定賓客目前未入座。`,
+    guestIds: unseatedLockedGuests,
+  });
+}
+
+function addDietNoticeIssue(issues, guests) {
+  const dietGuests = guests.filter(guest => {
+    const diet = String(guest.diet ?? '').trim();
+    return diet && diet !== '葷食';
+  });
+  if (dietGuests.length === 0) return;
+
+  addIssue(issues, {
+    id: 'diet-notes',
+    type: 'diet-notes',
+    severity: CONFLICT_SEVERITY.notice,
+    title: '特殊餐食需交付場地',
+    detail: `${dietGuests.length} 位賓客有特殊餐食或備註。`,
+    guestIds: dietGuests.map(guest => guest.id),
+  });
+}

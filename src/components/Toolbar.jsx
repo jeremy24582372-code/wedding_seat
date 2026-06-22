@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import './Toolbar.css';
 
 export default function Toolbar({
@@ -8,6 +8,11 @@ export default function Toolbar({
   addTableDisabledReason = '',
   onOpenAddGuest,
   onOpenAutoSeat,
+  onOpenCanvasSettings,
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
   onExportJSON,
   onExportCSV,
   onExportPDF,
@@ -17,41 +22,10 @@ export default function Toolbar({
   onExportFloorDesignPrompt,
   onExportPortableSnapshot,
   onImportPortableSnapshot,
-  onSyncSheets,
   importLoading,
 }) {
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [syncState, setSyncState] = useState('idle');
-  const syncTimerRef = useRef(null);
-  const mountedRef = useRef(true);
-
-  useEffect(() => () => {
-    mountedRef.current = false;
-    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
-  }, []);
-
-  const handleSyncSheets = async () => {
-    setSyncState('syncing');
-    try {
-      await onSyncSheets();
-      if (!mountedRef.current) return;
-      setSyncState('success');
-    } catch {
-      if (!mountedRef.current) return;
-      setSyncState('error');
-    }
-
-    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
-    syncTimerRef.current = setTimeout(() => setSyncState('idle'), 3000);
-  };
-
-  const syncLabel = {
-    idle: '同步到試算表',
-    syncing: '同步中…',
-    success: '同步完成',
-    error: '同步失敗',
-  }[syncState];
 
   const handleExportClick = (fn) => {
     fn();
@@ -103,6 +77,41 @@ export default function Toolbar({
           </span>
         </ToolbarGroup>
 
+        <ToolbarGroup label="編輯">
+          <button
+            className="btn btn-secondary toolbar__btn toolbar__btn--icon"
+            onClick={onUndo}
+            disabled={!canUndo}
+            id="btn-undo"
+            title="撤銷 (Ctrl+Z)"
+            aria-label="撤銷上一步操作"
+          >
+            ↩ 撤銷
+          </button>
+          <button
+            className="btn btn-secondary toolbar__btn toolbar__btn--icon"
+            onClick={onRedo}
+            disabled={!canRedo}
+            id="btn-redo"
+            title="重做 (Ctrl+Shift+Z)"
+            aria-label="重做下一步操作"
+          >
+            ↪ 重做
+          </button>
+        </ToolbarGroup>
+
+        <ToolbarGroup label="設定">
+          <button
+            className="btn btn-secondary toolbar__btn toolbar__btn--icon"
+            onClick={onOpenCanvasSettings}
+            id="btn-canvas-settings"
+            title="畫布大小設定"
+            aria-label="開啟畫布大小設定"
+          >
+            ⚙ 畫布
+          </button>
+        </ToolbarGroup>
+
         <ToolbarGroup label="資料">
           <button
             className="btn btn-secondary toolbar__btn"
@@ -112,19 +121,6 @@ export default function Toolbar({
             aria-label="開啟匯入清單窗格"
           >
             {importLoading ? '匯入中…' : '匯入清單'}
-          </button>
-          <button
-            className={`btn toolbar__btn ${
-              syncState === 'success' ? 'btn-success' :
-              syncState === 'error' ? 'btn-danger' :
-              'btn-sync'
-            }`}
-            onClick={handleSyncSheets}
-            disabled={syncState === 'syncing'}
-            id="btn-sync-sheets"
-            aria-label="同步排位結果到 Google Sheets"
-          >
-            {syncLabel}
           </button>
         </ToolbarGroup>
 
@@ -171,7 +167,7 @@ export default function Toolbar({
                 <ExportItem id="btn-export-floor-design-png" onClick={() => handleExportClick(onExportFloorDesignPNG)}>座位圖設計圖 PNG</ExportItem>
                 <ExportItem id="btn-export-floor-design-svg" onClick={() => handleExportClick(onExportFloorDesignSVG)}>座位圖設計圖 SVG</ExportItem>
                 <ExportItem id="btn-export-floor-design-prompt" onClick={() => handleExportClick(onExportFloorDesignPrompt)}>AI 生圖提示詞</ExportItem>
-                <ExportItem id="btn-export-portable-snapshot" onClick={() => handleExportClick(onExportPortableSnapshot)}>完整備份快照</ExportItem>
+                <ExportItem id="btn-export-portable-snapshot" onClick={() => handleExportClick(onExportPortableSnapshot)}>匯出完整快照</ExportItem>
               </div>
             ) : null}
           </div>

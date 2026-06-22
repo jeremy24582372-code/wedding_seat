@@ -360,6 +360,7 @@ function checkPortableSnapshotContract() {
       snapEnabled: false,
       guidesEnabled: false,
       tablesLocked: true,
+      gridSize: 40,
     },
     floorDesignExport: {
       layoutMode: 'source-position',
@@ -380,9 +381,12 @@ function checkPortableSnapshotContract() {
   });
 
   assert.equal(snapshot.kind, 'wedding-seating-portable-snapshot');
-  assert.equal(snapshot.version, 1);
+  assert.equal(snapshot.version, 2);
+  assert.equal(snapshot.schemaVersion, 2);
+  assert.equal(snapshot.activity.name, '排座活動');
   assert.equal(snapshot.appState.guests.length, sampleState.guests.length);
   assert.deepEqual(snapshot.workspaceSettings, workspaceSettings);
+  assert.equal(restored.activity.name, '排座活動');
   assert.deepEqual(restored.workspaceSettings, workspaceSettings);
   assert.deepEqual(restored.appState.tablePositions, sampleState.tablePositions);
   assert.deepEqual(restored.localStorage.floorDesignLabelOverrides, {

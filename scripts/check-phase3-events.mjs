@@ -1,0 +1,168 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { buildInitialState } from '../src/utils/seatingStateCore.js';
+import {
+  CURRENT_EVENT_SETTING_ID,
+  createIndexedDbPersistenceAdapter,
+  createMemoryPersistenceDriver,
+} from '../src/utils/indexedDbPersistence.js';
+
+const projectRoot = process.cwd();
+
+function read(path) {
+  return readFileSync(resolve(projectRoot, path), 'utf8');
+}
+
+function assertIncludes(source, fragments, message) {
+  const missing = fragments.filter(fragment => !source.includes(fragment));
+  assert.deepEqual(missing, [], message);
+}
+
+function buildState(label) {
+  const tableId = `table-${label}`;
+  const guestId = `guest-${label}`;
+  return {
+    ...buildInitialState(),
+    guests: [
+      {
+        id: guestId,
+        name: `賓客 ${label}`,
+        category: '新郎親友',
+        diet: '',
+        tableId,
+        source: 'manual',
+        partyId: null,
+        partyRole: 'primary',
+        nameEdited: false,
+      },
+    ],
+    tables: [
+      {
+        id: tableId,
+        label: `第 ${label} 桌`,
+        seats: 10,
+        guestIds: [guestId, null, null, null, null, null, null, null, null, null],
+      },
+    ],
+    tablePositions: {
+      [tableId]: { x: label.charCodeAt(0), y: label.charCodeAt(0) + 10 },
+    },
+    unassignedGuestIds: [],
+    partyRows: [
+      {
+        id: `party-${label}`,
+        sourceName: `賓客 ${label}`,
+        category: '新郎親友',
+        tableLabel: `第 ${label} 桌`,
+        headcount: 1,
+        guestIds: [guestId],
+        source: 'manual',
+      },
+    ],
+    lastSaved: `2026-06-22T00:00:0${label.charCodeAt(0) % 10}.000Z`,
+  };
+}
+
+function assertStateLabel(state, label, message) {
+  assert.equal(state.guests[0]?.name, `賓客 ${label}`, message);
+  assert.equal(state.tables[0]?.label, `第 ${label} 桌`, message);
+  assert.deepEqual(
+    state.tables[0]?.guestIds.slice(0, 2),
+    [`guest-${label}`, null],
+    `${message} must preserve table seat order`
+  );
+}
+
+const memoryDriver = createMemoryPersistenceDriver();
+const adapter = createIndexedDbPersistenceAdapter({ driver: memoryDriver });
+
+const first = await adapter.createEvent({ name: '婚禮 A', eventDate: '2027-01-23', appState: buildState('A') });
+const second = await adapter.createEvent({ name: '婚禮 B', eventDate: '2027-02-14', appState: buildState('B') });
+const third = await adapter.createEvent({ name: '婚禮 C', eventDate: '2027-03-08', appState: buildState('C') });
+
+assert.equal(first.event.name, '婚禮 A');
+assert.equal(second.event.name, '婚禮 B');
+assert.equal(third.event.name, '婚禮 C');
+assert.equal((await adapter.listEvents()).length, 3, 'Adapter must create at least 3 independent activities');
+assert.equal(
+  await memoryDriver.getSetting(CURRENT_EVENT_SETTING_ID),
+  third.event.id,
+  'Most recently created activity must become current'
+);
+
+const loadedFirst = await adapter.switchEvent(first.event.id);
+assertStateLabel(loadedFirst.appState, 'A', 'Switching to first event must load first event state');
+
+await adapter.saveState(buildState('Z'));
+const reloadedSecond = await adapter.switchEvent(second.event.id);
+assertStateLabel(reloadedSecond.appState, 'B', 'Saving current event must not mutate a different event');
+
+const duplicate = await adapter.duplicateEvent(second.event.id, { name: '婚禮 B 複本' });
+assert.notEqual(duplicate.event.id, second.event.id, 'Duplicated event must get a new id');
+assert.equal(duplicate.event.name, '婚禮 B 複本', 'Duplicated event must use requested name');
+assertStateLabel(duplicate.appState, 'B', 'Duplicated event must copy source appState');
+
+const afterDeletingThird = await adapter.deleteEvent(third.event.id);
+assert.equal(afterDeletingThird.events.some(event => event.id === third.event.id), false, 'Deleted event must leave the list');
+assertStateLabel(
+  (await adapter.switchEvent(second.event.id)).appState,
+  'B',
+  'Deleting a different event must not damage remaining event snapshots'
+);
+
+await adapter.deleteEvent(second.event.id);
+await adapter.deleteEvent(first.event.id);
+const afterDeletingLastKnown = await adapter.deleteEvent(duplicate.event.id);
+assert.equal(afterDeletingLastKnown.events.length, 1, 'Deleting the last event must create a replacement blank event');
+assert.equal(
+  await memoryDriver.getSetting(CURRENT_EVENT_SETTING_ID),
+  afterDeletingLastKnown.event.id,
+  'Current event setting must track the replacement blank event'
+);
+
+const adapterSource = read('src/utils/indexedDbPersistence.js');
+const persistedStoreSource = read('src/hooks/usePersistedSeatingStore.js');
+const seatingStateSource = read('src/hooks/useSeatingState.js');
+const appSource = read('src/App.jsx');
+const eventManagerSource = read('src/components/EventManager.jsx');
+
+assertIncludes(adapterSource, [
+  'loadCurrentEvent',
+  'createEvent',
+  'switchEvent',
+  'duplicateEvent',
+  'deleteEvent',
+  'CURRENT_EVENT_SETTING_ID',
+], 'IndexedDB adapter must expose the multi-activity contract');
+
+assertIncludes(persistedStoreSource, [
+  'adapter.loadCurrentEvent',
+  'createEvent',
+  'switchEvent',
+  'duplicateEvent',
+  'deleteEvent',
+  'events',
+  'currentEvent',
+], 'Persisted store must expose current event and event CRUD through the adapter boundary');
+
+assertIncludes(seatingStateSource, [
+  'events',
+  'currentEvent',
+  'createEvent',
+  'switchEvent',
+  'duplicateEvent',
+  'deleteEvent',
+], 'useSeatingState must pass event controls to App without direct IndexedDB access');
+
+assertIncludes(`${appSource}\n${eventManagerSource}`, [
+  'EventManager',
+  '建立活動',
+  '切換活動',
+  '複製目前活動',
+  '刪除目前活動',
+  'buildEventDeleteConfirmConfig',
+  'requestConfirm(buildEventDeleteConfirmConfig',
+], 'Public UI must expose activity CRUD with delete confirmation');
+
+console.log('Phase 3 multi-activity smoke passed.');

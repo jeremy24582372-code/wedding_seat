@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { getCategoryVisual } from '../utils/constants';
+import { formatGuestSourceLabel } from '../utils/guestDashboard';
 import './GuestDashboard.css';
 
 export default function GuestTable({ rows, onEditGuest, onDeleteGuest }) {
@@ -42,7 +43,7 @@ export default function GuestTable({ rows, onEditGuest, onDeleteGuest }) {
                 <td>
                   <div className="guest-table__party">
                     <strong>{row.sourceName}</strong>
-                    <span>{row.type === 'party' ? 'Google Sheets 來源列' : '手動新增'}</span>
+                    <span>{formatGuestSourceLabel(row)}</span>
                     {row.tableLabel ? <small>指定：{row.tableLabel}</small> : null}
                   </div>
                 </td>

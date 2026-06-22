@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import './ConfirmDialog.css';
 
-export default function ConfirmDialog({ config, onCancel, onConfirm }) {
+export default function ConfirmDialog({ config, onCancel, onConfirm, onSecondary }) {
   const titleId = useId();
   const descId = useId();
   const panelRef = useRef(null);
@@ -16,6 +16,8 @@ export default function ConfirmDialog({ config, onCancel, onConfirm }) {
     metrics = [],
     details = [],
     cancelLabel = '取消',
+    secondaryLabel = '',
+    secondaryTone = 'secondary',
     confirmLabel = '確認',
     confirmTone = 'primary',
   } = config;
@@ -106,6 +108,15 @@ export default function ConfirmDialog({ config, onCancel, onConfirm }) {
           <button ref={cancelRef} className="btn btn-secondary" type="button" onClick={onCancel}>
             {cancelLabel}
           </button>
+          {secondaryLabel ? (
+            <button
+              className={`btn ${secondaryTone === 'warning' ? 'confirm-dialog__confirm-warning' : 'btn-secondary'}`}
+              type="button"
+              onClick={onSecondary}
+            >
+              {secondaryLabel}
+            </button>
+          ) : null}
           <button
             className={`btn ${confirmTone === 'danger' ? 'btn-danger' : confirmTone === 'warning' ? 'confirm-dialog__confirm-warning' : 'btn-primary'}`}
             type="button"

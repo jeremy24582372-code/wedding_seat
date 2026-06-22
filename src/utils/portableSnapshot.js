@@ -1,6 +1,6 @@
 import { formatExportDate } from './exportShared.js';
 import { buildJsonBackup } from './jsonExportBuilder.js';
-import { normalizeSeatingStateFromFirebase } from './seatingIntegrity.js';
+import { normalizeSeatingState } from './seatingIntegrity.js';
 import {
   normalizeFloorDesignLabelOverrideStore,
   readAllFloorDesignLabelOverrides,
@@ -8,13 +8,22 @@ import {
 import { normalizeWorkspaceSettings } from './workspaceSettings.js';
 
 export const PORTABLE_SNAPSHOT_KIND = 'wedding-seating-portable-snapshot';
-export const PORTABLE_SNAPSHOT_VERSION = 1;
+export const PORTABLE_SNAPSHOT_VERSION = 2;
+export const PORTABLE_SNAPSHOT_SCHEMA_VERSION = 2;
+export const SUPPORTED_PORTABLE_SNAPSHOT_VERSIONS = [1, 2];
 
-export function buildPortableSnapshot(state, workspaceSettings = {}, storageAdapter) {
+export function buildPortableSnapshot(state, workspaceSettings = {}, storageAdapter, options = {}) {
+  const exportedAt = new Date().toISOString();
   return {
     kind: PORTABLE_SNAPSHOT_KIND,
     version: PORTABLE_SNAPSHOT_VERSION,
-    exportedAt: new Date().toISOString(),
+    schemaVersion: PORTABLE_SNAPSHOT_SCHEMA_VERSION,
+    exportedAt,
+    activity: normalizeActivityMetadata(options.activity, {
+      exportedAt,
+      fallbackName: '排座活動',
+      state,
+    }),
     appState: buildJsonBackup(state),
     workspaceSettings: normalizeWorkspaceSettings(workspaceSettings),
     localStorage: {
@@ -47,17 +56,20 @@ export function normalizePortableSnapshot(input, options = {}) {
   }
 
   if (normalizedInput.kind != null && normalizedInput.kind !== PORTABLE_SNAPSHOT_KIND) {
-    throw new Error('這不是排座位工具的完整備份快照');
+    throw new Error('這不是排座位工具可匯入的完整快照');
   }
 
   if (normalizedInput.kind === PORTABLE_SNAPSHOT_KIND) {
-    if (normalizedInput.version !== PORTABLE_SNAPSHOT_VERSION) {
+    const version = normalizedInput.version ?? 1;
+    if (!SUPPORTED_PORTABLE_SNAPSHOT_VERSIONS.includes(version)) {
       throw new Error(`不支援的完整備份版本：${normalizedInput.version ?? '未知'}`);
     }
 
     return buildNormalizedSnapshotResult({
       source: 'portable',
+      version,
       exportedAt: normalizedInput.exportedAt ?? null,
+      activity: version >= 2 ? normalizedInput.activity : null,
       appState: normalizedInput.appState,
       workspaceSettings: normalizedInput.workspaceSettings,
       localStorage: normalizedInput.localStorage,
@@ -67,7 +79,9 @@ export function normalizePortableSnapshot(input, options = {}) {
 
   return buildNormalizedSnapshotResult({
     source: 'legacy-json',
+    version: null,
     exportedAt: normalizedInput.lastSaved ?? null,
+    activity: null,
     appState: normalizedInput,
     workspaceSettings: null,
     localStorage: null,
@@ -75,9 +89,31 @@ export function normalizePortableSnapshot(input, options = {}) {
   });
 }
 
+export function normalizeActivityMetadata(input, options = {}) {
+  const source = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+  const exportedAt = options.exportedAt ?? new Date().toISOString();
+  const state = options.state ?? {};
+  const name = String(source.name ?? options.fallbackName ?? '未命名活動').trim() || '未命名活動';
+
+  return {
+    id: source.id != null ? String(source.id) : null,
+    schemaVersion: Number.isInteger(source.schemaVersion) ? source.schemaVersion : 1,
+    name,
+    eventType: String(source.eventType ?? 'wedding'),
+    eventDate: String(source.eventDate ?? ''),
+    venueName: String(source.venueName ?? ''),
+    defaultTableSize: Number.isInteger(source.defaultTableSize) ? source.defaultTableSize : 10,
+    createdAt: source.createdAt ?? state.lastSaved ?? exportedAt,
+    updatedAt: source.updatedAt ?? state.lastSaved ?? exportedAt,
+    lastExportedAt: exportedAt,
+  };
+}
+
 function buildNormalizedSnapshotResult({
   source,
+  version,
   exportedAt,
+  activity,
   appState,
   workspaceSettings,
   localStorage,
@@ -85,12 +121,14 @@ function buildNormalizedSnapshotResult({
 }) {
   assertRestorableAppState(appState);
 
-  const restoredState = normalizeSeatingStateFromFirebase(appState);
+  const restoredState = normalizeSeatingState(appState);
 
   return {
     source,
+    version,
     exportedAt,
     importedAt,
+    activity: activity ? normalizeActivityMetadata(activity, { exportedAt: exportedAt ?? importedAt, state: appState }) : null,
     appState: {
       ...restoredState,
       lastSaved: importedAt,

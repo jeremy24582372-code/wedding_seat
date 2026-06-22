@@ -1,3 +1,10 @@
+import {
+  DEFAULT_CANVAS_WIDTH,
+  DEFAULT_CANVAS_HEIGHT,
+  MIN_CANVAS_SIZE,
+  MAX_CANVAS_SIZE,
+} from './constants.js';
+
 export const WORKSPACE_SETTINGS_STORAGE_KEY = 'wedding-seating-workspace-settings:v1';
 
 export const DEFAULT_FLOOR_PLAN_SETTINGS = {
@@ -5,6 +12,9 @@ export const DEFAULT_FLOOR_PLAN_SETTINGS = {
   snapEnabled: true,
   guidesEnabled: true,
   tablesLocked: false,
+  gridSize: 40,
+  canvasWidth: DEFAULT_CANVAS_WIDTH,
+  canvasHeight: DEFAULT_CANVAS_HEIGHT,
 };
 
 export const DEFAULT_FLOOR_DESIGN_EXPORT_SETTINGS = {
@@ -64,6 +74,9 @@ export function normalizeFloorPlanSettings(value) {
     snapEnabled: source.snapEnabled !== false,
     guidesEnabled: source.guidesEnabled !== false,
     tablesLocked: source.tablesLocked === true,
+    gridSize: clampInteger(source.gridSize, 10, 120, DEFAULT_FLOOR_PLAN_SETTINGS.gridSize),
+    canvasWidth: clampInteger(source.canvasWidth, MIN_CANVAS_SIZE, MAX_CANVAS_SIZE, DEFAULT_FLOOR_PLAN_SETTINGS.canvasWidth),
+    canvasHeight: clampInteger(source.canvasHeight, MIN_CANVAS_SIZE, MAX_CANVAS_SIZE, DEFAULT_FLOOR_PLAN_SETTINGS.canvasHeight),
   };
 }
 

@@ -3,12 +3,13 @@ import GuestTable from './GuestTable';
 import MetricRail from './MetricRail';
 import PageHeader from './PageHeader';
 import { buildCategoryOptions, normalizeCategory } from '../utils/constants';
-import { buildGuestDashboardModel } from '../utils/guestDashboard';
+import { buildGuestDashboardModel, summarizePartySourceLabel } from '../utils/guestDashboard';
 import './GuestDashboard.css';
 
 export default function GuestDashboard({
   state,
   stats,
+  importSummary,
   importLoading,
   onImport,
   onOpenAddGuest,
@@ -21,8 +22,12 @@ export default function GuestDashboard({
   const deferredSearch = useDeferredValue(search);
 
   const model = useMemo(
-    () => buildGuestDashboardModel(state),
-    [state]
+    () => buildGuestDashboardModel(state, importSummary),
+    [state, importSummary]
+  );
+  const sourceNote = useMemo(
+    () => summarizePartySourceLabel(state.partyRows, importSummary?.sourceType),
+    [state.partyRows, importSummary?.sourceType]
   );
   const categoryOptions = useMemo(() => buildCategoryOptions(state.guests), [state.guests]);
 
@@ -51,7 +56,7 @@ export default function GuestDashboard({
       <MetricRail
         label="賓客統計"
         metrics={[
-          { label: '來源筆數', value: stats.partyTotal, note: 'Google Sheets 來源列' },
+          { label: '來源筆數', value: stats.partyTotal, note: sourceNote },
           { label: '實際人數', value: stats.seatTotal, note: '展開後座位需求' },
           { label: '已分配', value: stats.assignedSeats, note: `${stats.seatTotal > 0 ? Math.round((stats.assignedSeats / stats.seatTotal) * 100) : 0}% 完成`, tone: 'accent' },
           { label: '未分配', value: stats.unassignedSeats, note: '需進座位圖處理', tone: stats.unassignedSeats > 0 ? 'warning' : undefined },

@@ -17,7 +17,7 @@ import {
 } from '../utils/guestGroups.js';
 import {
   createNextTableLabel,
-  normalizeSeatingStateFromFirebase,
+  normalizeSeatingState,
   removeTableFromState,
 } from '../utils/seatingIntegrity.js';
 import { deriveGuestTableState, emptySeats } from '../utils/seatingHelpers.js';
@@ -25,15 +25,22 @@ import { usePersistedSeatingStore } from './usePersistedSeatingStore.js';
 import { buildInitialState, computeGuestMove, isValidSeatIndex, validateTableCapacity } from '../utils/seatingStateCore.js';
 
 /**
- * Core seating state management backed by Firebase Realtime Database.
- * Firebase is the single source of truth — all mutations auto-save with debounce.
+ * Core seating state management backed by the Local-first persistence adapter.
+ * The public runtime stores changes in this browser with debounced autosave.
  */
 export function useSeatingState() {
   const {
     state,
     stateRef,
     setState,
-    fbReady,
+    events,
+    currentEvent,
+    createEvent,
+    switchEvent,
+    duplicateEvent,
+    deleteEvent,
+    storageReady,
+    storageStatus,
     saveNow,
     saveFailure,
     retryFailedSave,
@@ -49,7 +56,7 @@ export function useSeatingState() {
       category: normalizeCategory(guestData.category),
       diet: guestData.diet?.trim() || '',
       tableId: null,
-      source: 'manual', // 手動新增 → 允許回寫 Google Sheets
+      source: 'manual', // 手動新增來源
       partyId: null,
       partyRole: PARTY_ROLE_PRIMARY,
     };
@@ -149,6 +156,34 @@ export function useSeatingState() {
     return result;
   }, [setState, stateRef]);
 
+  /**
+   * Batch-move multiple guests to a target table.
+   * Moves as many as possible (respecting capacity), stops at the first failure.
+   * Returns { moved: number, failed: number, reason?: string }.
+   */
+  const batchMoveGuests = useCallback((guestIds, targetTableId) => {
+    let moved = 0;
+    let failed = 0;
+    let reason;
+
+    setState(prev => {
+      let currentState = prev;
+      for (const guestId of guestIds) {
+        const { nextState, result } = computeGuestMove(currentState, guestId, targetTableId);
+        if (result.success) {
+          currentState = nextState;
+          moved += 1;
+        } else {
+          failed += 1;
+          if (!reason) reason = result.reason;
+        }
+      }
+      return currentState;
+    });
+
+    return { moved, failed, reason };
+  }, [setState]);
+
   const swapSeatsInTable = useCallback((tableId, fromIndex, toIndex) => {
     setState(prev => {
       const tableIdx = prev.tables.findIndex(t => t.id === tableId);
@@ -244,7 +279,7 @@ export function useSeatingState() {
    * Patches import-managed fields and applies incoming table labels when present.
    * Returns counts so the caller can show an accurate toast.
    */
-  const importGuests = useCallback((guestList) => {
+  const importGuests = useCallback((guestList, options = {}) => {
     let importResult = {
       added: 0,
       updated: 0,
@@ -256,7 +291,7 @@ export function useSeatingState() {
     };
 
     setState(prev => {
-      const { nextState, result } = applyGuestImport(prev, guestList);
+      const { nextState, result } = applyGuestImport(prev, guestList, options);
       importResult = result;
       return nextState;
     });
@@ -464,7 +499,7 @@ export function useSeatingState() {
 
   const restoreState = useCallback((nextState) => {
     setState({
-      ...normalizeSeatingStateFromFirebase(nextState),
+      ...normalizeSeatingState(nextState),
       lastSaved: new Date().toISOString(),
     });
   }, [setState]);
@@ -494,7 +529,14 @@ export function useSeatingState() {
 
   return {
     state,
-    fbReady,
+    events,
+    currentEvent,
+    createEvent,
+    switchEvent,
+    duplicateEvent,
+    deleteEvent,
+    storageReady,
+    storageStatus,
     stats,
     getGuestById,
     getTableById,
@@ -502,6 +544,7 @@ export function useSeatingState() {
     updateGuest,
     removeGuest,
     moveGuest,
+    batchMoveGuests,
     swapSeatsInTable,
     swapGuestsBetweenSeats,
     addTable,

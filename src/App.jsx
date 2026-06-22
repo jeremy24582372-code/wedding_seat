@@ -8,6 +8,7 @@ import {
 
 import './App.css';
 import AppShell from './components/AppShell';
+import EventManager from './components/EventManager';
 import DashboardHome from './components/DashboardHome';
 import GuestDashboard from './components/GuestDashboard';
 import GroupManager from './components/GroupManager';
@@ -21,11 +22,12 @@ import FloorDesignExportModal from './components/FloorDesignExportModal';
 import ImportGuestsModal from './components/ImportGuestsModal';
 import ToastContainer from './components/Toast';
 import ConfirmDialog from './components/ConfirmDialog';
+import OnboardingOverlay from './components/OnboardingOverlay';
+import CanvasSettingsModal from './components/CanvasSettingsModal';
 
 import { useSeatingState } from './hooks/useSeatingState';
 import { useGoogleSheets } from './hooks/useGoogleSheets';
 import { useExport } from './hooks/useExport';
-import { syncToGoogleSheets, useFirebaseStatus } from './hooks/useFirebase';
 import { useToast } from './hooks/useToast';
 import { useAutoSeatFlow } from './hooks/useAutoSeatFlow';
 import { useGuestDragAndDrop } from './hooks/useGuestDragAndDrop';
@@ -33,23 +35,33 @@ import { useGuestImportFlow } from './hooks/useGuestImportFlow';
 import { useLockedSeatMoves } from './hooks/useLockedSeatMoves';
 import { useConfirmDialog } from './hooks/useConfirmDialog';
 import { useWorkspaceSettings } from './hooks/useWorkspaceSettings';
-import { performManualSave } from './utils/manualSave';
+import { useUndoRedo } from './hooks/useUndoRedo';
 import {
   normalizePortableSnapshot,
   parsePortableSnapshot,
 } from './utils/portableSnapshot';
 import { replaceAllFloorDesignLabelOverrides } from './utils/floorDesignLabelOverrides';
 
+const LAST_BACKUP_EXPORTED_STORAGE_KEY = 'wedding-seating-last-backup-exported-at:v1';
+
 export default function App() {
   const {
     state,
-    fbReady,
+    events,
+    currentEvent,
+    createEvent,
+    switchEvent,
+    duplicateEvent,
+    deleteEvent,
+    storageReady,
+    storageStatus,
     stats,
     getGuestById,
     addGuest,
     updateGuest,
     removeGuest,
     moveGuest,
+    batchMoveGuests,
     swapGuestsBetweenSeats,
     addTable,
     removeTable,
@@ -65,15 +77,83 @@ export default function App() {
     toggleGroupLock,
     updateTablePosition,
     restoreState,
-    saveNow,
-    saveFailure: firebaseSaveFailure,
+    resetAll,
+    saveFailure,
     retryFailedSave,
     dismissSaveFailure,
   } = useSeatingState();
 
+  // ── Undo / Redo ───────────────────────────────────────────────
+  const { capture, clearHistory, undo, redo, canUndo, canRedo } = useUndoRedo();
+
+  // Capture state snapshot after each mutation (debounced via state change)
+  useEffect(() => {
+    if (storageReady && state.guests.length > 0) {
+      capture(state);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    state.guests, state.tables, state.unassignedGuestIds,
+    state.lockedAssignments, capture, storageReady,
+  ]);
+
   const { fetchGuests, loading: importLoading } = useGoogleSheets();
-  const firebaseStatus = useFirebaseStatus();
   const { toasts, toast } = useToast();
+  const [lastBackupExportedAt, setLastBackupExportedAt] = useState(() => {
+    try {
+      return localStorage.getItem(LAST_BACKUP_EXPORTED_STORAGE_KEY) || null;
+    } catch {
+      return null;
+    }
+  });
+
+  const handlePortableSnapshotExported = useCallback((exportedAt) => {
+    const nextExportedAt = exportedAt || new Date().toISOString();
+    setLastBackupExportedAt(nextExportedAt);
+    try {
+      localStorage.setItem(LAST_BACKUP_EXPORTED_STORAGE_KEY, nextExportedAt);
+    } catch {
+      // Backup reminder state is convenience-only; export itself already completed.
+    }
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    const snapshot = undo();
+    if (snapshot) {
+      restoreState({
+        ...state,
+        ...snapshot,
+      });
+      toast.success('已撤銷');
+    }
+  }, [undo, restoreState, state, toast]);
+
+  const handleRedo = useCallback(() => {
+    const snapshot = redo();
+    if (snapshot) {
+      restoreState({
+        ...state,
+        ...snapshot,
+      });
+      toast.success('已重做');
+    }
+  }, [redo, restoreState, state, toast]);
+
+  // Keyboard shortcut: Ctrl+Z / Ctrl+Shift+Z
+  useEffect(() => {
+    const handler = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          handleRedo();
+        } else {
+          handleUndo();
+        }
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [handleUndo, handleRedo]);
   const { requestConfirm, confirmConfig, resolveConfirm } = useConfirmDialog();
   const {
     workspaceSettings,
@@ -88,7 +168,12 @@ export default function App() {
     exportCSV,
     exportPDF,
     exportFloorDesignPrompt,
-  } = useExport(state, { requestConfirm, toast, workspaceSettings });
+  } = useExport(state, {
+    requestConfirm,
+    toast,
+    workspaceSettings,
+    onPortableSnapshotExported: handlePortableSnapshotExported,
+  });
 
   // Modal state
   const snapshotFileInputRef = useRef(null);
@@ -97,10 +182,79 @@ export default function App() {
   const [editingGuest, setEditingGuest] = useState(null); // Guest object being edited
   const [activeTab, setActiveTab] = useState('overview');
   const [floorExportMode, setFloorExportMode] = useState(null);
-  const [manualSaveFailure, setManualSaveFailure] = useState(null);
+  const [showCanvasSettings, setShowCanvasSettings] = useState(false);
   const [tableLockVersion, setTableLockVersion] = useState(0);
   const previousTablesLockedRef = useRef(workspaceSettings.floorPlan.tablesLocked);
   const tablesLocked = workspaceSettings.floorPlan.tablesLocked;
+
+  const handleCreateEvent = useCallback(async (eventInput) => {
+    try {
+      const result = await createEvent(eventInput);
+      clearHistory();
+      setActiveTab('overview');
+      toast.success(`已建立活動「${result.event?.name ?? eventInput.name ?? '新活動'}」`);
+      return result;
+    } catch (error) {
+      toast.error(`建立活動失敗：${error.message ?? '未知錯誤'}`);
+      throw error;
+    }
+  }, [clearHistory, createEvent, toast]);
+
+  const handleSwitchEvent = useCallback(async (eventId) => {
+    try {
+      const result = await switchEvent(eventId);
+      clearHistory();
+      setActiveTab('overview');
+      toast.success(`已切換到「${result.event?.name ?? '活動'}」`);
+      return result;
+    } catch (error) {
+      toast.error(`切換活動失敗：${error.message ?? '未知錯誤'}`);
+      throw error;
+    }
+  }, [clearHistory, switchEvent, toast]);
+
+  const handleDuplicateEvent = useCallback(async (sourceEventId, eventInput = {}) => {
+    try {
+      const result = await duplicateEvent(sourceEventId, eventInput);
+      clearHistory();
+      setActiveTab('overview');
+      toast.success(`已複製為「${result.event?.name ?? '活動複本'}」`);
+      return result;
+    } catch (error) {
+      toast.error(`複製活動失敗：${error.message ?? '未知錯誤'}`);
+      throw error;
+    }
+  }, [clearHistory, duplicateEvent, toast]);
+
+  const handleClearCurrentEvent = useCallback(async () => {
+    const confirmed = await requestConfirm(buildClearCurrentEventConfirmConfig(currentEvent, state));
+    if (!confirmed) return;
+
+    resetAll();
+    clearHistory();
+    setActiveTab('overview');
+    toast.success('已清除目前活動資料');
+  }, [clearHistory, currentEvent, requestConfirm, resetAll, state, toast]);
+  const handleDeleteEvent = useCallback(async (eventId) => {
+    const targetEvent = events.find(event => event.id === eventId) ?? currentEvent;
+    const confirmed = await requestConfirm(buildEventDeleteConfirmConfig(targetEvent, events.length));
+    if (!confirmed) return null;
+
+    try {
+      const result = await deleteEvent(eventId);
+      clearHistory();
+      setActiveTab('overview');
+      toast.success(
+        events.length <= 1
+          ? '已刪除活動，並建立新的空白活動'
+          : `已刪除活動「${targetEvent?.name ?? '未命名活動'}」`
+      );
+      return result;
+    } catch (error) {
+      toast.error(`刪除活動失敗：${error.message ?? '未知錯誤'}`);
+      throw error;
+    }
+  }, [clearHistory, currentEvent, deleteEvent, events, requestConfirm, toast]);
 
   useEffect(() => {
     if (!previousTablesLockedRef.current && tablesLocked) {
@@ -164,20 +318,6 @@ export default function App() {
     toast,
   });
 
-  // --- Sync to Google Sheets handler ---
-  const handleSyncSheets = async () => {
-    const sheetsUrl = import.meta.env.VITE_SHEETS_URL;
-    toast.info('正在同步至 Google Sheets…');
-    const result = await syncToGoogleSheets(state, sheetsUrl);
-    if (!result.success) {
-      toast.error(`同步失敗：${result.error ?? '未知錯誤'}`);
-      throw new Error(result.error ?? '未知錯誤');
-    } else {
-      toast.success('已成功同步至 Google Sheets');
-    }
-    return result;
-  };
-
   const handleOpenSnapshotImport = useCallback(() => {
     snapshotFileInputRef.current?.click();
   }, []);
@@ -190,76 +330,58 @@ export default function App() {
     try {
       const parsed = parsePortableSnapshot(await file.text());
       const portableSnapshot = normalizePortableSnapshot(parsed);
-      const confirmed = await requestConfirm(buildSnapshotImportConfirmConfig(
-        portableSnapshot,
-        firebaseStatus
-      ));
-      if (!confirmed) return;
+      const importChoice = await requestConfirm(buildSnapshotImportConfirmConfig(portableSnapshot, currentEvent));
+      if (!importChoice) return;
 
-      restoreState(portableSnapshot.appState);
+      if (importChoice === 'secondary') {
+        restoreState(portableSnapshot.appState);
+        clearHistory();
+        replaceWorkspaceSettings(portableSnapshot.workspaceSettings);
+        replaceAllFloorDesignLabelOverrides(
+          portableSnapshot.localStorage.floorDesignLabelOverrides
+        );
+        setActiveTab('overview');
+        toast.success('已覆蓋目前活動，排座資料與工作設定已還原');
+        return;
+      }
+
+      const result = await createEvent(buildImportedEventInput(portableSnapshot));
+      clearHistory();
       replaceWorkspaceSettings(portableSnapshot.workspaceSettings);
       replaceAllFloorDesignLabelOverrides(
         portableSnapshot.localStorage.floorDesignLabelOverrides
       );
       setActiveTab('overview');
-      toast.success('完整備份快照已匯入，排座資料與工作設定已還原');
+      toast.success(`已建立新活動「${result.event?.name ?? '匯入活動'}」`);
     } catch (error) {
       console.error('[App] Portable snapshot import failed:', error);
       toast.error(`完整備份匯入失敗：${error.message ?? '檔案格式錯誤'}`);
     }
   }, [
-    firebaseStatus,
+    clearHistory,
+    createEvent,
+    currentEvent,
     replaceWorkspaceSettings,
     requestConfirm,
     restoreState,
     toast,
   ]);
 
-  // --- Manual Firebase save handler ---
-  const handleManualSave = async () => {
-    const result = await performManualSave({
-      firebaseStatus,
-      saveNow,
-      toast,
-    });
-
-    if (result.success) {
-      setManualSaveFailure(null);
-      dismissSaveFailure();
-    } else if (result.error) {
-      setManualSaveFailure({
-        title: '最近變更尚未儲存到 Firebase',
-        message: result.error.message ?? '請確認網路或 Firebase 連線後重試。',
-      });
-    }
-
-    return result;
-  };
-
   const handleRetrySaveFailure = async () => {
-    const result = firebaseSaveFailure
-      ? await retryFailedSave()
-      : await handleManualSave();
+    const result = await retryFailedSave();
 
     if (result.success) {
-      setManualSaveFailure(null);
       dismissSaveFailure();
-      toast.success('已重新儲存至 Firebase');
+      toast.success('已重新儲存到此瀏覽器');
     } else if (result.error) {
-      setManualSaveFailure({
-        title: '最近變更尚未儲存到 Firebase',
-        message: result.error.message ?? '請確認網路或 Firebase 連線後重試。',
-      });
-      toast.error(`重試儲存失敗：${result.error.message ?? '未知錯誤'}`);
+      toast.error(`重試本機儲存失敗：${result.error.message ?? '未知錯誤'}`);
     }
 
     return result;
   };
 
-  const visibleSaveFailure = manualSaveFailure ?? firebaseSaveFailure;
-
-  // Show loading overlay until Firebase has responded
-  if (!fbReady) {
+  // Show loading overlay until local storage has responded
+  if (!storageReady) {
     return (
       <div className="fb-loading" role="status" aria-label="載入中">
         <div className="fb-loading__shell" aria-hidden="true">
@@ -297,7 +419,7 @@ export default function App() {
             </div>
           </main>
         </div>
-        <p>正在連線並載入排座資料…</p>
+        <p>正在載入本機排座資料…</p>
       </div>
     );
   }
@@ -316,7 +438,7 @@ export default function App() {
         type="file"
         accept="application/json,.json"
         onChange={handleSnapshotFileChange}
-        aria-label="匯入完整備份快照"
+        aria-label="匯入完整快照"
         hidden
       />
 
@@ -368,12 +490,21 @@ export default function App() {
         />
       )}
 
+      {showCanvasSettings && (
+        <CanvasSettingsModal
+          settings={workspaceSettings.floorPlan}
+          onSettingsChange={updateFloorPlanSettings}
+          onClose={() => setShowCanvasSettings(false)}
+        />
+      )}
+
       {/* Global toast notifications */}
       <ToastContainer toasts={toasts} onDismiss={toast.dismiss} />
       {confirmConfig && (
         <ConfirmDialog
           config={confirmConfig}
           onCancel={() => resolveConfirm(false)}
+          onSecondary={() => resolveConfirm('secondary')}
           onConfirm={() => resolveConfirm(true)}
         />
       )}
@@ -396,22 +527,30 @@ export default function App() {
           tabs={plannerTabs}
           onTabChange={setActiveTab}
           coupleNames={workspaceSettings.coupleNames}
-          firebaseStatus={firebaseStatus}
+          storageStatus={storageStatus}
           lastSaved={state.lastSaved}
-          onManualSave={handleManualSave}
-          saveFailure={visibleSaveFailure}
+          lastBackupExportedAt={lastBackupExportedAt}
+          saveFailure={saveFailure}
           onRetrySave={handleRetrySaveFailure}
-          onDismissSaveFailure={() => {
-            setManualSaveFailure(null);
-            dismissSaveFailure();
-          }}
+          onDismissSaveFailure={dismissSaveFailure}
         >
+          <EventManager
+            events={events}
+            currentEvent={currentEvent}
+            onCreateEvent={handleCreateEvent}
+            onSwitchEvent={handleSwitchEvent}
+            onDuplicateEvent={handleDuplicateEvent}
+            onDeleteEvent={handleDeleteEvent}
+          />
+
           {activeTab === 'overview' ? (
             <DashboardHome
               state={state}
+              currentEvent={currentEvent}
               stats={stats}
-              firebaseStatus={firebaseStatus}
+              importSummary={lastImportSummary}
               lastSaved={state.lastSaved}
+              lastBackupExportedAt={lastBackupExportedAt}
               importLoading={importLoading}
               coupleNames={workspaceSettings.coupleNames}
               onCoupleNamesChange={updateCoupleNames}
@@ -420,15 +559,16 @@ export default function App() {
               onGoToSeats={() => setActiveTab('seating')}
               onExportPortableSnapshot={exportPortableSnapshot}
               onImportPortableSnapshot={handleOpenSnapshotImport}
+              onClearCurrentEvent={handleClearCurrentEvent}
               onExportPDF={exportPDF}
               onExportFloorPDF={() => setFloorExportMode('pdf')}
               onExportFloorDesignPNG={() => setFloorExportMode('png')}
               onExportFloorDesignPrompt={exportFloorDesignPrompt}
-              onSyncSheets={handleSyncSheets}
             />
           ) : activeTab === 'guests' ? (
             <GuestDashboard
               state={state}
+              currentEvent={currentEvent}
               stats={stats}
               importSummary={lastImportSummary}
               importLoading={importLoading}
@@ -451,15 +591,20 @@ export default function App() {
               onGoToSeats={() => setActiveTab('seating')}
             />
           ) : (
-            <div className="planner-workspace seating-workspace">
+            <div className={`planner-workspace seating-workspace${activeGuest ? ' seating-workspace--dragging' : ''}`}>
               {/* Toolbar */}
-              <Toolbar
+               <Toolbar
                 onImport={handleOpenImportGuests}
                 onAddTable={addTable}
                 addTableDisabled={tablesLocked}
                 addTableDisabledReason="桌子已鎖定"
                 onOpenAddGuest={() => setShowAddGuest(true)}
                 onOpenAutoSeat={handleOpenAutoSeat}
+                onOpenCanvasSettings={() => setShowCanvasSettings(true)}
+                onUndo={handleUndo}
+                onRedo={handleRedo}
+                canUndo={canUndo}
+                canRedo={canRedo}
                 onExportJSON={exportJSON}
                 onExportPortableSnapshot={exportPortableSnapshot}
                 onImportPortableSnapshot={handleOpenSnapshotImport}
@@ -469,7 +614,6 @@ export default function App() {
                 onExportFloorDesignSVG={() => setFloorExportMode('svg')}
                 onExportFloorDesignPNG={() => setFloorExportMode('png')}
                 onExportFloorDesignPrompt={exportFloorDesignPrompt}
-                onSyncSheets={handleSyncSheets}
                 importLoading={importLoading}
               />
 
@@ -492,8 +636,11 @@ export default function App() {
                     guests={state.guests}
                     unassignedIds={state.unassignedGuestIds}
                     lockedAssignments={state.lockedAssignments ?? {}}
+                    tables={state.tables}
                     onEdit={handleOpenEdit}
                     onDelete={removeGuest}
+                    onBatchMove={batchMoveGuests}
+                    toast={toast}
                   />
                 </div>
 
@@ -526,6 +673,7 @@ export default function App() {
                       onToggleTablesLocked={toggleTablesLocked}
                       floorPlanSettings={workspaceSettings.floorPlan}
                       onFloorPlanSettingsChange={updateFloorPlanSettings}
+                      isDraggingGuest={Boolean(activeGuest)}
                     />
                   )}
                 </main>
@@ -551,46 +699,117 @@ export default function App() {
           ) : null}
         </DragOverlay>
       </DndContext>
+      <OnboardingOverlay
+        hasExistingData={Boolean(state.lastSaved || state.guests.length > 0 || (state.partyRows?.length ?? 0) > 0)}
+        onImportBackup={handleOpenSnapshotImport}
+      />
     </>
   );
 }
 
-function buildSnapshotImportConfirmConfig(snapshot, firebaseStatus) {
+function buildSnapshotImportConfirmConfig(snapshot, currentEvent) {
   const state = snapshot.appState;
   const overrideCount = Object.values(snapshot.localStorage.floorDesignLabelOverrides ?? {})
     .reduce((sum, overrides) => sum + Object.keys(overrides ?? {}).length, 0);
   const sourceLabel = snapshot.source === 'legacy-json'
     ? '舊版 JSON 備份'
-    : '完整備份快照';
+    : `完整快照 v${snapshot.version ?? 1}`;
+  const backupActivityName = snapshot.activity?.name ?? '未命名備份活動';
 
   return {
-    kicker: '匯入完整備份',
-    title: '要覆蓋目前排座資料嗎？',
-    description: firebaseStatus === 'connected'
-      ? '匯入後會覆蓋目前畫面資料，並透過既有自動儲存同步到 Firebase。'
-      : '匯入後會覆蓋目前畫面資料；目前不是 Firebase 連線狀態，資料會先保留在此瀏覽器工作階段。',
+    kicker: '匯入完整快照',
+    title: '要如何匯入這份活動備份？',
+    description: '可以建立為新的本機活動以保留目前資料，也可以覆蓋目前活動。兩種方式都會套用備份內的排座資料與工作設定。',
     tone: 'warning',
     metrics: [
       { label: '來源', value: sourceLabel },
+      { label: '備份活動', value: backupActivityName },
+      { label: '目前活動', value: currentEvent?.name ?? '未命名活動' },
       { label: '匯出時間', value: formatSnapshotDate(snapshot.exportedAt) },
       { label: '桌次', value: String(state.tables.length) },
-      { label: '來源筆數', value: String((state.partyRows ?? []).length) },
       { label: '實際座位數', value: String((state.guests ?? []).length) },
       { label: '姓名微調', value: String(overrideCount) },
     ],
     items: [
-      '目前賓客、桌次、桌位座標、群組、鎖定、自動排座規則都會被快照內容取代。',
-      '不會匯入 Firebase keys 或 Google Apps Script URL。',
+      '建立新活動：會新增一筆本機活動，並切換到匯入後的排座資料。',
+      '覆蓋目前活動：會取代目前活動的賓客、桌次、桌位座標、群組、鎖定與自動排座規則。',
+      '不會匯入 Google Apps Script URL 或瀏覽器外部設定。',
     ],
     details: [
-      '若需要保留目前資料，請先使用「完整備份快照」匯出目前狀態。',
+      '若需要保留目前資料，請選「建立新活動」，或先取消並匯出目前狀態的完整快照。',
     ],
     cancelLabel: '取消匯入',
-    confirmLabel: '覆蓋並匯入',
-    confirmTone: 'warning',
+    secondaryLabel: '覆蓋目前活動',
+    secondaryTone: 'warning',
+    confirmLabel: '建立新活動',
+    confirmTone: 'primary',
   };
 }
 
+function buildImportedEventInput(snapshot) {
+  const activity = snapshot.activity ?? {};
+  return {
+    name: String(activity.name ?? '匯入活動').trim() || '匯入活動',
+    eventType: activity.eventType ?? 'wedding',
+    eventDate: activity.eventDate ?? '',
+    venueName: activity.venueName ?? '',
+    defaultTableSize: activity.defaultTableSize ?? 10,
+    lastExportedAt: snapshot.exportedAt ?? null,
+    appState: snapshot.appState,
+  };
+}
+
+function buildClearCurrentEventConfirmConfig(event, state) {
+  return {
+    kicker: '清除目前活動資料',
+    title: `要清除「${event?.name ?? '目前活動'}」的排座資料嗎？`,
+    description: '此操作會保留活動記錄，但清空目前活動內的賓客、桌次、群組、鎖定與座位圖資料。',
+    tone: 'warning',
+    metrics: [
+      { label: '活動', value: event?.name ?? '未命名活動' },
+      { label: '賓客', value: String((state.guests ?? []).length) },
+      { label: '桌次', value: String((state.tables ?? []).length) },
+      { label: '來源列', value: String((state.partyRows ?? []).length) },
+    ],
+    items: [
+      '清除後會自動儲存在此瀏覽器的目前活動。',
+      '若還需要保留這份排座，請先匯出完整快照。',
+    ],
+    details: [
+      '此操作不會刪除其他活動，也不會清除 Google Sheets 匯入網址。',
+    ],
+    cancelLabel: '取消清除',
+    confirmLabel: '清除目前活動資料',
+    confirmTone: 'warning',
+  };
+}
+function buildEventDeleteConfirmConfig(event, eventCount) {
+  const eventName = event?.name ?? '未命名活動';
+  return {
+    kicker: '刪除活動',
+    title: `確定要刪除「${eventName}」嗎？`,
+    description: eventCount <= 1
+      ? '這是目前唯一的活動。刪除後會自動建立一個新的空白活動。'
+      : '刪除後會從此瀏覽器移除此活動的賓客、桌次、群組與座位圖資料。',
+    tone: 'warning',
+    metrics: [
+      { label: '活動', value: eventName },
+      { label: '活動日期', value: event?.eventDate || '未設定' },
+      { label: '最後更新', value: formatSnapshotDate(event?.updatedAt) },
+      { label: '其他活動', value: String(Math.max(eventCount - 1, 0)) },
+    ],
+    items: [
+      '此操作只會刪除此瀏覽器的本機活動資料。',
+      '若尚未匯出完整備份，刪除後無法從本工具復原。',
+    ],
+    details: [
+      '需要保留資料時，請先取消並匯出完整快照。',
+    ],
+    cancelLabel: '取消刪除',
+    confirmLabel: '刪除活動',
+    confirmTone: 'warning',
+  };
+}
 function formatSnapshotDate(iso) {
   if (!iso) return '未知';
   const date = new Date(iso);

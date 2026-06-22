@@ -27,6 +27,7 @@ const BUILTIN_CATEGORY_VISUALS = {
     printColor: '#6b5ce7',
     floorBorder: '#6b5ce7',
     floorBackground: 'rgba(107,92,231,0.18)',
+    icon: '♚',
   },
   新娘親友: {
     color: 'var(--color-cat-bride)',
@@ -34,6 +35,7 @@ const BUILTIN_CATEGORY_VISUALS = {
     printColor: '#d9567a',
     floorBorder: '#c2255c',
     floorBackground: 'rgba(194,37,92,0.18)',
+    icon: '♛',
   },
   共同朋友: {
     color: 'var(--color-cat-mutual)',
@@ -41,6 +43,7 @@ const BUILTIN_CATEGORY_VISUALS = {
     printColor: '#3aaa6e',
     floorBorder: '#2f9e44',
     floorBackground: 'rgba(47,158,68,0.18)',
+    icon: '♥',
   },
   同事: {
     color: 'var(--color-cat-colleague)',
@@ -48,6 +51,7 @@ const BUILTIN_CATEGORY_VISUALS = {
     printColor: '#c49a2a',
     floorBorder: '#c49a2a',
     floorBackground: 'rgba(196,154,42,0.18)',
+    icon: '✦',
   },
   其他: {
     color: 'var(--color-cat-other)',
@@ -55,16 +59,17 @@ const BUILTIN_CATEGORY_VISUALS = {
     printColor: '#888888',
     floorBorder: '#777777',
     floorBackground: 'rgba(100,100,100,0.10)',
+    icon: '◆',
   },
 };
 
 const CUSTOM_CATEGORY_VISUALS = [
-  { printColor: '#1f7a8c', floorBorder: '#1f7a8c', floorBackground: 'rgba(31,122,140,0.18)' },
-  { printColor: '#8a5a00', floorBorder: '#8a5a00', floorBackground: 'rgba(138,90,0,0.18)' },
-  { printColor: '#7b3f98', floorBorder: '#7b3f98', floorBackground: 'rgba(123,63,152,0.18)' },
-  { printColor: '#b44b32', floorBorder: '#b44b32', floorBackground: 'rgba(180,75,50,0.18)' },
-  { printColor: '#2f6f4e', floorBorder: '#2f6f4e', floorBackground: 'rgba(47,111,78,0.18)' },
-  { printColor: '#546a7b', floorBorder: '#546a7b', floorBackground: 'rgba(84,106,123,0.18)' },
+  { printColor: '#1f7a8c', floorBorder: '#1f7a8c', floorBackground: 'rgba(31,122,140,0.18)', icon: '◇' },
+  { printColor: '#8a5a00', floorBorder: '#8a5a00', floorBackground: 'rgba(138,90,0,0.18)', icon: '◇' },
+  { printColor: '#7b3f98', floorBorder: '#7b3f98', floorBackground: 'rgba(123,63,152,0.18)', icon: '◇' },
+  { printColor: '#b44b32', floorBorder: '#b44b32', floorBackground: 'rgba(180,75,50,0.18)', icon: '◇' },
+  { printColor: '#2f6f4e', floorBorder: '#2f6f4e', floorBackground: 'rgba(47,111,78,0.18)', icon: '◇' },
+  { printColor: '#546a7b', floorBorder: '#546a7b', floorBackground: 'rgba(84,106,123,0.18)', icon: '◇' },
 ];
 
 export function normalizeCategory(value) {
@@ -126,10 +131,29 @@ export function buildCategoryOptions(guests = []) {
 // Debounce delay for auto-save (ms)
 export const AUTOSAVE_DEBOUNCE_MS = 500;
 
-// Floor-plan canvas dimensions (px) — portrait orientation to match venue layout
-// Grid: 5 columns × 6 rows
-export const CANVAS_WIDTH  = 1850;
-export const CANVAS_HEIGHT = 2400;
+// Floor-plan canvas dimensions (px)
+export const DEFAULT_CANVAS_WIDTH  = 1850;
+export const DEFAULT_CANVAS_HEIGHT = 2400;
+export const MIN_CANVAS_SIZE = 800;
+export const MAX_CANVAS_SIZE = 6000;
+
+// Backward-compatible aliases — existing code imports these.
+// New code should read dynamic values from floorPlanSettings instead.
+export const CANVAS_WIDTH  = DEFAULT_CANVAS_WIDTH;
+export const CANVAS_HEIGHT = DEFAULT_CANVAS_HEIGHT;
+
+/**
+ * Preset canvas sizes for common wedding venue print scenarios.
+ * Each entry specifies dimensions, a label, and an approximate
+ * comfortable table count (based on ~340×370 px per table).
+ */
+export const CANVAS_PRESETS = [
+  { id: 'a3',        label: 'A3 桌上型',      width: 1500, height: 2120, description: '≈15 桌・報到桌查閱' },
+  { id: '60x90',     label: '60×90 迎賓板',   width: 1850, height: 2400, description: '≈20 桌・台灣最常見' },
+  { id: 'a1',        label: 'A1 大型海報',     width: 2400, height: 3400, description: '≈35 桌・大型宴會廳' },
+  { id: '16:9',      label: '16:9 螢幕投影',   width: 2560, height: 1440, description: '≈15 桌・LED / 投影' },
+  { id: 'square',    label: '正方形',          width: 2400, height: 2400, description: '≈25 桌・特殊看板' },
+];
 
 /**
  * Compute default table position for index i.

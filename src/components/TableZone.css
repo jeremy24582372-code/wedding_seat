@@ -58,6 +58,36 @@
   border-color: color-mix(in oklch, var(--color-accent), white 56%);
 }
 
+/* ── Drop-ready state: table glows when guest is being dragged ── */
+.table-zone--drop-ready {
+  border-color: color-mix(in oklch, var(--color-drop-active), white 40%);
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.9),
+    0 0 0 2px color-mix(in oklch, var(--color-drop-active), white 68%),
+    0 0 18px color-mix(in oklch, var(--color-drop-active), transparent 72%);
+  animation: table-drop-pulse 1.6s ease-in-out infinite;
+}
+
+.table-zone--drop-ready .table-zone__surface {
+  stroke: color-mix(in oklch, var(--color-drop-active), white 34%);
+  stroke-width: 2;
+}
+
+@keyframes table-drop-pulse {
+  0%, 100% {
+    box-shadow:
+      inset 0 1px 0 oklch(100% 0 0 / 0.9),
+      0 0 0 2px color-mix(in oklch, var(--color-drop-active), white 68%),
+      0 0 18px color-mix(in oklch, var(--color-drop-active), transparent 72%);
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 0 oklch(100% 0 0 / 0.9),
+      0 0 0 3px color-mix(in oklch, var(--color-drop-active), white 50%),
+      0 0 28px color-mix(in oklch, var(--color-drop-active), transparent 58%);
+  }
+}
+
 .table-zone--locked::after {
   content: '滿桌，只能交換座位';
   position: absolute;
@@ -127,6 +157,29 @@
   background: var(--color-drop-active-bg);
   box-shadow: 0 0 0 3px color-mix(in oklch, var(--color-drop-active), white 70%);
   transform: scale(1.08);
+}
+
+/* Empty seats pulse slightly when a guest is being dragged */
+.table-zone--drop-ready .table-zone__seat--empty {
+  border-color: color-mix(in oklch, var(--color-drop-active), white 50%);
+  background: color-mix(in oklch, var(--color-drop-active-bg), transparent 50%);
+  animation: seat-empty-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes seat-empty-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+
+/* ── Seat just-placed bounce animation ── */
+.table-zone__seat--just-placed {
+  animation: seat-placed-bounce 0.4s var(--ease-out);
+}
+
+@keyframes seat-placed-bounce {
+  0%   { transform: scale(0.85); box-shadow: 0 0 0 0 color-mix(in oklch, var(--color-success), transparent 30%); }
+  50%  { transform: scale(1.12); box-shadow: 0 0 0 6px color-mix(in oklch, var(--color-success), transparent 70%); }
+  100% { transform: scale(1);    box-shadow: none; }
 }
 
 /* Seat number inside empty slot */

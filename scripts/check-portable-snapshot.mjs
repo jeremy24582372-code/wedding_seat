@@ -114,6 +114,7 @@ function makeWorkspaceSettings() {
       snapEnabled: false,
       guidesEnabled: false,
       tablesLocked: true,
+      gridSize: 40,
     },
     floorDesignExport: {
       layoutMode: 'source-position',
@@ -168,6 +169,8 @@ function assertStatePartition(state, label) {
 
   assert.equal(snapshot.kind, PORTABLE_SNAPSHOT_KIND);
   assert.equal(snapshot.version, PORTABLE_SNAPSHOT_VERSION);
+  assert.equal(snapshot.schemaVersion, PORTABLE_SNAPSHOT_VERSION);
+  assert.equal(snapshot.activity.name, '排座活動');
   assert.ok(snapshot.exportedAt);
   assert.deepEqual(snapshot.workspaceSettings, workspaceSettings);
   assert.deepEqual(snapshot.localStorage.floorDesignLabelOverrides, {
@@ -182,6 +185,8 @@ function assertStatePartition(state, label) {
   });
 
   assert.equal(restored.source, 'portable');
+  assert.equal(restored.version, PORTABLE_SNAPSHOT_VERSION);
+  assert.equal(restored.activity.name, '排座活動');
   assert.equal(restored.appState.lastSaved, IMPORTED_AT);
   assert.deepEqual(restored.workspaceSettings, workspaceSettings);
   assert.deepEqual(restored.appState.tablePositions, state.tablePositions);

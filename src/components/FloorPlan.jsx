@@ -1,10 +1,12 @@
 import { useRef, useState, useCallback } from 'react';
 import TableZone from './TableZone';
 import './FloorPlan.css';
-import { CANVAS_WIDTH, CANVAS_HEIGHT, defaultTablePosition } from '../utils/constants';
+import { DEFAULT_CANVAS_WIDTH, DEFAULT_CANVAS_HEIGHT, defaultTablePosition } from '../utils/constants';
 import { useFloorPlanSelection } from '../hooks/useFloorPlanSelection';
 import { useFloorPlanTableDrag } from '../hooks/useFloorPlanTableDrag';
 import { useFloorPlanViewport } from '../hooks/useFloorPlanViewport';
+
+const GRID_SIZES = [20, 40, 60, 80];
 
 /**
  * FloorPlan — A large, scrollable canvas where tables can be freely dragged.
@@ -43,7 +45,12 @@ export default function FloorPlan({
   onToggleTablesLocked = () => {},
   floorPlanSettings = {},
   onFloorPlanSettingsChange = () => {},
+  isDraggingGuest = false,
 }) {
+  // ── Dynamic canvas dimensions from settings ────────────────
+  const canvasWidth = floorPlanSettings.canvasWidth ?? DEFAULT_CANVAS_WIDTH;
+  const canvasHeight = floorPlanSettings.canvasHeight ?? DEFAULT_CANVAS_HEIGHT;
+
   // ── Inline rename state ───────────────────────────────────────
   const [renamingTableId, setRenamingTableId] = useState(null);
   const [renameDraft, setRenameDraft]         = useState('');
@@ -61,6 +68,7 @@ export default function FloorPlan({
     zoomIn,
     zoomOut,
     resetView,
+    fitToView,
   } = useFloorPlanViewport({
     zoom: floorPlanSettings.zoom,
     onZoomChange: zoomValue => onFloorPlanSettingsChange(current => ({
@@ -80,10 +88,12 @@ export default function FloorPlan({
     handleCanvasPointerUp,
   } = useFloorPlanSelection({ viewportRef });
 
+
   const {
     guides,
     guidesEnabled,
     snapEnabled,
+    gridSize,
     setGuidesEnabled,
     setSnapEnabled,
     getLivePosForTable,
@@ -100,6 +110,9 @@ export default function FloorPlan({
     onSelectTableFromPointer: selectTableFromPointer,
     snapEnabled: floorPlanSettings.snapEnabled,
     guidesEnabled: floorPlanSettings.guidesEnabled,
+    gridSize: floorPlanSettings.gridSize,
+    canvasWidth,
+    canvasHeight,
     onSnapEnabledChange: snapEnabledValue => onFloorPlanSettingsChange(current => ({
       ...current,
       snapEnabled: snapEnabledValue,
@@ -108,7 +121,20 @@ export default function FloorPlan({
       ...current,
       guidesEnabled: guidesEnabledValue,
     })),
+    onGridSizeChange: gridSizeValue => onFloorPlanSettingsChange(current => ({
+      ...current,
+      gridSize: gridSizeValue,
+    })),
   });
+
+  const cycleGridSize = useCallback(() => {
+    const currentIndex = GRID_SIZES.indexOf(gridSize);
+    const nextIndex = (currentIndex + 1) % GRID_SIZES.length;
+    onFloorPlanSettingsChange(current => ({
+      ...current,
+      gridSize: GRID_SIZES[nextIndex],
+    }));
+  }, [gridSize, onFloorPlanSettingsChange]);
 
   const selectedTableCount = tables.reduce(
     (count, table) => count + (selectedTableIds.has(table.id) ? 1 : 0),
@@ -172,38 +198,50 @@ export default function FloorPlan({
           <button
             className="floor-plan__ctrl-btn"
             onClick={zoomIn}
-            title="放大"
+            title="放大畫布 (Zoom In)"
             aria-label="放大"
           >＋</button>
           <button
             className="floor-plan__ctrl-btn"
             onClick={zoomOut}
-            title="縮小"
+            title="縮小畫布 (Zoom Out)"
             aria-label="縮小"
           >－</button>
           <button
             className="floor-plan__ctrl-btn"
             onClick={resetView}
-            title="重置視角"
+            title="重置為預設視角"
             aria-label="重置視角"
           >⌂</button>
+          <button
+            className="floor-plan__ctrl-btn floor-plan__ctrl-btn--wide"
+            onClick={() => fitToView(positions)}
+            title="自動縮放至所有桌子可見"
+            aria-label="全景適應"
+          >全景</button>
         </div>
         <div className="floor-plan__control-group" aria-label="吸附與輔助線">
           <span className="floor-plan__control-label">排列</span>
           <button
-            className={`floor-plan__ctrl-btn${snapEnabled ? ' floor-plan__ctrl-btn--active' : ''}`}
+            className={`floor-plan__ctrl-btn floor-plan__ctrl-btn--wide${snapEnabled ? ' floor-plan__ctrl-btn--active' : ''}`}
             onClick={() => setSnapEnabled(s => !s)}
-            title={snapEnabled ? '停用格線吸附' : '啟用格線吸附'}
+            title={snapEnabled ? '停用格線吸附 — 桌子可自由放置' : '啟用格線吸附 — 桌子對齊方格'}
             aria-label={snapEnabled ? '停用格線吸附' : '啟用格線吸附'}
             aria-pressed={snapEnabled}
-          >格</button>
+          >格線</button>
           <button
-            className={`floor-plan__ctrl-btn${guidesEnabled ? ' floor-plan__ctrl-btn--active' : ''}`}
+            className="floor-plan__ctrl-btn floor-plan__ctrl-btn--wide"
+            onClick={cycleGridSize}
+            title={`切換格線密度 — 目前 ${gridSize}px`}
+            aria-label={`格線大小 ${gridSize}px`}
+          >{gridSize}</button>
+          <button
+            className={`floor-plan__ctrl-btn floor-plan__ctrl-btn--wide${guidesEnabled ? ' floor-plan__ctrl-btn--active' : ''}`}
             onClick={() => setGuidesEnabled(s => !s)}
-            title={guidesEnabled ? '停用智慧輔助線' : '啟用智慧輔助線'}
+            title={guidesEnabled ? '停用智慧輔助線 — 不再顯示對齊參考線' : '啟用智慧輔助線 — 移動桌子時顯示對齊參考線'}
             aria-label={guidesEnabled ? '停用智慧輔助線' : '啟用智慧輔助線'}
             aria-pressed={guidesEnabled}
-          >線</button>
+          >輔助</button>
         </div>
         <div className="floor-plan__control-group" aria-label="選取桌子對齊">
           <span className="floor-plan__control-label">對齊</span>
@@ -211,27 +249,71 @@ export default function FloorPlan({
             className="floor-plan__ctrl-btn floor-plan__ctrl-btn--wide"
             onClick={() => alignSelectedTables('y')}
             disabled={!canAlignSelectedTables}
-            title={canAlignSelectedTables ? '水平對齊選取桌子' : '請先選取至少兩張未鎖定桌子'}
+            title={canAlignSelectedTables ? '水平對齊 — 選取的桌子排成一橫排' : '請先選取至少兩張未鎖定桌子'}
             aria-label="水平對齊選取桌子"
           >水平</button>
           <button
             className="floor-plan__ctrl-btn floor-plan__ctrl-btn--wide"
             onClick={() => alignSelectedTables('x')}
             disabled={!canAlignSelectedTables}
-            title={canAlignSelectedTables ? '垂直對齊選取桌子' : '請先選取至少兩張未鎖定桌子'}
+            title={canAlignSelectedTables ? '垂直對齊 — 選取的桌子排成一直排' : '請先選取至少兩張未鎖定桌子'}
             aria-label="垂直對齊選取桌子"
           >垂直</button>
         </div>
         <div className="floor-plan__control-group" aria-label="桌子鎖定">
           <span className="floor-plan__control-label">安全</span>
           <button
-            className={`floor-plan__ctrl-btn${tablesLocked ? ' floor-plan__ctrl-btn--active' : ''}`}
+            className={`floor-plan__ctrl-btn floor-plan__ctrl-btn--wide${tablesLocked ? ' floor-plan__ctrl-btn--active' : ''}`}
             onClick={onToggleTablesLocked}
-            title={tablesLocked ? '解鎖桌子位置' : '鎖定桌子位置'}
+            title={tablesLocked ? '解鎖桌子位置 — 允許移動桌子' : '鎖定桌子位置 — 防止誤移桌子'}
             aria-label={tablesLocked ? '解鎖桌子位置' : '鎖定桌子位置'}
             aria-pressed={tablesLocked}
-          >鎖</button>
+          >鎖定</button>
         </div>
+        {/* Precise position — single selected table */}
+        {selectedTableCount === 1 && !tablesLocked && (() => {
+          const selectedId = [...selectedTableIds][0];
+          const selectedTable = tables.find(t => t.id === selectedId);
+          const selectedIndex = tables.findIndex(t => t.id === selectedId);
+          const pos = getPos(selectedTable, selectedIndex);
+          return (
+            <div className="floor-plan__control-group" aria-label="精確定位">
+              <span className="floor-plan__control-label">座標</span>
+              <div className="floor-plan__pos-inputs">
+                <label className="floor-plan__pos-field">
+                  <span>X</span>
+                  <input
+                    type="number"
+                    className="floor-plan__pos-input"
+                    value={Math.round(pos.x)}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      if (!isNaN(val)) onUpdatePosition(selectedId, { ...pos, x: Math.max(0, val) });
+                    }}
+                    min={0}
+                    step={gridSize}
+                    aria-label={`${selectedTable?.label ?? ''} X 座標`}
+                  />
+                </label>
+                <label className="floor-plan__pos-field">
+                  <span>Y</span>
+                  <input
+                    type="number"
+                    className="floor-plan__pos-input"
+                    value={Math.round(pos.y)}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      if (!isNaN(val)) onUpdatePosition(selectedId, { ...pos, y: Math.max(0, val) });
+                    }}
+                    min={0}
+                    step={gridSize}
+                    aria-label={`${selectedTable?.label ?? ''} Y 座標`}
+                  />
+                </label>
+              </div>
+            </div>
+          );
+        })()}
         <span className="floor-plan__zoom-label">{Math.round(zoom * 100)}%</span>
       </div>
 
@@ -263,6 +345,29 @@ export default function FloorPlan({
                 <dd>{tablesLocked ? '已鎖定，可安心拖曳賓客' : '可移動與刪除'}</dd>
               </div>
             </dl>
+            <strong>快捷鍵</strong>
+            <dl className="floor-plan__help-shortcuts">
+              <div>
+                <dt><kbd>Ctrl</kbd>+<kbd>Z</kbd></dt>
+                <dd>撤銷</dd>
+              </div>
+              <div>
+                <dt><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></dt>
+                <dd>重做</dd>
+              </div>
+              <div>
+                <dt><kbd>Ctrl</kbd>+點選</dt>
+                <dd>多選桌子</dd>
+              </div>
+              <div>
+                <dt>拖曳框選</dt>
+                <dd>框選桌子</dd>
+              </div>
+              <div>
+                <dt>點擊已入座</dt>
+                <dd>移回未分配</dd>
+              </div>
+            </dl>
           </div>
         )}
       </div>
@@ -279,18 +384,19 @@ export default function FloorPlan({
         <div
           className="floor-plan__canvas-scroll-area"
           style={{
-            width: Math.ceil(CANVAS_WIDTH * zoom),
-            height: Math.ceil(CANVAS_HEIGHT * zoom),
+            width: Math.ceil(canvasWidth * zoom),
+            height: Math.ceil(canvasHeight * zoom),
           }}
         >
           {/* Transformed canvas */}
           <div
             className="floor-plan__canvas"
             style={{
-              width: CANVAS_WIDTH,
-              height: CANVAS_HEIGHT,
+              width: canvasWidth,
+              height: canvasHeight,
               transform: `scale(${zoom})`,
               transformOrigin: '0 0',
+              backgroundSize: `${gridSize}px ${gridSize}px`,
             }}
           >
           {/* ── Room label ── */}
@@ -305,21 +411,21 @@ export default function FloorPlan({
           {(guides.h.length > 0 || guides.v.length > 0) && (
             <svg
               className="floor-plan__guide-overlay"
-              width={CANVAS_WIDTH}
-              height={CANVAS_HEIGHT}
+              width={canvasWidth}
+              height={canvasHeight}
               aria-hidden="true"
             >
               {guides.h.map((y, i) => (
                 <line
                   key={`h-${i}-${y}`}
-                  x1={0} y1={y} x2={CANVAS_WIDTH} y2={y}
+                  x1={0} y1={y} x2={canvasWidth} y2={y}
                   className="floor-plan__guide-line"
                 />
               ))}
               {guides.v.map((x, i) => (
                 <line
                   key={`v-${i}-${x}`}
-                  x1={x} y1={0} x2={x} y2={CANVAS_HEIGHT}
+                  x1={x} y1={0} x2={x} y2={canvasHeight}
                   className="floor-plan__guide-line"
                 />
               ))}
@@ -421,6 +527,7 @@ export default function FloorPlan({
                   onDelete={onDelete}
                   tableLocked={tablesLocked}
                   tableLockVersion={tableLockVersion}
+                  isDraggingGuest={isDraggingGuest}
                 />
               </div>
             );

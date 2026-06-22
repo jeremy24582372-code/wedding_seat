@@ -115,6 +115,34 @@
   background: var(--color-danger);
 }
 
+.app-shell__status-pill--saved {
+  color: var(--color-success);
+  border-color: transparent;
+  background: transparent;
+}
+
+.app-shell__status-pill--saved .app-shell__status-dot {
+  background: var(--color-success);
+}
+
+.app-shell__status-pill--saving {
+  color: var(--color-accent);
+  border-color: color-mix(in oklch, var(--color-accent), white 62%);
+}
+
+.app-shell__status-pill--saving .app-shell__status-dot {
+  background: var(--color-accent);
+}
+
+.app-shell__status-pill--error {
+  color: var(--color-danger);
+  border-color: color-mix(in oklch, var(--color-danger), white 68%);
+}
+
+.app-shell__status-pill--error .app-shell__status-dot {
+  background: var(--color-danger);
+}
+
 /* ── Manual save button ────────────────────────────────── */
 
 .app-shell__save-btn {

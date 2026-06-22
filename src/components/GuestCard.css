@@ -19,6 +19,17 @@
   will-change: transform;
 }
 
+/* Drag grip handle — 6-dot pattern */
+.guest-card__grip {
+  flex-shrink: 0;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--color-border);
+  cursor: grab;
+  transition: color var(--transition-fast), transform var(--transition-fast);
+  letter-spacing: -0.06em;
+}
+
 .guest-card--party {
   border-color: color-mix(in oklch, var(--guest-cat-color), white 56%);
   background:
@@ -39,8 +50,13 @@
   background: var(--color-bg-card-hover);
   border-color: var(--color-border-light);
   box-shadow: var(--shadow-card-hover);
-  transform: translateY(-1px);
+  transform: translateY(-1px) translateX(-1px);
   z-index: 1;
+}
+
+.guest-card:hover .guest-card__grip {
+  color: var(--color-accent);
+  transform: scale(1.15);
 }
 
 .guest-card:active {
@@ -61,6 +77,10 @@
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
   font-size: var(--text-xs);
+}
+
+.guest-card--compact .guest-card__grip {
+  font-size: 10px;
 }
 
 /* Left category color bar */
@@ -109,11 +129,27 @@
 }
 
 .guest-card__cat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   font-size: 10px;
   font-weight: 500;
   flex-shrink: 0;
   opacity: 0.8;
   color: var(--guest-cat-color);
+}
+
+.guest-card__cat-icon {
+  font-size: 11px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.guest-card__cat-icon--compact {
+  font-size: 9px;
+  color: var(--guest-cat-color);
+  flex-shrink: 0;
+  opacity: 0.8;
 }
 
 .guest-card__party-badge {

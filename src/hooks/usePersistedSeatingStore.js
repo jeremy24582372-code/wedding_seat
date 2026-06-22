@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { db } from '../firebase';
-import { saveStateToFirebase, useFirebaseListener } from './useFirebase';
-import { normalizeSeatingStateFromFirebase } from '../utils/seatingIntegrity';
+import { localFirstPersistenceAdapter } from '../utils/indexedDbPersistence';
+import { normalizeSeatingState } from '../utils/seatingIntegrity';
 import { AUTOSAVE_DEBOUNCE_MS, buildInitialState } from '../utils/seatingStateCore';
 
-export function usePersistedSeatingStore() {
+export function usePersistedSeatingStore({ adapter = localFirstPersistenceAdapter } = {}) {
   const [state, setStateRaw] = useState(buildInitialState);
+  const [events, setEvents] = useState([]);
+  const [currentEvent, setCurrentEvent] = useState(null);
+  const [storageReady, setStorageReady] = useState(false);
+  const [storageStatus, setStorageStatus] = useState('loading');
   const [saveFailure, setSaveFailure] = useState(null);
   const stateRef = useRef(state);
   const saveTimer = useRef(null);
@@ -15,59 +18,128 @@ export function usePersistedSeatingStore() {
     stateRef.current = state;
   }, [state]);
 
-  const recordFirebaseSaveFailure = useCallback((error, source) => {
+  const recordLocalSaveFailure = useCallback((error, source) => {
     const message = error?.message ?? '未知錯誤';
+    setStorageStatus('error');
     setSaveFailure({
-      title: '最近變更尚未儲存到 Firebase',
-      message: `目前資料仍保留在此瀏覽器；請確認網路或 Firebase 連線後重試。錯誤：${message}`,
+      title: '最近變更尚未儲存在本機',
+      message: `目前資料仍保留在畫面狀態中；請確認瀏覽器允許 IndexedDB 本機儲存後重試。錯誤：${message}`,
       source,
       failedAt: new Date().toISOString(),
     });
   }, []);
 
-  const commitFirebaseSave = useCallback(async (next, source) => {
+  const normalizeLoadedState = useCallback((persistedState) => (
+    normalizeSeatingState(persistedState ?? buildInitialState())
+  ), []);
+
+  const applyPersistedEventResult = useCallback((result = {}) => {
+    const nextState = normalizeLoadedState(result.appState);
+    const nextEvents = Array.isArray(result.events)
+      ? result.events
+      : result.event
+        ? [result.event]
+        : [];
+
+    stateRef.current = nextState;
+    setStateRaw(nextState);
+    setCurrentEvent(result.event ?? nextEvents[0] ?? null);
+    setEvents(nextEvents);
+    setStorageStatus('saved');
+    setSaveFailure(null);
+
+    return {
+      ...result,
+      events: nextEvents,
+      event: result.event ?? nextEvents[0] ?? null,
+      appState: nextState,
+    };
+  }, [normalizeLoadedState]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadPersistedState() {
+      try {
+        const persistedResult = adapter.loadCurrentEvent
+          ? await adapter.loadCurrentEvent()
+          : { appState: await adapter.loadState(), events: [], event: null };
+        if (!active) return;
+
+        applyPersistedEventResult(persistedResult);
+      } catch (error) {
+        if (!active) return;
+        recordLocalSaveFailure(error, 'load');
+        console.error('[useSeatingState] Local load failed:', error);
+      } finally {
+        if (active) setStorageReady(true);
+      }
+    }
+
+    void loadPersistedState();
+
+    return () => {
+      active = false;
+    };
+  }, [adapter, applyPersistedEventResult, recordLocalSaveFailure]);
+
+  const commitLocalSave = useCallback(async (next, source) => {
     try {
-      await saveStateToFirebase(next);
+      setStorageStatus('saving');
+      const result = await adapter.saveState(next);
+
+      if (result?.event) setCurrentEvent(result.event);
+      if (Array.isArray(result?.events)) setEvents(result.events);
+
+      setStorageStatus('saved');
       setSaveFailure(null);
-      return { success: true };
+      return { success: true, ...result };
     } catch (error) {
-      recordFirebaseSaveFailure(error, source);
-      console.error(`[useSeatingState] Firebase ${source} failed:`, error);
+      recordLocalSaveFailure(error, source);
+      console.error(`[useSeatingState] Local ${source} failed:`, error);
       return { success: false, error };
     }
-  }, [recordFirebaseSaveFailure]);
+  }, [adapter, recordLocalSaveFailure]);
 
-  const flushToFirebase = useCallback(() => {
-    if (saveTimer.current && pendingState.current) {
+  const flushToLocal = useCallback(async () => {
+    const pending = pendingState.current;
+
+    if (saveTimer.current) {
       clearTimeout(saveTimer.current);
       saveTimer.current = null;
-      void commitFirebaseSave(pendingState.current, 'flush');
-      pendingState.current = null;
     }
-  }, [commitFirebaseSave]);
 
-  const scheduleFirebaseSave = useCallback((next) => {
+    pendingState.current = null;
+
+    if (!pending) return { success: true, reason: 'no-pending-state' };
+    return commitLocalSave(pending, 'flush');
+  }, [commitLocalSave]);
+
+  const scheduleLocalSave = useCallback((next) => {
     pendingState.current = next;
+    setStorageStatus('saving');
 
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(async () => {
-      await commitFirebaseSave(next, 'autosave');
+      await commitLocalSave(next, 'autosave');
       saveTimer.current = null;
       pendingState.current = null;
     }, AUTOSAVE_DEBOUNCE_MS);
-  }, [commitFirebaseSave]);
+  }, [commitLocalSave]);
 
   useEffect(() => {
-    const onHide = () => { if (document.visibilityState === 'hidden') flushToFirebase(); };
-    const onUnload = () => flushToFirebase();
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') void flushToLocal();
+    };
+    const onUnload = () => { void flushToLocal(); };
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('beforeunload', onUnload);
     return () => {
-      flushToFirebase();
+      void flushToLocal();
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('beforeunload', onUnload);
     };
-  }, [flushToFirebase]);
+  }, [flushToLocal]);
 
   const setState = useCallback((valueOrUpdater) => {
     const prev = stateRef.current;
@@ -76,69 +148,98 @@ export function usePersistedSeatingStore() {
     if (Object.is(next, prev)) return next;
 
     stateRef.current = next;
-    scheduleFirebaseSave(next);
+    scheduleLocalSave(next);
     setStateRaw(next);
     return next;
-  }, [scheduleFirebaseSave]);
+  }, [scheduleLocalSave]);
 
-  const [fbReady, setFbReady] = useState(() => !db);
-
-  useFirebaseListener((fbData) => {
-    if (!fbData) {
-      setFbReady(true);
-      return;
-    }
-
-    const localLastSaved = stateRef.current.lastSaved;
-    const remoteLastSaved = fbData.lastSaved ?? null;
-    if (
-      localLastSaved &&
-      remoteLastSaved &&
-      new Date(remoteLastSaved) < new Date(localLastSaved)
-    ) {
-      setFbReady(true);
-      return;
-    }
-
-    const nextState = normalizeSeatingStateFromFirebase(fbData);
-
-    stateRef.current = nextState;
-    setStateRaw(nextState);
-    setFbReady(true);
-  });
-
-  /** Immediately save current state to Firebase, bypassing debounce. */
   const saveNow = useCallback(async () => {
-    // Flush any pending debounced save first
     if (saveTimer.current) {
       clearTimeout(saveTimer.current);
       saveTimer.current = null;
       pendingState.current = null;
     }
+
+    const result = await commitLocalSave(stateRef.current, 'manual');
+    if (!result.success) throw result.error;
+    return result;
+  }, [commitLocalSave]);
+
+  const runEventOperation = useCallback(async (source, operation) => {
+    const flushResult = await flushToLocal();
+    if (!flushResult.success) throw flushResult.error;
+
     try {
-      await saveStateToFirebase(stateRef.current);
-      setSaveFailure(null);
+      setStorageStatus('saving');
+      const result = await operation();
+      return applyPersistedEventResult(result);
     } catch (error) {
-      recordFirebaseSaveFailure(error, 'manual');
+      recordLocalSaveFailure(error, source);
+      console.error(`[useSeatingState] Local ${source} failed:`, error);
       throw error;
     }
-  }, [recordFirebaseSaveFailure]);
+  }, [applyPersistedEventResult, flushToLocal, recordLocalSaveFailure]);
+
+  const createEvent = useCallback((input = {}) => {
+    if (!adapter.createEvent) throw new Error('目前的持久化 adapter 不支援建立活動');
+    return runEventOperation('create-event', () => adapter.createEvent({
+      ...input,
+      appState: input.appState ?? buildInitialState(),
+    }));
+  }, [adapter, runEventOperation]);
+
+  const switchEvent = useCallback(async (eventId) => {
+    if (!adapter.switchEvent) throw new Error('目前的持久化 adapter 不支援切換活動');
+    if (!eventId) throw new Error('缺少活動 ID');
+
+    const flushResult = await flushToLocal();
+    if (!flushResult.success) throw flushResult.error;
+
+    if (eventId === currentEvent?.id) {
+      return {
+        event: currentEvent,
+        events,
+        appState: stateRef.current,
+      };
+    }
+
+    return runEventOperation('switch-event', () => adapter.switchEvent(eventId));
+  }, [adapter, currentEvent, events, flushToLocal, runEventOperation]);
+
+  const duplicateEvent = useCallback((sourceEventId = currentEvent?.id, input = {}) => {
+    if (!adapter.duplicateEvent) throw new Error('目前的持久化 adapter 不支援複製活動');
+    if (!sourceEventId) throw new Error('缺少要複製的活動 ID');
+    return runEventOperation('duplicate-event', () => adapter.duplicateEvent(sourceEventId, input));
+  }, [adapter, currentEvent, runEventOperation]);
+
+  const deleteEvent = useCallback((eventId) => {
+    if (!adapter.deleteEvent) throw new Error('目前的持久化 adapter 不支援刪除活動');
+    if (!eventId) throw new Error('缺少要刪除的活動 ID');
+    return runEventOperation('delete-event', () => adapter.deleteEvent(eventId));
+  }, [adapter, runEventOperation]);
 
   const retryFailedSave = useCallback(async () => {
     if (!saveFailure) return { success: false, reason: 'no-failure' };
-    const result = await commitFirebaseSave(stateRef.current, 'retry');
-    return result;
-  }, [commitFirebaseSave, saveFailure]);
+    return commitLocalSave(stateRef.current, 'retry');
+  }, [commitLocalSave, saveFailure]);
 
   const dismissSaveFailure = useCallback(() => {
     setSaveFailure(null);
+    setStorageStatus(status => (status === 'error' ? 'saved' : status));
   }, []);
 
   return {
     state,
     stateRef,
     setState,
-    fbReady,
+    events,
+    currentEvent,
+    createEvent,
+    switchEvent,
+    duplicateEvent,
+    deleteEvent,
+    storageReady,
+    storageStatus,
     saveNow,
     saveFailure,
     retryFailedSave,

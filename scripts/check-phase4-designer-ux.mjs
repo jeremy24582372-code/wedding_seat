@@ -86,10 +86,10 @@ assertIncludes(appSource, [
   'parsePortableSnapshot',
   'normalizePortableSnapshot',
   'replaceAllFloorDesignLabelOverrides',
-  '匯入完整備份',
-  '覆蓋並匯入',
+  '匯入完整快照',
+  '建立新活動',
+  '覆蓋目前活動',
   '實際座位數',
-  'Firebase',
 ], 'App must route portable snapshot import through shared confirmation with migration metrics');
 assert.equal(
   appSource.includes("setFloorExportMode('prompt')"),
@@ -102,14 +102,14 @@ assertIncludes(toolbarSource, [
   '匯入清單',
   'onExportPortableSnapshot',
   'onImportPortableSnapshot',
-  '完整備份快照',
+  '匯出完整快照',
   '匯入完整快照',
 ], 'Toolbar must expose the import list modal and complete portable snapshot export/import actions');
 assertIncludes(dashboardHomeSource, [
   '匯入清單',
   'onExportPortableSnapshot',
   'onImportPortableSnapshot',
-  '完整備份快照',
+  '匯出完整快照',
   '搬移到其他電腦使用',
   '匯入完整快照',
   '還原資料與畫布設定',
@@ -207,6 +207,7 @@ assertIncludes(workspaceSettingsSource, [
   'snapEnabled: true',
   'guidesEnabled: true',
   'tablesLocked: false',
+  'gridSize: 40',
 ], 'Workspace settings must own portable couple name, floor plan, and design export defaults');
 assert.equal(
   floorModalSource.includes('buildFloorDesignPromptExport'),
@@ -234,7 +235,7 @@ assertIncludes(useExportSource, [
 assertIncludes(useExportSource, [
   'buildPortableSnapshot',
   'buildPortableSnapshotFileName',
-  '完整備份快照已匯出',
+  '完整快照已匯出',
 ], 'useExport must provide a dedicated restore-grade portable snapshot export callback');
 {
   const promptCallback = useExportSource.match(
@@ -252,12 +253,19 @@ assertIncludes(appShellSource, [
   'formatCoupleNames',
   'coupleNames',
   'Wedding Seating',
+  'storageStatus',
   'saveFailure',
   'onRetrySave',
   'onDismissSaveFailure',
-  'Firebase 儲存失敗',
+  '本機已啟用',
+  '本機儲存失敗',
   '重試儲存',
-], 'AppShell must expose the Phase 4 Firebase save failure visual spec');
+], 'AppShell must expose the Local-first save status and failure visual spec');
+assert.equal(
+  /Firebase|firebaseStatus|useFirebaseStatus|performManualSave|manualSave|btn-sync-sheets|同步試算表|同步到試算表/.test(`${appSource}\n${appShellSource}\n${dashboardHomeSource}\n${toolbarSource}\n${errorBoundarySource}`),
+  false,
+  'Public UI sources must not expose Firebase status, manual Firebase save, or Google Sheets write-back sync'
+);
 assertIncludes(appShellCss, [
   '.app-shell__save-alert',
   '.app-shell__save-alert-actions',

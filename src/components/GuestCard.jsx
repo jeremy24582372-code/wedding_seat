@@ -94,6 +94,9 @@ export default function GuestCard({ guest, onRemove, onEdit, onDelete, compact =
       onMouseLeave={handleMouseLeave}
       title={`${guest.name}｜${categoryVisual.label}${guest.diet ? `｜飲食: ${guest.diet}` : ''}\n右鍵移回未分配`}
     >
+      {/* Drag grip handle */}
+      <span className="guest-card__grip" aria-hidden="true">⠿</span>
+
       {/* Category color bar */}
       <span
         className="guest-card__cat-bar"
@@ -111,11 +114,13 @@ export default function GuestCard({ guest, onRemove, onEdit, onDelete, compact =
       </div>
 
       {!compact && (
-        <span
-          className="guest-card__cat-badge"
-        >
+        <span className="guest-card__cat-badge">
+          <span className="guest-card__cat-icon" aria-hidden="true">{categoryVisual.icon}</span>
           {categoryVisual.label}
         </span>
+      )}
+      {compact && categoryVisual.icon && (
+        <span className="guest-card__cat-icon guest-card__cat-icon--compact" aria-hidden="true" title={categoryVisual.label}>{categoryVisual.icon}</span>
       )}
       {partyLabel && (
         <span className={`guest-card__party-badge${compact ? ' guest-card__party-badge--compact' : ''}`}>

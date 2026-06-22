@@ -5,21 +5,23 @@ const eslintCli = fileURLToPath(new URL('../node_modules/eslint/bin/eslint.js', 
 const viteCli = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url));
 const nodeGates = [
   ['Phase 1 data integrity', 'scripts/check-phase1-data-integrity.mjs'],
-  ['Phase 2 Google Sheets sync', 'scripts/check-phase2-google-sheets-sync.mjs'],
+  ['Phase 1 Local-first persistence', 'scripts/check-phase1-local-persistence.mjs'],
+  ['Phase 2 entry UX', 'scripts/check-phase2-entry-ux.mjs'],
+  ['Phase 3 multi-activity events', 'scripts/check-phase3-events.mjs'],
+  ['Phase 4 activity backup', 'scripts/check-phase4-activity-backup.mjs'],
+  ['Phase 5 desktop UX', 'scripts/check-phase5-desktop-ux.mjs'],
+  ['Phase 6 conflicts', 'scripts/check-phase6-conflicts.mjs'],
   ['Phase 3 auto-seat and groups', 'scripts/check-phase3-auto-seat-groups.mjs'],
   ['Phase 4 export contract', 'scripts/check-phase4-export-contract.mjs'],
   ['Phase 4 designer UX', 'scripts/check-phase4-designer-ux.mjs'],
   ['Portable snapshot import/export', 'scripts/check-portable-snapshot.mjs'],
   ['Phase 5 drag and drop', 'scripts/check-phase5-dnd-refactor.mjs'],
   ['Phase 5 import concurrency', 'scripts/check-phase0-import-party.mjs'],
-  ['Phase 5 Firebase failure recovery', 'scripts/check-phase0-firebase.mjs'],
   ['State JSON round-trip', 'scripts/check-phase0-state-json.mjs'],
-  ['Manual Firebase save', 'scripts/check-manual-save.mjs'],
   ['Floor design layout', 'scripts/check-floor-design-layout.mjs'],
   ['Floor design export', 'scripts/check-floor-design-export.mjs'],
   ['Floor PDF layout', 'scripts/check-wedding-floor-pdf-layout.mjs'],
   ['Floor PDF renderer', 'scripts/check-wedding-floor-print-renderer.mjs'],
-  ['RTDB rules', 'scripts/check-rtdb-rules.mjs'],
 ];
 const failures = [];
 

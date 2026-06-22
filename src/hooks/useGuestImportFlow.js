@@ -56,7 +56,7 @@ export function useGuestImportFlow({ fetchGuests, importGuests, toast }) {
         assigned = 0,
         createdTables = 0,
         unassignedDueToFullTables = 0,
-      } = importGuests(guests);
+      } = importGuests(guests, { sourceType: options.sourceType ?? 'google-sheets' });
 
       setLastImportSummary({
         added,

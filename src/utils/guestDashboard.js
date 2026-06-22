@@ -1,4 +1,5 @@
 import { MAX_SEATS, normalizeCategory } from './constants.js';
+import { IMPORT_SOURCE_MANUAL_PASTE, normalizeImportSourceType } from './partyRows.js';
 import { deriveGuestTableState } from './seatingHelpers.js';
 
 const STATUS_PRIORITY = {
@@ -9,10 +10,51 @@ const STATUS_PRIORITY = {
   assigned: 4,
 };
 
+export function formatGuestSourceLabel(row) {
+  if (row?.type !== 'party') return '手動新增';
+  return normalizeImportSourceType(row?.sourceType) === IMPORT_SOURCE_MANUAL_PASTE
+    ? '貼上資料來源列'
+    : 'Google Sheets 來源列';
+}
+
+export function summarizePartySourceLabel(partyRows = [], fallbackSourceType = null) {
+  const effectiveFallbackSourceType = getPartyRowsFallbackSourceType(
+    partyRows,
+    fallbackSourceType ? { sourceType: fallbackSourceType } : null
+  );
+  const counts = (partyRows ?? []).reduce((acc, row) => {
+    if (resolvePartySourceType(row, effectiveFallbackSourceType) === IMPORT_SOURCE_MANUAL_PASTE) {
+      acc.manualPaste += 1;
+    } else {
+      acc.googleSheets += 1;
+    }
+    return acc;
+  }, { googleSheets: 0, manualPaste: 0 });
+
+  if (counts.manualPaste > 0 && counts.googleSheets === 0) return '貼上資料來源列';
+  if (counts.googleSheets > 0 && counts.manualPaste === 0) return 'Google Sheets 來源列';
+  if (counts.googleSheets > 0 && counts.manualPaste > 0) {
+    return `Google Sheets ${counts.googleSheets} 筆 / 貼上資料 ${counts.manualPaste} 筆`;
+  }
+  return '尚未匯入來源列';
+}
+
+function getPartyRowsFallbackSourceType(partyRows, importSummary) {
+  const rows = partyRows ?? [];
+  if (!importSummary?.sourceType || rows.length === 0) return null;
+  const allRowsNeedFallback = rows.every(row => !row?.sourceType);
+  return allRowsNeedFallback ? importSummary.sourceType : null;
+}
+
+function resolvePartySourceType(row, fallbackSourceType = null) {
+  return normalizeImportSourceType(row?.sourceType ?? fallbackSourceType);
+}
+
 export function buildGuestDashboardModel(state, importSummary = null) {
   const rawGuests = state.guests ?? [];
   const tables = state.tables ?? [];
   const partyRows = state.partyRows ?? [];
+  const fallbackSourceType = getPartyRowsFallbackSourceType(partyRows, importSummary);
   const { guests } = deriveGuestTableState(rawGuests, tables);
 
   const guestById = new Map(guests.map(guest => [guest.id, guest]));
@@ -22,7 +64,7 @@ export function buildGuestDashboardModel(state, importSummary = null) {
   const rows = partyRows.map(row => {
     const guestIds = (row.guestIds ?? []).filter(guestId => guestById.has(guestId));
     guestIds.forEach(guestId => partyGuestIds.add(guestId));
-    return buildPartyRow(row, guestIds, guestById, tableById);
+    return buildPartyRow(row, guestIds, guestById, tableById, fallbackSourceType);
   }).filter(Boolean);
 
   guests
@@ -57,7 +99,7 @@ export function buildGuestDashboardModel(state, importSummary = null) {
   };
 }
 
-function buildPartyRow(row, guestIds, guestById, tableById) {
+function buildPartyRow(row, guestIds, guestById, tableById, fallbackSourceType) {
   const units = guestIds.map(guestId => buildSeatUnit(guestById.get(guestId), tableById));
   const headcount = Number(row.headcount);
   const issues = [];
@@ -89,6 +131,7 @@ function buildPartyRow(row, guestIds, guestById, tableById) {
     sourceName: row.sourceName,
     category: normalizeCategory(row.category),
     source: row.source ?? 'import',
+    sourceType: resolvePartySourceType(row, fallbackSourceType),
     headcount: invalidHeadcount ? units.length : headcount,
     tableLabel: row.tableLabel ?? '',
     units,

@@ -168,11 +168,11 @@ export function createNextTableLabel(tables = []) {
   return `${nextNumber}桌`;
 }
 
-export function normalizeSeatingStateFromFirebase(fbData) {
-  const guests = normalizeGuestRecords(fbData?.guests);
+export function normalizeSeatingState(rawData) {
+  const guests = normalizeGuestRecords(rawData?.guests);
   const validGuestIds = new Set(guests.map(guest => guest.id));
   const { tables, assignedGuestIds, releasedGuestIds } = normalizeTableRecords(
-    fbData?.tables,
+    rawData?.tables,
     validGuestIds
   );
   const tableIdByGuestId = buildGuestTableMap(tables);
@@ -182,34 +182,36 @@ export function normalizeSeatingStateFromFirebase(fbData) {
   }));
   const released = new Set(releasedGuestIds);
   const lockedAssignments = normalizeLockedAssignmentsForGuests(
-    normalizeLockedAssignments(fbData?.lockedAssignments),
+    normalizeLockedAssignments(rawData?.lockedAssignments),
     validGuestIds
   );
   released.forEach(guestId => {
     delete lockedAssignments[guestId];
   });
-  const partyRows = normalizePartyRowsForGuests(fbData?.partyRows, validGuestIds);
+  const partyRows = normalizePartyRowsForGuests(rawData?.partyRows, validGuestIds);
 
   return {
     guests: normalizedGuests,
     tables,
     unassignedGuestIds: normalizeUnassignedGuestIds(
-      fbData?.unassignedGuestIds,
+      rawData?.unassignedGuestIds,
       normalizedGuests,
       assignedGuestIds,
       releasedGuestIds
     ),
     tablePositions: normalizeTablePositions(
-      fbData?.tablePositions,
+      rawData?.tablePositions,
       tables.map(table => table.id)
     ),
     partyRows,
-    guestGroups: normalizeGuestGroups(listValues(fbData?.guestGroups), validGuestIds, lockedAssignments),
-    seatingRules: normalizeSeatingRules(fbData?.seatingRules),
+    guestGroups: normalizeGuestGroups(listValues(rawData?.guestGroups), validGuestIds, lockedAssignments),
+    seatingRules: normalizeSeatingRules(rawData?.seatingRules),
     lockedAssignments,
-    lastSaved: fbData?.lastSaved ?? null,
+    lastSaved: rawData?.lastSaved ?? null,
   };
 }
+
+export const normalizeSeatingStateFromFirebase = normalizeSeatingState;
 
 export function removeTableFromState(prev, tableId) {
   const table = (prev.tables ?? []).find(item => item.id === tableId);
