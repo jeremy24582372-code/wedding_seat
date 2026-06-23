@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import {
-  CANVAS_HEIGHT,
-  CANVAS_WIDTH,
+  DEFAULT_CANVAS_HEIGHT,
+  DEFAULT_CANVAS_WIDTH,
   MAX_SEATS,
   defaultTablePosition,
   getCategoryVisual,
@@ -17,9 +17,14 @@ const MIN_ZOOM = 1;
 const MAX_ZOOM = 2.5;
 const ZOOM_STEP = 0.25;
 
-export default function AutoSeatCanvasPreview({ preview }) {
+export default function AutoSeatCanvasPreview({ preview, canvasWidth, canvasHeight }) {
+  const CANVAS_WIDTH = canvasWidth ?? DEFAULT_CANVAS_WIDTH;
+  const CANVAS_HEIGHT = canvasHeight ?? DEFAULT_CANVAS_HEIGHT;
   const patternId = useId().replace(/:/g, '');
-  const model = useMemo(() => buildPreviewCanvasModel(preview), [preview]);
+  const model = useMemo(
+    () => buildPreviewCanvasModel(preview, CANVAS_WIDTH, CANVAS_HEIGHT),
+    [preview, CANVAS_WIDTH, CANVAS_HEIGHT],
+  );
   const [zoom, setZoom] = useState(MIN_ZOOM);
 
   const zoomBy = (delta) => {
@@ -179,7 +184,7 @@ export default function AutoSeatCanvasPreview({ preview }) {
   );
 }
 
-function buildPreviewCanvasModel(preview) {
+function buildPreviewCanvasModel(preview, canvasW = DEFAULT_CANVAS_WIDTH, canvasH = DEFAULT_CANVAS_HEIGHT) {
   const nextState = preview?.plan?.nextState ?? {};
   const guests = nextState.guests ?? [];
   const tables = nextState.tables ?? [];
@@ -225,8 +230,7 @@ function buildPreviewCanvasModel(preview) {
       }),
     };
   });
-
-  const bounds = buildPreviewBounds(previewTables);
+  const bounds = buildPreviewBounds(previewTables, canvasW, canvasH);
   return {
     tables: previewTables,
     bounds,
@@ -234,8 +238,8 @@ function buildPreviewCanvasModel(preview) {
   };
 }
 
-function buildPreviewBounds(tables) {
-  const stageLeft = (CANVAS_WIDTH - 280) / 2;
+function buildPreviewBounds(tables, canvasW = DEFAULT_CANVAS_WIDTH, canvasH = DEFAULT_CANVAS_HEIGHT) {
+  const stageLeft = (canvasW - 280) / 2;
   const stageRight = stageLeft + 280;
   const tableExtent = SEAT_ORBIT + 80;
   let minX = stageLeft;
@@ -254,21 +258,21 @@ function buildPreviewBounds(tables) {
     maxX: maxX + VIEWBOX_PADDING,
     minY,
     maxY: maxY + VIEWBOX_PADDING,
-  });
+  }, canvasW, canvasH);
 }
 
-function normalizeBounds({ minX, maxX, minY, maxY }) {
+function normalizeBounds({ minX, maxX, minY, maxY }, canvasW = DEFAULT_CANVAS_WIDTH, canvasH = DEFAULT_CANVAS_HEIGHT) {
   let x = Math.max(0, minX);
   let y = Math.max(0, minY);
-  let width = Math.min(CANVAS_WIDTH, maxX) - x;
-  let height = Math.min(CANVAS_HEIGHT, maxY) - y;
+  let width = Math.min(canvasW, maxX) - x;
+  let height = Math.min(canvasH, maxY) - y;
 
   if (width < MIN_VIEWBOX_SIZE) {
     x = Math.max(0, x - (MIN_VIEWBOX_SIZE - width) / 2);
-    width = Math.min(MIN_VIEWBOX_SIZE, CANVAS_WIDTH - x);
+    width = Math.min(MIN_VIEWBOX_SIZE, canvasW - x);
   }
   if (height < MIN_VIEWBOX_SIZE) {
-    height = Math.min(MIN_VIEWBOX_SIZE, CANVAS_HEIGHT - y);
+    height = Math.min(MIN_VIEWBOX_SIZE, canvasH - y);
   }
 
   return { x, y, width, height };

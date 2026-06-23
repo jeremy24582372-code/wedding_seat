@@ -1,6 +1,6 @@
 .event-manager {
   display: grid;
-  grid-template-columns: minmax(220px, 0.9fr) minmax(180px, 0.7fr) minmax(360px, 1.4fr) auto;
+  grid-template-columns: minmax(220px, 0.95fr) minmax(180px, 0.75fr) auto auto;
   gap: var(--space-3);
   align-items: end;
   padding: var(--space-3) var(--space-6);
@@ -15,7 +15,9 @@
 }
 
 .event-manager__label,
-.event-manager__switcher label {
+.event-manager__switcher label,
+.event-manager__create-action span,
+.event-manager__field span {
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   font-weight: 650;
@@ -41,14 +43,14 @@
 }
 
 .event-manager__switcher,
-.event-manager__create {
+.event-manager__create-action {
   display: grid;
   gap: var(--space-1);
   min-width: 0;
 }
 
 .event-manager__switcher select,
-.event-manager__create input {
+.event-manager__field input {
   width: 100%;
   min-height: 36px;
   border: 1px solid var(--color-border);
@@ -61,15 +63,14 @@
 }
 
 .event-manager__switcher select:focus,
-.event-manager__create input:focus {
+.event-manager__field input:focus {
   border-color: var(--color-accent);
   box-shadow: var(--focus-ring);
   outline: none;
 }
 
-.event-manager__create {
-  grid-template-columns: minmax(140px, 1fr) minmax(132px, 0.78fr) minmax(120px, 0.9fr) auto;
-  align-items: end;
+.event-manager__create-action .btn {
+  justify-content: center;
 }
 
 .event-manager__actions {
@@ -89,13 +90,115 @@
   color: var(--color-danger);
 }
 
+.event-manager__dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 960;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5);
+  background: var(--color-bg-overlay);
+  backdrop-filter: blur(8px);
+}
+
+.event-manager__dialog-panel {
+  display: grid;
+  gap: var(--space-4);
+  width: min(520px, 100%);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-card-hover);
+  padding: var(--space-5);
+}
+
+.event-manager__dialog-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.event-manager__dialog-kicker {
+  margin: 0 0 var(--space-1);
+  color: var(--color-accent);
+  font-size: var(--text-xs);
+  font-weight: 800;
+}
+
+.event-manager__dialog-header h2 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--text-xl);
+  line-height: 1.25;
+}
+
+.event-manager__dialog-header p,
+.event-manager__dialog-note {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.event-manager__dialog-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.event-manager__field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.event-manager__dialog-note {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-card);
+}
+
+.event-manager__dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
 @media (max-width: 1120px) {
   .event-manager {
     grid-template-columns: minmax(220px, 1fr) minmax(220px, 1fr);
   }
 
-  .event-manager__create,
+  .event-manager__create-action,
   .event-manager__actions {
     grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .event-manager__dialog {
+    align-items: stretch;
+    padding: var(--space-3);
+  }
+
+  .event-manager__dialog-panel {
+    align-content: start;
+    overflow-y: auto;
+  }
+
+  .event-manager__dialog-header {
+    grid-template-columns: 1fr;
+  }
+
+  .event-manager__dialog-footer {
+    flex-direction: column;
+  }
+
+  .event-manager__dialog-footer .btn {
+    justify-content: center;
+    width: 100%;
   }
 }

@@ -1,6 +1,6 @@
 import AutoSeatCanvasPreview from './AutoSeatCanvasPreview';
 
-export default function AutoSeatPreview({ preview }) {
+export default function AutoSeatPreview({ preview, canvasWidth, canvasHeight }) {
   if (!preview) {
     return (
       <section className="auto-seat-preview auto-seat-preview--empty" aria-label="自動排座預覽">
@@ -40,7 +40,11 @@ export default function AutoSeatPreview({ preview }) {
           </div>
           <span>預覽</span>
         </header>
-        <AutoSeatCanvasPreview preview={preview} />
+        <AutoSeatCanvasPreview
+          preview={preview}
+          canvasWidth={canvasWidth}
+          canvasHeight={canvasHeight}
+        />
       </div>
 
       <div className="auto-seat-preview__support">

@@ -77,6 +77,34 @@ export function createIndexedDbPersistenceAdapter({
     return { event, events: await driver.listEvents(), appState };
   }
 
+  async function updateEvent(eventId, input = {}) {
+    const existing = normalizeEventRecord(await driver.loadEvent(eventId));
+    if (!existing) throw new Error('找不到要編輯的活動');
+
+    const snapshot = await driver.loadSnapshot(existing.id);
+    const now = new Date().toISOString();
+    const event = buildEventRecord({
+      ...existing,
+      ...input,
+      id: existing.id,
+      createdAt: existing.createdAt,
+      defaultTableSize: input.defaultTableSize ?? existing.defaultTableSize,
+      lastExportedAt: input.lastExportedAt !== undefined ? input.lastExportedAt : existing.lastExportedAt,
+    }, now);
+
+    await saveEventSnapshot(event, snapshot?.appState ?? null, now);
+    if (currentEventId === existing.id) {
+      currentEventId = event.id;
+      await driver.setSetting?.(CURRENT_EVENT_SETTING_ID, currentEventId);
+    }
+
+    return {
+      event,
+      events: await driver.listEvents(),
+      appState: snapshot?.appState ?? null,
+    };
+  }
+
   return {
     mode: 'indexeddb',
     async loadCurrentEvent() {
@@ -104,6 +132,7 @@ export function createIndexedDbPersistenceAdapter({
       return driver.listEvents();
     },
     createEvent,
+    updateEvent,
     async switchEvent(nextEventId) {
       const event = normalizeEventRecord(await driver.loadEvent(nextEventId));
       if (!event) throw new Error('找不到指定活動');

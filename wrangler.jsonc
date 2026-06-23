@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "wedding-seat",
+  "pages_build_output_dir": "dist",
+  "compatibility_date": "2026-06-22",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "PUBLIC_BASE_URL": "https://wedding-seat.pages.dev",
+    "ECPAY_STAGE": "true"
+  }
+}

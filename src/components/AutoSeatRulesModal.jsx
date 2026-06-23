@@ -13,6 +13,8 @@ const STRATEGY_OPTIONS = [
 export default function AutoSeatRulesModal({
   initialRules = DEFAULT_SEATING_RULES,
   preview,
+  canvasWidth,
+  canvasHeight,
   onPreview,
   onApply,
   onDraftChange,
@@ -118,7 +120,11 @@ export default function AutoSeatRulesModal({
             </fieldset>
           </section>
 
-          <AutoSeatPreview preview={preview} />
+          <AutoSeatPreview
+            preview={preview}
+            canvasWidth={canvasWidth}
+            canvasHeight={canvasHeight}
+          />
         </div>
 
         <footer className="auto-seat-modal__footer">

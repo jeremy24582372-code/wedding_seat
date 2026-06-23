@@ -29,9 +29,14 @@ export function useExport(state, options = {}) {
   const toast = options.toast;
   const onPortableSnapshotExported = options.onPortableSnapshotExported;
   const currentEvent = options.currentEvent;
+  const floorPlanSettings = workspaceSettings?.floorPlan;
   const floorDesignOptions = useMemo(
-    () => ({ minTableGapMm: floorDesignMinTableGapMm }),
-    [floorDesignMinTableGapMm]
+    () => ({
+      minTableGapMm: floorDesignMinTableGapMm,
+      canvasWidth: floorPlanSettings?.canvasWidth,
+      canvasHeight: floorPlanSettings?.canvasHeight,
+    }),
+    [floorDesignMinTableGapMm, floorPlanSettings?.canvasWidth, floorPlanSettings?.canvasHeight]
   );
   const exportJSON = useCallback(() => {
     if (!state) return;

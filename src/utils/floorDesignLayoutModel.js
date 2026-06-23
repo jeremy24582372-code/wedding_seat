@@ -1,6 +1,6 @@
 import {
-  CANVAS_HEIGHT,
-  CANVAS_WIDTH,
+  DEFAULT_CANVAS_HEIGHT,
+  DEFAULT_CANVAS_WIDTH,
   MAX_SEATS,
   defaultTablePosition,
   getCategoryVisual,
@@ -220,9 +220,9 @@ function buildBounds(points, padding = 0) {
   };
 }
 
-function buildCentroid(points) {
+function buildCentroid(points, canvasW = DEFAULT_CANVAS_WIDTH, canvasH = DEFAULT_CANVAS_HEIGHT) {
   if (points.length === 0) {
-    return { x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2 };
+    return { x: canvasW / 2, y: canvasH / 2 };
   }
 
   return {
@@ -236,19 +236,21 @@ function buildPositionTransform({
   sourceCentroid,
   sourceCenters,
   tableGeometry,
+  canvasWidth: cw = DEFAULT_CANVAS_WIDTH,
+  canvasHeight: ch = DEFAULT_CANVAS_HEIGHT,
 }) {
   const sourceCenterBoundingBox = buildBounds(sourceCenters);
   const sourceBoundingBox = buildBounds(sourceCenters, tableGeometry.footprintRadius);
-  const fitSourceWidth = Math.max(CANVAS_WIDTH, MIN_FIT_EXTENT);
-  const fitSourceHeight = Math.max(CANVAS_HEIGHT, MIN_FIT_EXTENT);
+  const fitSourceWidth = Math.max(cw, MIN_FIT_EXTENT);
+  const fitSourceHeight = Math.max(ch, MIN_FIT_EXTENT);
   const scale = Math.min(contentFrame.width / fitSourceWidth, contentFrame.height / fitSourceHeight);
   const frameCenter = {
     x: contentFrame.x + contentFrame.width / 2,
     y: contentFrame.y + contentFrame.height / 2,
   };
   const translate = {
-    x: frameCenter.x - CANVAS_WIDTH / 2 * scale,
-    y: frameCenter.y - CANVAS_HEIGHT / 2 * scale,
+    x: frameCenter.x - cw / 2 * scale,
+    y: frameCenter.y - ch / 2 * scale,
   };
 
   return {
@@ -1199,14 +1201,16 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     ...FLOOR_DESIGN_SOURCE_TABLE_GEOMETRY,
     ...(options.tableGeometry ?? {}),
   };
+  const canvasW = normalizePositiveNumber(options.canvasWidth, DEFAULT_CANVAS_WIDTH);
+  const canvasH = normalizePositiveNumber(options.canvasHeight, DEFAULT_CANVAS_HEIGHT);
   const sourceCanvas = {
     unit: 'px',
-    width: CANVAS_WIDTH,
-    height: CANVAS_HEIGHT,
+    width: canvasW,
+    height: canvasH,
   };
   const tableEntries = resolveTableEntries(state, tableGeometry);
   const sourceCenters = tableEntries.map(table => table.sourceCenter);
-  const sourceCentroid = buildCentroid(sourceCenters);
+  const sourceCentroid = buildCentroid(sourceCenters, canvasW, canvasH);
   const {
     sourceCenterBoundingBox,
     sourceBoundingBox,
@@ -1216,6 +1220,8 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     sourceCentroid,
     sourceCenters,
     tableGeometry,
+    canvasWidth: canvasW,
+    canvasHeight: canvasH,
   });
   const printTableRadius = tableGeometry.footprintRadius * transform.scalePxToMm;
   // Use seat-orbit radius for spacing calculations — this is the visible ring of

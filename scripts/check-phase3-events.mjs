@@ -19,6 +19,11 @@ function assertIncludes(source, fragments, message) {
   assert.deepEqual(missing, [], message);
 }
 
+function assertExcludes(source, fragments, message) {
+  const present = fragments.filter(fragment => source.includes(fragment));
+  assert.deepEqual(present, [], message);
+}
+
 function buildState(label) {
   const tableId = `table-${label}`;
   const guestId = `guest-${label}`;
@@ -94,6 +99,21 @@ assert.equal(
 const loadedFirst = await adapter.switchEvent(first.event.id);
 assertStateLabel(loadedFirst.appState, 'A', 'Switching to first event must load first event state');
 
+const updatedFirst = await adapter.updateEvent(first.event.id, {
+  name: '婚禮 A 更新',
+  eventDate: '2027-01-24',
+  venueName: '測試會館',
+});
+assert.equal(updatedFirst.event.id, first.event.id, 'Editing an event must preserve the event id');
+assert.equal(updatedFirst.event.name, '婚禮 A 更新', 'Editing an event must update the event name');
+assert.equal(updatedFirst.event.eventDate, '2027-01-24', 'Editing an event must update the event date');
+assert.equal(updatedFirst.event.venueName, '測試會館', 'Editing an event must update the venue name');
+assertStateLabel(updatedFirst.appState, 'A', 'Editing event metadata must preserve the activity seating state');
+
+const reloadedUpdatedFirst = await adapter.switchEvent(first.event.id);
+assert.equal(reloadedUpdatedFirst.event.name, '婚禮 A 更新', 'Updated event metadata must persist after reload');
+assertStateLabel(reloadedUpdatedFirst.appState, 'A', 'Reloading an edited event must preserve the activity state');
+
 await adapter.saveState(buildState('Z'));
 const reloadedSecond = await adapter.switchEvent(second.event.id);
 assertStateLabel(reloadedSecond.appState, 'B', 'Saving current event must not mutate a different event');
@@ -131,6 +151,7 @@ assertIncludes(adapterSource, [
   'loadCurrentEvent',
   'createEvent',
   'switchEvent',
+  'updateEvent',
   'duplicateEvent',
   'deleteEvent',
   'CURRENT_EVENT_SETTING_ID',
@@ -140,6 +161,7 @@ assertIncludes(persistedStoreSource, [
   'adapter.loadCurrentEvent',
   'createEvent',
   'switchEvent',
+  'updateEvent',
   'duplicateEvent',
   'deleteEvent',
   'events',
@@ -151,6 +173,7 @@ assertIncludes(seatingStateSource, [
   'currentEvent',
   'createEvent',
   'switchEvent',
+  'updateEvent',
   'duplicateEvent',
   'deleteEvent',
 ], 'useSeatingState must pass event controls to App without direct IndexedDB access');
@@ -159,10 +182,36 @@ assertIncludes(`${appSource}\n${eventManagerSource}`, [
   'EventManager',
   '建立活動',
   '切換活動',
+  '編輯活動',
   '複製目前活動',
   '刪除目前活動',
   'buildEventDeleteConfirmConfig',
   'requestConfirm(buildEventDeleteConfirmConfig',
 ], 'Public UI must expose activity CRUD with delete confirmation');
+
+assertIncludes(eventManagerSource, [
+  'ActivityDetailsDialog',
+  'setCreateDialogOpen(true)',
+  'setEditDialogOpen(true)',
+  'role="dialog"',
+  'aria-modal="true"',
+  'aria-labelledby={titleId}',
+  'event-manager__dialog-form',
+  'event-details-title',
+  'event-details-desc',
+  'event-details-name',
+  'name="name"',
+  'event-details-date',
+  'name="eventDate"',
+  'event-details-venue',
+  'name="venueName"',
+], 'Activity creation and editing must happen inside a focused dialog with labelled fields');
+
+assertExcludes(eventManagerSource, [
+  'className="event-manager__create"',
+  'aria-label="活動名稱"',
+  'aria-label="活動日期"',
+  'aria-label="活動場地"',
+], 'Activity create fields must not be exposed in the top activity bar');
 
 console.log('Phase 3 multi-activity smoke passed.');

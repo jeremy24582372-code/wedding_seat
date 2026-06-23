@@ -188,6 +188,12 @@ export function usePersistedSeatingStore({ adapter = localFirstPersistenceAdapte
     }));
   }, [adapter, runEventOperation]);
 
+  const updateEvent = useCallback((eventId = currentEvent?.id, input = {}) => {
+    if (!adapter.updateEvent) throw new Error('目前的持久化 adapter 不支援編輯活動');
+    if (!eventId) throw new Error('缺少要編輯的活動 ID');
+    return runEventOperation('update-event', () => adapter.updateEvent(eventId, input));
+  }, [adapter, currentEvent, runEventOperation]);
+
   const switchEvent = useCallback(async (eventId) => {
     if (!adapter.switchEvent) throw new Error('目前的持久化 adapter 不支援切換活動');
     if (!eventId) throw new Error('缺少活動 ID');
@@ -235,6 +241,7 @@ export function usePersistedSeatingStore({ adapter = localFirstPersistenceAdapte
     events,
     currentEvent,
     createEvent,
+    updateEvent,
     switchEvent,
     duplicateEvent,
     deleteEvent,

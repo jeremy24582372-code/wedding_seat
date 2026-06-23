@@ -50,6 +50,7 @@ export default function App() {
     events,
     currentEvent,
     createEvent,
+    updateEvent,
     switchEvent,
     duplicateEvent,
     deleteEvent,
@@ -172,6 +173,7 @@ export default function App() {
     requestConfirm,
     toast,
     workspaceSettings,
+    currentEvent,
     onPortableSnapshotExported: handlePortableSnapshotExported,
   });
 
@@ -199,6 +201,17 @@ export default function App() {
       throw error;
     }
   }, [clearHistory, createEvent, toast]);
+
+  const handleUpdateEvent = useCallback(async (eventId, eventInput) => {
+    try {
+      const result = await updateEvent(eventId, eventInput);
+      toast.success(`已更新活動「${result.event?.name ?? eventInput.name ?? '目前活動'}」`);
+      return result;
+    } catch (error) {
+      toast.error(`編輯活動失敗：${error.message ?? '未知錯誤'}`);
+      throw error;
+    }
+  }, [toast, updateEvent]);
 
   const handleSwitchEvent = useCallback(async (eventId) => {
     try {
@@ -472,6 +485,8 @@ export default function App() {
         <AutoSeatRulesModal
           initialRules={state.seatingRules}
           preview={autoSeatPreview}
+          canvasWidth={workspaceSettings.floorPlan.canvasWidth}
+          canvasHeight={workspaceSettings.floorPlan.canvasHeight}
           onPreview={handleCreateAutoSeatPreview}
           onApply={handleApplyAutoSeatPreview}
           onDraftChange={clearAutoSeatPreview}
@@ -485,6 +500,8 @@ export default function App() {
           mode={floorExportMode}
           settings={workspaceSettings.floorDesignExport}
           coupleNames={workspaceSettings.coupleNames}
+          canvasWidth={workspaceSettings.floorPlan.canvasWidth}
+          canvasHeight={workspaceSettings.floorPlan.canvasHeight}
           onSettingsChange={updateFloorDesignExportSettings}
           onClose={() => setFloorExportMode(null)}
         />
@@ -538,6 +555,7 @@ export default function App() {
             events={events}
             currentEvent={currentEvent}
             onCreateEvent={handleCreateEvent}
+            onUpdateEvent={handleUpdateEvent}
             onSwitchEvent={handleSwitchEvent}
             onDuplicateEvent={handleDuplicateEvent}
             onDeleteEvent={handleDeleteEvent}

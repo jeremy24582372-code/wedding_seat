@@ -47,6 +47,8 @@ export default function FloorDesignExportModal({
   mode = 'pdf',
   settings = DEFAULT_FLOOR_DESIGN_EXPORT_SETTINGS,
   coupleNames,
+  canvasWidth,
+  canvasHeight,
   onSettingsChange = () => {},
   onClose,
 }) {
@@ -94,6 +96,8 @@ export default function FloorDesignExportModal({
     guestNameFontScale: settings.guestNameFontScale,
     showTableOccupancy: settings.showTableOccupancy,
     labelOverrides: overrides,
+    canvasWidth,
+    canvasHeight,
   });
 
   const buildArtifact = (date, settings, overrides = {}) => buildFloorDesignSvgExport(state, {
@@ -166,6 +170,8 @@ export default function FloorDesignExportModal({
           guestNameFontScale: preview.settings.guestNameFontScale,
           showTableOccupancy: preview.settings.showTableOccupancy,
           labelOverrides,
+          canvasWidth,
+          canvasHeight,
         },
       };
 

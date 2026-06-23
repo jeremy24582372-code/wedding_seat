@@ -196,6 +196,8 @@ function assertStatePartition(state, label) {
       guidesEnabled: true,
       tablesLocked: true,
       gridSize: 40,
+      canvasWidth: 1850,
+      canvasHeight: 2400,
     },
     floorDesignExport: {
       layoutMode: 'source-position',

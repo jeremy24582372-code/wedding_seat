@@ -108,7 +108,6 @@ export function useFloorPlanTableDrag({
   canvasHeight: controlledCanvasHeight,
   onSnapEnabledChange,
   onGuidesEnabledChange,
-  onGridSizeChange,
 }) {
   const canvasW = Number.isFinite(controlledCanvasWidth) ? controlledCanvasWidth : DEFAULT_CANVAS_WIDTH;
   const canvasH = Number.isFinite(controlledCanvasHeight) ? controlledCanvasHeight : DEFAULT_CANVAS_HEIGHT;
@@ -265,7 +264,7 @@ export function useFloorPlanTableDrag({
 
     setGuides(guidesEnabled ? { h: hGuides, v: vGuides } : { h: [], v: [] });
     setLivePos({ x: finalX, y: finalY });
-  }, [gridSize, guidesEnabled, positions, snapEnabled, tables, zoom]);
+  }, [canvasH, canvasW, gridSize, guidesEnabled, positions, snapEnabled, tables, zoom]);
 
   const handleTableDragEnd = useCallback((event) => {
     if (!tableDrag.current) return;
@@ -305,7 +304,7 @@ export function useFloorPlanTableDrag({
       x: tableOrigin.x + livePos.x - primaryOrigin.x,
       y: tableOrigin.y + livePos.y - primaryOrigin.y,
     }, canvasW, canvasH);
-  }, [dragGroupState, dragOriginalsState, draggingTableId, livePos]);
+  }, [canvasH, canvasW, dragGroupState, dragOriginalsState, draggingTableId, livePos]);
 
   return {
     guides,

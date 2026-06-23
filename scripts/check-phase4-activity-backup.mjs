@@ -124,6 +124,7 @@ assertIncludes(useExportSource, [
 ], 'useExport must include current activity metadata in portable backups');
 
 assertIncludes(appSource, [
+  'currentEvent,',
   'buildSnapshotImportConfirmConfig(portableSnapshot, currentEvent)',
   "secondaryLabel: '覆蓋目前活動'",
   "confirmLabel: '建立新活動'",

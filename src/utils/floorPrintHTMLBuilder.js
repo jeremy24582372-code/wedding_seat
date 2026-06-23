@@ -1,6 +1,6 @@
 import {
-  CANVAS_HEIGHT,
-  CANVAS_WIDTH,
+  DEFAULT_CANVAS_HEIGHT,
+  DEFAULT_CANVAS_WIDTH,
   buildCategoryOptions,
   defaultTablePosition,
   getCategoryVisual,
@@ -33,7 +33,9 @@ export function buildFloorPrintHTML(state, options = {}) {
   return buildWeddingFloorPrintHTML(state, options);
 }
 
-export function buildLegacyFloorPrintHTML(state) {
+export function buildLegacyFloorPrintHTML(state, options = {}) {
+  const CANVAS_WIDTH = options.canvasWidth ?? DEFAULT_CANVAS_WIDTH;
+  const CANVAS_HEIGHT = options.canvasHeight ?? DEFAULT_CANVAS_HEIGHT;
   const date = formatExportDate();
   const guests = state?.guests ?? [];
   const tables = state?.tables ?? [];
