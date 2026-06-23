@@ -8,6 +8,7 @@
     "enabled": true
   },
   "vars": {
+    "VITE_BASE_PATH": "/",
     "PUBLIC_BASE_URL": "https://wedding-seat.pages.dev",
     "ECPAY_STAGE": "true"
   }
