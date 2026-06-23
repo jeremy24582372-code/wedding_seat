@@ -468,6 +468,62 @@
   outline: none;
 }
 
+/* ── Venue label editing wrapper ── */
+.floor-plan__venue-label-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+}
+
+.floor-plan__venue-label-wrap--editing {
+  z-index: 2;
+}
+
+.floor-plan__venue-label-actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.floor-plan__venue-label-btn {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-card);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.floor-plan__venue-label-btn--confirm {
+  color: #2f9e44;
+  border-color: #2f9e44;
+}
+
+.floor-plan__venue-label-btn--confirm:hover {
+  background: #2f9e44;
+  color: white;
+}
+
+.floor-plan__venue-label-btn--cancel {
+  color: var(--color-text-muted);
+}
+
+.floor-plan__venue-label-btn--cancel:hover {
+  background: var(--color-danger);
+  border-color: var(--color-danger);
+  color: white;
+}
+
 
 
 
@@ -506,6 +562,146 @@
   border-color: var(--color-border-light);
   color: var(--color-text-primary);
   background: var(--color-bg-card-hover);
+}
+
+/* ── Venue element resize handles (4 corners) ── */
+.floor-plan__venue-resize-handle {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: var(--color-accent);
+  border: 1.5px solid var(--color-bg-surface);
+  border-radius: 2px;
+  z-index: 4;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+  touch-action: none;
+}
+
+.floor-plan__venue-element:hover .floor-plan__venue-resize-handle,
+.floor-plan__venue-element--resizing .floor-plan__venue-resize-handle {
+  opacity: 1;
+}
+
+.floor-plan__venue-resize-handle--nw {
+  top: -5px;
+  left: -5px;
+  cursor: nwse-resize;
+}
+
+.floor-plan__venue-resize-handle--ne {
+  top: -5px;
+  right: -5px;
+  cursor: nesw-resize;
+}
+
+.floor-plan__venue-resize-handle--sw {
+  bottom: -5px;
+  left: -5px;
+  cursor: nesw-resize;
+}
+
+.floor-plan__venue-resize-handle--se {
+  bottom: -5px;
+  right: -5px;
+  cursor: nwse-resize;
+}
+
+/* ── Venue element rotate handle (top center) ── */
+.floor-plan__venue-rotate-handle {
+  position: absolute;
+  top: -32px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 4;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+  cursor: grab;
+  touch-action: none;
+}
+
+.floor-plan__venue-element:hover .floor-plan__venue-rotate-handle,
+.floor-plan__venue-element--rotating .floor-plan__venue-rotate-handle {
+  opacity: 1;
+}
+
+.floor-plan__venue-rotate-handle:active {
+  cursor: grabbing;
+}
+
+.floor-plan__venue-rotate-line {
+  display: block;
+  width: 1.5px;
+  height: 12px;
+  background: var(--color-accent);
+  opacity: 0.6;
+}
+
+.floor-plan__venue-rotate-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  color: var(--color-text-inverse);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 1px 4px oklch(40% 0.04 75 / 0.24);
+}
+
+/* ── Rotation badge (shows during rotate) ── */
+.floor-plan__venue-rotation-badge {
+  position: absolute;
+  top: -48px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  background: var(--color-accent);
+  color: var(--color-text-inverse);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--radius-full);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 10;
+  box-shadow: 0 2px 6px oklch(40% 0.04 75 / 0.22);
+}
+
+/* ── Size badge (shows during resize) ── */
+.floor-plan__venue-size-badge {
+  position: absolute;
+  bottom: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* ── Resizing / rotating state ── */
+.floor-plan__venue-element--resizing {
+  z-index: 5;
+  box-shadow: 0 0 0 1.5px var(--color-accent), var(--shadow-card-hover);
+}
+
+.floor-plan__venue-element--rotating {
+  z-index: 5;
+  box-shadow: 0 0 0 1.5px var(--color-accent), var(--shadow-card-hover);
 }
 
 /* ── Table wrapper (positioned absolutely on canvas) ── */

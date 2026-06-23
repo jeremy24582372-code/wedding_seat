@@ -666,6 +666,7 @@ function buildVenueElement(input = {}) {
   const type = String(input.type ?? 'custom').trim() || 'custom';
   const index = Number.isInteger(input.index) ? input.index : 0;
   const defaults = getVenueElementDefaults(type, index);
+  const rawRotation = Number(input.rotation);
   return {
     id: input.id ?? uuidv4(),
     type,
@@ -674,6 +675,7 @@ function buildVenueElement(input = {}) {
     y: clampVenueNumber(input.y, 0, 6000, defaults.y),
     width: clampVenueNumber(input.width, 48, 1200, defaults.width),
     height: clampVenueNumber(input.height, 32, 800, defaults.height),
+    rotation: Number.isFinite(rawRotation) ? ((rawRotation % 360) + 360) % 360 : 0,
     locked: input.locked === true,
   };
 }
@@ -685,6 +687,7 @@ function normalizeVenueElementPatch(element, patch) {
     id: element.id,
     type: patch.type !== undefined ? patch.type : element.type,
     label: patch.label !== undefined ? patch.label : element.label,
+    rotation: patch.rotation !== undefined ? patch.rotation : element.rotation,
     locked: patch.locked !== undefined ? patch.locked === true : element.locked === true,
   });
 }
@@ -692,11 +695,11 @@ function normalizeVenueElementPatch(element, patch) {
 function getVenueElementDefaults(type, index = 0) {
   const offset = (index % 8) * 24;
   const presets = {
-    stage: { label: '舞台', width: 280, height: 64, x: 785, y: 28 },
+    stage: { label: '方形', width: 280, height: 64, x: 785, y: 28 },
     entrance: { label: '入口', width: 140, height: 56, x: 80 + offset, y: 1840 + offset },
     photo: { label: '拍照區', width: 180, height: 72, x: 1180 + offset, y: 140 + offset },
     service: { label: '服務台', width: 160, height: 64, x: 120 + offset, y: 150 + offset },
-    pillar: { label: '柱位', width: 80, height: 80, x: 860 + offset, y: 520 + offset },
+    pillar: { label: '圓形', width: 80, height: 80, x: 860 + offset, y: 520 + offset },
     custom: { label: '場地元素', width: 160, height: 64, x: 160 + offset, y: 240 + offset },
   };
   return presets[type] ?? presets.custom;

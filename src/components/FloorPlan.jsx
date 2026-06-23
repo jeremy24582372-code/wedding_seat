@@ -67,6 +67,10 @@ export default function FloorPlan({
   const renameInputRef = useRef(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [venueDrag, setVenueDrag] = useState(null);
+  const [venueResize, setVenueResize] = useState(null);
+  const [venueRotate, setVenueRotate] = useState(null);
+  const [editingVenueId, setEditingVenueId] = useState(null);
+  const [venueLabelDraft, setVenueLabelDraft] = useState('');
 
   // Resolve position: use stored or compute default
   const getPos = useCallback((table, index) => {
@@ -205,6 +209,156 @@ export default function FloorPlan({
 
     setVenueDrag(null);
   }, [canvasHeight, canvasWidth, onUpdateVenueElement, venueDrag]);
+
+  // ── Venue element resize ──────────────────────────────────
+  const handleVenueResizeStart = useCallback((event, element, corner) => {
+    if (element.locked) return;
+    event.stopPropagation();
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    setVenueResize({
+      id: element.id,
+      corner,
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startX: element.x ?? 0,
+      startY: element.y ?? 0,
+      startWidth: element.width ?? 160,
+      startHeight: element.height ?? 64,
+      rotation: element.rotation ?? 0,
+    });
+  }, []);
+
+  const handleVenueResizeMove = useCallback((event) => {
+    if (!venueResize || venueResize.pointerId !== event.pointerId) return;
+    event.stopPropagation();
+    const dx = (event.clientX - venueResize.startClientX) / zoom;
+    const dy = (event.clientY - venueResize.startClientY) / zoom;
+
+    // Rotate the mouse delta into the element's local coordinate system
+    const rad = -(venueResize.rotation ?? 0) * Math.PI / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const ldx = dx * cos - dy * sin;
+    const ldy = dx * sin + dy * cos;
+
+    const { corner, startWidth, startHeight, startX, startY } = venueResize;
+    let nextWidth = startWidth;
+    let nextHeight = startHeight;
+    let nextX = startX;
+    let nextY = startY;
+
+    if (corner === 'se') {
+      nextWidth = Math.max(48, Math.min(1200, startWidth + ldx));
+      nextHeight = Math.max(32, Math.min(800, startHeight + ldy));
+    } else if (corner === 'sw') {
+      nextWidth = Math.max(48, Math.min(1200, startWidth - ldx));
+      nextHeight = Math.max(32, Math.min(800, startHeight + ldy));
+      nextX = startX + dx - (nextWidth - startWidth) * Math.cos((venueResize.rotation ?? 0) * Math.PI / 180) * -1 + dx;
+      // For simplicity, anchor at center for non-SE corners
+      const wDelta = startWidth - nextWidth;
+      const rotRad = (venueResize.rotation ?? 0) * Math.PI / 180;
+      nextX = startX + wDelta * Math.cos(rotRad);
+      nextY = startY + wDelta * Math.sin(rotRad);
+    } else if (corner === 'ne') {
+      nextWidth = Math.max(48, Math.min(1200, startWidth + ldx));
+      nextHeight = Math.max(32, Math.min(800, startHeight - ldy));
+      const hDelta = startHeight - nextHeight;
+      const rotRad = (venueResize.rotation ?? 0) * Math.PI / 180;
+      nextX = startX - hDelta * Math.sin(rotRad);
+      nextY = startY + hDelta * Math.cos(rotRad);
+    } else if (corner === 'nw') {
+      nextWidth = Math.max(48, Math.min(1200, startWidth - ldx));
+      nextHeight = Math.max(32, Math.min(800, startHeight - ldy));
+      const wDelta = startWidth - nextWidth;
+      const hDelta = startHeight - nextHeight;
+      const rotRad = (venueResize.rotation ?? 0) * Math.PI / 180;
+      nextX = startX + wDelta * Math.cos(rotRad) - hDelta * Math.sin(rotRad);
+      nextY = startY + wDelta * Math.sin(rotRad) + hDelta * Math.cos(rotRad);
+    }
+
+    setVenueResize(current => {
+      if (!current || current.pointerId !== event.pointerId) return current;
+      return { ...current, currentWidth: nextWidth, currentHeight: nextHeight, currentX: nextX, currentY: nextY };
+    });
+  }, [venueResize, zoom]);
+
+  const handleVenueResizeUp = useCallback((event) => {
+    if (!venueResize || venueResize.pointerId !== event.pointerId) return;
+    event.stopPropagation();
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+
+    const finalWidth = Math.round(venueResize.currentWidth ?? venueResize.startWidth);
+    const finalHeight = Math.round(venueResize.currentHeight ?? venueResize.startHeight);
+    const finalX = Math.round(venueResize.currentX ?? venueResize.startX);
+    const finalY = Math.round(venueResize.currentY ?? venueResize.startY);
+
+    if (finalWidth !== venueResize.startWidth || finalHeight !== venueResize.startHeight
+        || finalX !== venueResize.startX || finalY !== venueResize.startY) {
+      onUpdateVenueElement?.(venueResize.id, { width: finalWidth, height: finalHeight, x: finalX, y: finalY });
+    }
+    setVenueResize(null);
+  }, [onUpdateVenueElement, venueResize]);
+
+  // ── Venue element rotate ──────────────────────────────────
+  const handleVenueRotateStart = useCallback((event, element) => {
+    if (element.locked) return;
+    event.stopPropagation();
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    // compute element center in viewport coordinates
+    const elX = element.x ?? 0;
+    const elY = element.y ?? 0;
+    const elW = element.width ?? 160;
+    const elH = element.height ?? 64;
+    setVenueRotate({
+      id: element.id,
+      pointerId: event.pointerId,
+      centerX: elX + elW / 2,
+      centerY: elY + elH / 2,
+      startRotation: element.rotation ?? 0,
+      currentRotation: element.rotation ?? 0,
+    });
+  }, []);
+
+  const handleVenueRotateMove = useCallback((event) => {
+    if (!venueRotate || venueRotate.pointerId !== event.pointerId) return;
+    event.stopPropagation();
+
+    // Get pointer position in canvas coordinates
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const scrollLeft = viewportRef.current?.scrollLeft ?? 0;
+    const scrollTop = viewportRef.current?.scrollTop ?? 0;
+    const canvasX = (event.clientX - rect.left + scrollLeft) / zoom;
+    const canvasY = (event.clientY - rect.top + scrollTop) / zoom;
+
+    const angleDeg = Math.atan2(canvasY - venueRotate.centerY, canvasX - venueRotate.centerX) * 180 / Math.PI + 90;
+    let nextRotation = ((angleDeg % 360) + 360) % 360;
+
+    // Shift key: snap to 15° increments
+    if (event.shiftKey) {
+      nextRotation = Math.round(nextRotation / 15) * 15;
+    }
+
+    setVenueRotate(current => {
+      if (!current || current.pointerId !== event.pointerId) return current;
+      return { ...current, currentRotation: nextRotation };
+    });
+  }, [venueRotate, zoom, viewportRef]);
+
+  const handleVenueRotateUp = useCallback((event) => {
+    if (!venueRotate || venueRotate.pointerId !== event.pointerId) return;
+    event.stopPropagation();
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+
+    const finalRotation = Math.round(venueRotate.currentRotation ?? venueRotate.startRotation);
+    if (finalRotation !== venueRotate.startRotation) {
+      onUpdateVenueElement?.(venueRotate.id, { rotation: finalRotation });
+    }
+    setVenueRotate(null);
+  }, [onUpdateVenueElement, venueRotate]);
 
   const selectedTableCount = tables.reduce(
     (count, table) => count + (selectedTableIds.has(table.id) ? 1 : 0),
@@ -509,6 +663,20 @@ export default function FloorPlan({
             const liveVenuePosition = venueDrag?.id === element.id
               ? { x: venueDrag.currentX ?? element.x, y: venueDrag.currentY ?? element.y }
               : null;
+            const liveResizeSize = venueResize?.id === element.id
+              ? { width: venueResize.currentWidth ?? element.width, height: venueResize.currentHeight ?? element.height, x: venueResize.currentX ?? element.x, y: venueResize.currentY ?? element.y }
+              : null;
+            const liveRotation = venueRotate?.id === element.id
+              ? venueRotate.currentRotation
+              : null;
+
+            const displayX = liveResizeSize?.x ?? liveVenuePosition?.x ?? element.x;
+            const displayY = liveResizeSize?.y ?? liveVenuePosition?.y ?? element.y;
+            const displayW = liveResizeSize?.width ?? element.width;
+            const displayH = liveResizeSize?.height ?? element.height;
+            const displayRotation = liveRotation ?? element.rotation ?? 0;
+            const isResizing = venueResize?.id === element.id;
+            const isRotating = venueRotate?.id === element.id;
 
             return (
               <div
@@ -518,12 +686,16 @@ export default function FloorPlan({
                   'floor-plan__venue-element--' + (element.type ?? 'custom'),
                   element.locked ? 'floor-plan__venue-element--locked' : '',
                   venueDrag?.id === element.id ? 'floor-plan__venue-element--dragging' : '',
+                  isResizing ? 'floor-plan__venue-element--resizing' : '',
+                  isRotating ? 'floor-plan__venue-element--rotating' : '',
                 ].filter(Boolean).join(' ')}
                 style={{
-                  left: liveVenuePosition?.x ?? element.x,
-                  top: liveVenuePosition?.y ?? element.y,
-                  width: element.width,
-                  height: element.height,
+                  left: displayX,
+                  top: displayY,
+                  width: displayW,
+                  height: displayH,
+                  transform: displayRotation ? `rotate(${displayRotation}deg)` : undefined,
+                  transformOrigin: 'center center',
                 }}
                 onPointerDown={event => handleVenuePointerDown(event, element)}
                 onPointerMove={handleVenuePointerMove}
@@ -531,15 +703,72 @@ export default function FloorPlan({
                 onPointerCancel={handleVenuePointerUp}
                 title={element.locked ? '場地元素已鎖定' : '拖曳移動場地元素'}
               >
-              <input
-                key={element.id + ':label:' + element.label}
-                className="floor-plan__venue-label"
-                defaultValue={element.label}
-                disabled={element.locked}
-                onPointerDown={event => event.stopPropagation()}
-                onBlur={event => onUpdateVenueElement?.(element.id, { label: event.currentTarget.value })}
-                aria-label="場地元素名稱"
-              />
+              <div className={`floor-plan__venue-label-wrap${editingVenueId === element.id ? ' floor-plan__venue-label-wrap--editing' : ''}`}>
+                <input
+                  key={element.id + ':label:' + element.label}
+                  className="floor-plan__venue-label"
+                  value={editingVenueId === element.id ? venueLabelDraft : element.label}
+                  disabled={element.locked}
+                  onPointerDown={event => event.stopPropagation()}
+                  onFocus={() => { setEditingVenueId(element.id); setVenueLabelDraft(element.label); }}
+                  onChange={event => { if (editingVenueId === element.id) setVenueLabelDraft(event.target.value); }}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter') { event.preventDefault(); onUpdateVenueElement?.(element.id, { label: venueLabelDraft }); setEditingVenueId(null); }
+                    if (event.key === 'Escape') { event.preventDefault(); setEditingVenueId(null); }
+                  }}
+                  aria-label="場地元素名稱"
+                />
+                {editingVenueId === element.id && (
+                  <div className="floor-plan__venue-label-actions" onPointerDown={event => event.stopPropagation()}>
+                    <button type="button" className="floor-plan__venue-label-btn floor-plan__venue-label-btn--confirm" onClick={() => { onUpdateVenueElement?.(element.id, { label: venueLabelDraft }); setEditingVenueId(null); }} title="確認" aria-label="確認修改名稱">✓</button>
+                    <button type="button" className="floor-plan__venue-label-btn floor-plan__venue-label-btn--cancel" onClick={() => setEditingVenueId(null)} title="取消" aria-label="取消修改名稱">✕</button>
+                  </div>
+                )}
+              </div>
+
+              {/* ── Rotation badge ── */}
+              {isRotating && (
+                <div className="floor-plan__venue-rotation-badge" aria-live="polite">
+                  {Math.round(displayRotation)}°
+                </div>
+              )}
+
+              {/* ── Size badge while resizing ── */}
+              {isResizing && (
+                <div className="floor-plan__venue-size-badge" aria-live="polite">
+                  {Math.round(displayW)}×{Math.round(displayH)}
+                </div>
+              )}
+
+              {/* ── Rotate handle ── */}
+              {!element.locked && (
+                <div
+                  className="floor-plan__venue-rotate-handle"
+                  onPointerDown={event => handleVenueRotateStart(event, element)}
+                  onPointerMove={handleVenueRotateMove}
+                  onPointerUp={handleVenueRotateUp}
+                  onPointerCancel={handleVenueRotateUp}
+                  title="拖曳旋轉（按住 Shift 吸附 15°）"
+                  aria-label="旋轉場地元素"
+                >
+                  <span className="floor-plan__venue-rotate-line" aria-hidden="true" />
+                  <span className="floor-plan__venue-rotate-icon" aria-hidden="true">↻</span>
+                </div>
+              )}
+
+              {/* ── Resize handles (4 corners) ── */}
+              {!element.locked && ['nw', 'ne', 'sw', 'se'].map(corner => (
+                <div
+                  key={corner}
+                  className={`floor-plan__venue-resize-handle floor-plan__venue-resize-handle--${corner}`}
+                  onPointerDown={event => handleVenueResizeStart(event, element, corner)}
+                  onPointerMove={handleVenueResizeMove}
+                  onPointerUp={handleVenueResizeUp}
+                  onPointerCancel={handleVenueResizeUp}
+                  title="拖曳調整大小"
+                  aria-label={`從${corner}角調整大小`}
+                />
+              ))}
 
               <div className="floor-plan__venue-actions" onPointerDown={event => event.stopPropagation()}>
                 <button type="button" onClick={() => onUpdateVenueElement?.(element.id, { locked: !element.locked })}>
@@ -548,6 +777,11 @@ export default function FloorPlan({
                 <button type="button" onClick={() => onDuplicateVenueElement?.(element.id)} disabled={!onDuplicateVenueElement}>
                   複製
                 </button>
+                {(element.rotation ?? 0) !== 0 && (
+                  <button type="button" onClick={() => onUpdateVenueElement?.(element.id, { rotation: 0 })} disabled={element.locked}>
+                    重置
+                  </button>
+                )}
                 <button type="button" onClick={() => onRemoveVenueElement?.(element.id)} disabled={element.locked || !onRemoveVenueElement}>
                   刪除
                 </button>

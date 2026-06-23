@@ -158,6 +158,7 @@ function normalizeVenueElements(value) {
       const y = Number(element?.y);
       const width = Number(element?.width);
       const height = Number(element?.height);
+      const rotation = Number(element?.rotation);
       return {
         ...element,
         id,
@@ -167,6 +168,7 @@ function normalizeVenueElements(value) {
         y: Number.isFinite(y) ? y : 120,
         width: Number.isFinite(width) && width > 0 ? width : 160,
         height: Number.isFinite(height) && height > 0 ? height : 64,
+        rotation: Number.isFinite(rotation) ? ((rotation % 360) + 360) % 360 : 0,
         locked: element?.locked === true,
       };
     });

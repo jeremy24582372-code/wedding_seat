@@ -32,12 +32,8 @@ export const TABLE_TYPES = [
 ];
 
 export const VENUE_ELEMENT_TYPES = [
-  { id: 'stage', label: '舞台' },
-  { id: 'entrance', label: '入口' },
-  { id: 'photo', label: '拍照區' },
-  { id: 'service', label: '服務台' },
-  { id: 'pillar', label: '柱位' },
-  { id: 'custom', label: '自訂' },
+  { id: 'stage', label: '方形' },
+  { id: 'pillar', label: '圓形' },
 ];
 
 export const TABLE_TYPE_IDS = new Set(TABLE_TYPES.map(type => type.id));
