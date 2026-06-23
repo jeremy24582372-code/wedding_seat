@@ -1,11 +1,12 @@
-import { MAX_SEATS, normalizeCategory } from './constants.js';
+import { DEFAULT_TABLE_CAPACITY, normalizeCategory, normalizeTableCapacity } from './constants.js';
 
-export function emptySeats() {
-  return Array(MAX_SEATS).fill(null);
+export function emptySeats(capacity = DEFAULT_TABLE_CAPACITY) {
+  return Array(normalizeTableCapacity(capacity)).fill(null);
 }
 
-export function normalizeSeatArray(guestIds = []) {
-  return Array.from({ length: MAX_SEATS }, (_, index) => guestIds?.[index] ?? null);
+export function normalizeSeatArray(guestIds = [], capacity = DEFAULT_TABLE_CAPACITY) {
+  const normalizedCapacity = normalizeTableCapacity(capacity);
+  return Array.from({ length: normalizedCapacity }, (_, index) => guestIds?.[index] ?? null);
 }
 
 export function deriveGuestTableState(guests = [], tables = [], options = {}) {

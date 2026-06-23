@@ -1,4 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import * as XLSX from 'xlsx';
 import {
   PASTE_IMPORT_COLUMNS,
   createBlankDraftGuestRow,
@@ -7,18 +8,23 @@ import {
 } from '../utils/pastedGuestRows.js';
 import './ImportGuestsModal.css';
 
-const REQUIRED_FIELD_SUMMARY = '姓名 / 關係分類 / 桌次 / 人數';
+const REQUIRED_FIELD_SUMMARY = '姓名 / 關係分類 / 桌次(可留空白) / 人數';
 const MIN_GRID_ROWS = 50;
 const BLANK_ROWS_TO_APPEND = 10;
 const REMOVE_ROWS_COUNT = 10;
 const SHEETS_URL_STORAGE_KEY = 'wedding-seating.googleSheetsUrl';
+const PUBLIC_GOOGLE_SHEETS_URL_STORAGE_KEY = 'wedding-seating.publicGoogleSheetsUrl';
+const SAMPLE_DRAFT_ROWS = [
+  { name: '王小明', category: '新郎親友', tableLabel: '', headcount: '1' },
+  { name: '陳美華', category: '新娘親友', tableLabel: '3桌', headcount: '2' },
+  { name: '林家代表', category: '共同朋友', tableLabel: '', headcount: '4' },
+];
 
 function getInitialSheetsUrl() {
-  const envUrl = String(import.meta.env.VITE_SHEETS_URL ?? '').trim();
   try {
-    return localStorage.getItem(SHEETS_URL_STORAGE_KEY) || envUrl;
+    return localStorage.getItem(SHEETS_URL_STORAGE_KEY) || '';
   } catch {
-    return envUrl;
+    return '';
   }
 }
 
@@ -34,7 +40,26 @@ function persistSheetsUrl(url) {
     return false;
   }
 }
+function getInitialPublicGoogleSheetsUrl() {
+  try {
+    return localStorage.getItem(PUBLIC_GOOGLE_SHEETS_URL_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
 
+function persistPublicGoogleSheetsUrl(url) {
+  try {
+    if (url) {
+      localStorage.setItem(PUBLIC_GOOGLE_SHEETS_URL_STORAGE_KEY, url);
+    } else {
+      localStorage.removeItem(PUBLIC_GOOGLE_SHEETS_URL_STORAGE_KEY);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 function validateSheetsUrl(url) {
   const value = String(url ?? '').trim();
   if (!value) return '請填入 Google Apps Script Web App URL。';
@@ -48,6 +73,14 @@ function validateSheetsUrl(url) {
   } catch {
     return '網址格式不正確，請貼上完整的 Google Apps Script Web App URL。';
   }
+}
+function validatePublicGoogleSheetsUrl(url) {
+  const message = validateSheetsUrl(url);
+  if (!message) return '';
+  if (message === '請填入 Google Apps Script Web App URL。') {
+    return '請填入公開 Google Sheets URL。';
+  }
+  return message.replace('Google Apps Script Web App URL', '公開 Google Sheets URL');
 }
 
 function createBlankDraftRows(count) {
@@ -124,12 +157,17 @@ export default function ImportGuestsModal({
   const descId = useId();
   const panelRef = useRef(null);
   const firstCellRef = useRef(null);
+  const fileInputRef = useRef(null);
   const activeRowIndexRef = useRef(0);
   const [draftRows, setDraftRows] = useState(() => createBlankDraftRows(MIN_GRID_ROWS));
   const [pasteHasHeader, setPasteHasHeader] = useState(false);
   const [sheetUrl, setSheetUrl] = useState(getInitialSheetsUrl);
+  const [csvUrl, setCsvUrl] = useState(getInitialPublicGoogleSheetsUrl);
   const [error, setError] = useState('');
   const [sheetsMessage, setSheetsMessage] = useState('');
+  const [fileMessage, setFileMessage] = useState('');
+  const [draftSource, setDraftSource] = useState(null);
+  const [externalImportBusy, setExternalImportBusy] = useState(false);
   const [selectedRows, setSelectedRows] = useState(() => new Set());
 
   const deferredDraftRows = useDeferredValue(draftRows);
@@ -188,6 +226,17 @@ export default function ImportGuestsModal({
       });
       return nextRows;
     });
+    setError('');
+  };
+
+  const applySampleRows = () => {
+    setDraftRows(rows => ensureMinimumDraftRows([
+      ...SAMPLE_DRAFT_ROWS,
+      ...rows.slice(SAMPLE_DRAFT_ROWS.length),
+    ]));
+    setPasteHasHeader(false);
+    setDraftSource({ sourceType: 'sample', sourceName: '範例資料', sourceRowCount: SAMPLE_DRAFT_ROWS.length });
+    setSelectedRows(new Set());
     setError('');
   };
 
@@ -260,6 +309,7 @@ export default function ImportGuestsModal({
 
     setDraftRows(rows => overlayDraftRows(rows, parsed.draftRows, activeRowIndexRef.current));
     setPasteHasHeader(parsed.hasHeader);
+    setDraftSource({ sourceType: 'manual-paste', sourceName: '手動貼上', sourceRowCount: parsed.draftRows.length });
     setError('');
   };
 
@@ -274,6 +324,83 @@ export default function ImportGuestsModal({
     const saved = persistSheetsUrl(url);
     setSheetsMessage(saved ? '已儲存此網址。' : '此瀏覽器無法儲存網址，但本次仍可用此網址匯入。');
     return true;
+  };
+
+  const loadRowsFromText = (text, sourceType, sourceName) => {
+    const parsed = parsePastedGuestRows(text);
+    if (parsed.draftRows.length === 0) {
+      setFileMessage('找不到可辨識的資料列。');
+      return false;
+    }
+
+    const rowsToPreview = normalizePastedGuestDraftRows(parsed.draftRows);
+    if (rowsToPreview.length === 0) {
+      setFileMessage('找不到可匯入的姓名；請確認「姓名」欄有資料。');
+      return false;
+    }
+
+    setDraftRows(ensureMinimumDraftRows(parsed.draftRows, Math.max(MIN_GRID_ROWS, parsed.draftRows.length + BLANK_ROWS_TO_APPEND)));
+    setSelectedRows(new Set());
+    setPasteHasHeader(parsed.hasHeader);
+    setDraftSource({ sourceType, sourceName, sourceRowCount: parsed.draftRows.length });
+    setFileMessage('已載入 ' + rowsToPreview.length + ' 筆可匯入資料，請在右側表格預覽後再匯入。');
+    return true;
+  };
+
+  const handleSpreadsheetFileChange = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setError('');
+    setFileMessage('');
+    setExternalImportBusy(true);
+    try {
+      const text = await readSpreadsheetFileAsText(file);
+      loadRowsFromText(text, 'spreadsheet-file', file.name);
+    } catch (error) {
+      console.error('[ImportGuestsModal] Spreadsheet file import failed:', error);
+      setFileMessage(error.message ?? '檔案讀取失敗，請改用複製貼上。');
+    } finally {
+      setExternalImportBusy(false);
+    }
+  };
+
+  const handleSavePublicGoogleSheetsUrl = () => {
+    const url = csvUrl.trim();
+    const urlError = validatePublicGoogleSheetsUrl(url);
+    if (urlError) {
+      setFileMessage(urlError);
+      return false;
+    }
+
+    const saved = persistPublicGoogleSheetsUrl(url);
+    setFileMessage(saved ? '已儲存此網址。' : '此瀏覽器無法儲存網址，但本次仍可用此網址匯入。');
+    return true;
+  };
+
+  const handleCsvUrlImport = async () => {
+    const url = csvUrl.trim();
+    const urlError = validatePublicGoogleSheetsUrl(url);
+    if (urlError) {
+      setFileMessage(urlError);
+      return;
+    }
+
+    setError('');
+    setFileMessage('');
+    persistPublicGoogleSheetsUrl(url);
+    setExternalImportBusy(true);
+    try {
+      const response = await fetch(url, { cache: 'no-store' });
+      if (!response.ok) throw new Error('公開 Google Sheets 讀取失敗（HTTP ' + response.status + '）。');
+      loadRowsFromText(await response.text(), 'public-csv-url', url);
+    } catch (error) {
+      console.error('[ImportGuestsModal] Public Google Sheets URL import failed:', error);
+      setFileMessage(error.message ?? '公開 Google Sheets URL 讀取失敗，請確認已發布且允許跨來源讀取。');
+    } finally {
+      setExternalImportBusy(false);
+    }
   };
 
   const handleSheetsImport = async () => {
@@ -306,15 +433,24 @@ export default function ImportGuestsModal({
     }
 
     setError('');
+    const source = draftSource ?? { sourceType: 'manual-paste', sourceName: '手動表格', sourceRowCount: filledDraftRows.length };
     const success = await onImportPaste(rowsToImport, {
-      sourceRowCount: filledDraftRows.length,
-      sourceType: 'manual-paste',
+      sourceRowCount: source.sourceRowCount ?? filledDraftRows.length,
+      sourceType: source.sourceType ?? 'manual-paste',
+      sourceName: source.sourceName,
     });
     if (success) onClose();
   };
 
   return (
     <div className="import-guests-modal" role="presentation" onKeyDown={handleKeyDown}>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".xlsx,.xls,.csv,.tsv,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        onChange={handleSpreadsheetFileChange}
+        hidden
+      />
       <div
         ref={panelRef}
         className="import-guests-modal__panel"
@@ -355,7 +491,7 @@ export default function ImportGuestsModal({
             </dl>
           </section>
 
-          <section className="import-guests-modal__sheets" aria-label="Google Sheets 匯入網址">
+          <section className="import-guests-modal__sheets" aria-label="Google Sheets 與檔案匯入">
             <div className="import-guests-modal__section-head">
               <h3>Google Sheets 匯入</h3>
             </div>
@@ -379,9 +515,41 @@ export default function ImportGuestsModal({
               <button className="btn btn-secondary" type="button" onClick={handleSaveSheetsUrl}>
                 儲存網址
               </button>
-              <button className="btn btn-secondary" type="button" onClick={handleSheetsImport} disabled={importLoading}>
+              <button className="btn btn-secondary" type="button" onClick={handleSheetsImport} disabled={importLoading || externalImportBusy}>
                 {importLoading ? '匯入中…' : '從此網址匯入'}
               </button>
+            </div>
+
+            <div className="import-guests-modal__external-import" aria-label="Excel 與公開 Google Sheets 匯入">
+              <div className="import-guests-modal__section-head">
+                <h3>Excel / CSV</h3>
+              </div>
+              <button className="btn btn-secondary" type="button" onClick={() => fileInputRef.current?.click()} disabled={importLoading || externalImportBusy}>
+                {externalImportBusy ? '讀取中…' : '選擇檔案匯入'}
+              </button>
+              <label className="import-guests-modal__url-field" htmlFor="manual-import-public-google-sheets-url">
+                <span>公開 Google Sheets URL</span>
+                <input
+                  id="manual-import-public-google-sheets-url"
+                  type="url"
+                  value={csvUrl}
+                  onChange={event => {
+                    setCsvUrl(event.target.value);
+                    setFileMessage('');
+                  }}
+                  placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv"
+                  autoComplete="off"
+                />
+              </label>
+              <div className="import-guests-modal__sheets-actions">
+                <button className="btn btn-secondary" type="button" onClick={handleSavePublicGoogleSheetsUrl}>
+                  儲存網址
+                </button>
+                <button className="btn btn-secondary" type="button" onClick={handleCsvUrlImport} disabled={importLoading || externalImportBusy}>
+                  從此網址匯入
+                </button>
+              </div>
+              {fileMessage ? <p className="import-guests-modal__sheets-message" role="status">{fileMessage}</p> : null}
             </div>
           </section>
 
@@ -411,7 +579,10 @@ export default function ImportGuestsModal({
                   ＋ 新增 10 列
                 </button>
                 <button className="btn btn-sm btn-outline" type="button" onClick={removeBlankRows} disabled={draftRows.length <= MIN_GRID_ROWS}>
-                  － 減少資料列
+                  － 減少10列
+                </button>
+                <button className="btn btn-sm btn-outline" type="button" onClick={applySampleRows}>
+                  範例資料
                 </button>
               </div>
               <div className="import-guests-modal__row-toolbar-right">
@@ -508,4 +679,18 @@ export default function ImportGuestsModal({
       </div>
     </div>
   );
+}
+
+async function readSpreadsheetFileAsText(file) {
+  const extension = String(file.name ?? '').split('.').pop()?.toLowerCase();
+  if (extension === 'csv' || extension === 'tsv' || file.type === 'text/csv') {
+    return file.text();
+  }
+
+  const data = await file.arrayBuffer();
+  const workbook = XLSX.read(data, { type: 'array' });
+  const sheetName = workbook.SheetNames[0];
+  if (!sheetName) throw new Error('檔案中沒有工作表。');
+  const sheet = workbook.Sheets[sheetName];
+  return XLSX.utils.sheet_to_csv(sheet, { blankrows: false });
 }

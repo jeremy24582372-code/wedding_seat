@@ -18,10 +18,10 @@ export function useGoogleSheets() {
   const requestInFlightRef = useRef(false);
 
   const fetchGuests = useCallback(async (options = {}) => {
-    const url = String(options.url ?? import.meta.env.VITE_SHEETS_URL ?? '').trim();
+    const url = String(options.url ?? '').trim();
 
     if (!url) {
-      const msg = '尚未設定 Google Apps Script 網址，請在匯入窗格填入網址，或在 .env 檔案中設定 VITE_SHEETS_URL 後重啟開發伺服器';
+      const msg = '尚未設定 Google Apps Script 網址，請在匯入窗格填入網址。';
       setError(msg);
       console.error('[useGoogleSheets]', msg);
       throw new Error(msg);

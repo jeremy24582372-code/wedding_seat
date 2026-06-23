@@ -2,7 +2,7 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import GroupCard from './GroupCard';
 import MetricRail from './MetricRail';
 import PageHeader from './PageHeader';
-import { GROUP_PREFERENCES, findGuestGroupConflicts } from '../utils/guestGroups';
+import { GROUP_PREFERENCES, buildGuestGroupStatsList, findGuestGroupConflicts } from '../utils/guestGroups';
 import './GroupManager.css';
 
 export default function GroupManager({
@@ -37,6 +37,12 @@ export default function GroupManager({
 
   const lockedCount = Object.keys(state.lockedAssignments ?? {}).length;
   const autoGroupCount = (state.guestGroups ?? []).filter(group => group.sourcePartyId).length;
+  const groupStatsById = useMemo(
+    () => new Map(buildGuestGroupStatsList(state).map(item => [item.groupId, item])),
+    [state]
+  );
+  const splitGroupCount = Array.from(groupStatsById.values()).filter(item => item.isSplit).length;
+  const ruleViolationCount = Array.from(groupStatsById.values()).filter(item => item.violatesRule).length;
   const groupConflicts = useMemo(
     () => findGuestGroupConflicts(state.guestGroups ?? [], state.guests ?? []),
     [state.guestGroups, state.guests]
@@ -90,8 +96,8 @@ export default function GroupManager({
         metrics={[
           { label: '群組數', value: (state.guestGroups ?? []).length, note: `${autoGroupCount} 組由人數自動建立` },
           { label: '鎖定座位', value: lockedCount, note: '自動排座不會移動', tone: lockedCount > 0 ? 'accent' : undefined },
-          { label: '同桌優先', value: (state.guestGroups ?? []).filter(group => group.preference === 'same-table').length, note: '會進入自動排座分組' },
-          { label: '分開安排', value: (state.guestGroups ?? []).filter(group => group.preference === 'separate').length, note: '自動排座會避免同桌' },
+          { label: '拆桌群組', value: splitGroupCount, note: '已分散到多桌', tone: splitGroupCount > 0 ? 'accent' : undefined },
+          { label: '規則違反', value: ruleViolationCount, note: '同桌或拆桌下限待修正', tone: ruleViolationCount > 0 ? 'warning' : undefined },
           { label: '群組衝突', value: groupConflicts.length, note: '同一賓客多重歸屬', tone: groupConflicts.length > 0 ? 'warning' : undefined },
         ]}
       />
@@ -186,6 +192,7 @@ export default function GroupManager({
               guestById={guestById}
               tableById={tableById}
               lockedAssignments={state.lockedAssignments ?? {}}
+              stats={groupStatsById.get(group.id)}
               onUpdateGroup={onUpdateGroup}
               onAddMember={onAddGuestToGroup}
               onRemoveGuest={onRemoveGuestFromGroup}

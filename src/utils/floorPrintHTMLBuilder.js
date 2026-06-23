@@ -1,3 +1,5 @@
+import { normalizeTableCapacity } from './constants.js';
+
 import {
   DEFAULT_CANVAS_HEIGHT,
   DEFAULT_CANVAS_WIDTH,
@@ -53,9 +55,10 @@ export function buildLegacyFloorPrintHTML(state, options = {}) {
     const pos = positions[table.id] ?? defaultTablePosition(idx);
     const cx = pos.x + 130;
     const cy = pos.y + 130;
-    const guestIds = table.guestIds ?? Array(10).fill(null);
+    const capacity = normalizeTableCapacity(table.seats);
+    const guestIds = table.guestIds ?? Array(capacity).fill(null);
     const count = guestIds.filter(Boolean).length;
-    const isFull = count >= 10;
+    const isFull = count >= capacity;
     const tableFill = isFull ? '#f5edd8' : '#f8f5ef';
     const tableStroke = isFull ? '#c8a44b' : '#b8a07a';
     const allSeatPos = seatPositions(cx, cy, 10, SEAT_ORBIT_R);
@@ -77,7 +80,7 @@ export function buildLegacyFloorPrintHTML(state, options = {}) {
                 fill="#aaa" font-weight="600">${i + 1}</text>`;
     }).join('');
 
-    const seatEls = guestIds.slice(0, 10).map((guestId, i) => {
+    const seatEls = guestIds.slice(0, capacity).map((guestId, i) => {
       if (!guestId) return '';
       const guest = guestById[guestId];
       if (!guest) return '';

@@ -124,14 +124,14 @@ assert.equal(
   };
 
   const normalized = normalizeSeatingStateFromFirebase(malformed);
-  assert.equal(normalized.tables[0].guestIds.filter(Boolean).length, 10);
-  assert.equal(normalized.tables[0].seats, 10);
+  assert.equal(normalized.tables[0].guestIds.filter(Boolean).length, 11);
+  assert.equal(normalized.tables[0].seats, 16);
   assert.deepEqual(normalized.tables[1].guestIds.filter(Boolean), ['g12']);
   assert.equal(normalized.guests.find(guest => guest.id === 'g1').tableId, 't1');
-  assert.equal(normalized.guests.find(guest => guest.id === 'g11').tableId, null);
-  assert.deepEqual(normalized.unassignedGuestIds, ['g11']);
+  assert.equal(normalized.guests.find(guest => guest.id === 'g11').tableId, 't1');
+  assert.deepEqual(normalized.unassignedGuestIds, []);
   assert.deepEqual(normalized.tablePositions, { t1: { x: 10, y: 20 } });
-  assert.deepEqual(normalized.lockedAssignments, { g1: true });
+  assert.deepEqual(normalized.lockedAssignments, { g1: true, g11: true });
   assert.deepEqual(normalized.partyRows[0].guestIds, ['g11']);
   assert.equal(normalized.partyRows[0].headcount, 1);
   assert.deepEqual(normalized.guestGroups[0].guestIds, ['g1']);

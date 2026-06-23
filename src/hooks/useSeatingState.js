@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { MAX_SEATS, normalizeCategory } from '../utils/constants';
+import { DEFAULT_TABLE_CAPACITY, normalizeCategory, normalizeTableCapacity, normalizeTableType } from '../utils/constants';
 import { applyGuestImport } from '../utils/importGuests.js';
 import { PARTY_ROLE_PRIMARY } from '../utils/partyRows.js';
 import {
@@ -20,7 +20,7 @@ import {
   normalizeSeatingState,
   removeTableFromState,
 } from '../utils/seatingIntegrity.js';
-import { deriveGuestTableState, emptySeats } from '../utils/seatingHelpers.js';
+import { deriveGuestTableState, emptySeats, normalizeSeatArray } from '../utils/seatingHelpers.js';
 import { usePersistedSeatingStore } from './usePersistedSeatingStore.js';
 import { buildInitialState, computeGuestMove, isValidSeatIndex, validateTableCapacity } from '../utils/seatingStateCore.js';
 
@@ -40,6 +40,7 @@ export function useSeatingState() {
     switchEvent,
     duplicateEvent,
     deleteEvent,
+    clearAllLocalData,
     storageReady,
     storageStatus,
     saveNow,
@@ -189,7 +190,8 @@ export function useSeatingState() {
     setState(prev => {
       const tableIdx = prev.tables.findIndex(t => t.id === tableId);
       if (tableIdx === -1) return prev;
-      if (!isValidSeatIndex(fromIndex) || !isValidSeatIndex(toIndex)) return prev;
+      const tableCapacity = normalizeTableCapacity(prev.tables[tableIdx].seats);
+      if (!isValidSeatIndex(fromIndex, tableCapacity) || !isValidSeatIndex(toIndex, tableCapacity)) return prev;
 
       const guestIds = [...prev.tables[tableIdx].guestIds];
       [guestIds[fromIndex], guestIds[toIndex]] = [guestIds[toIndex], guestIds[fromIndex]];
@@ -208,7 +210,9 @@ export function useSeatingState() {
       const fromIdx = tables.findIndex(t => t.id === fromTableId);
       const toIdx = tables.findIndex(t => t.id === toTableId);
       if (fromIdx === -1 || toIdx === -1) return prev;
-      if (!isValidSeatIndex(fromSeatIndex) || !isValidSeatIndex(toSeatIndex)) return prev;
+      const fromCapacity = normalizeTableCapacity(tables[fromIdx].seats);
+      const toCapacity = normalizeTableCapacity(tables[toIdx].seats);
+      if (!isValidSeatIndex(fromSeatIndex, fromCapacity) || !isValidSeatIndex(toSeatIndex, toCapacity)) return prev;
 
       const fromGuestId = tables[fromIdx].guestIds[fromSeatIndex];
       const toGuestId = tables[toIdx].guestIds[toSeatIndex];
@@ -236,12 +240,13 @@ export function useSeatingState() {
       const newTable = {
         id: uuidv4(),
         label: createNextTableLabel(prev.tables),
-        seats: MAX_SEATS,
-        guestIds: emptySeats(),
+        type: normalizeTableType(currentEvent?.defaultTableType),
+        seats: normalizeTableCapacity(currentEvent?.defaultTableCapacity ?? currentEvent?.defaultTableSize, DEFAULT_TABLE_CAPACITY),
+        guestIds: emptySeats(normalizeTableCapacity(currentEvent?.defaultTableCapacity ?? currentEvent?.defaultTableSize, DEFAULT_TABLE_CAPACITY)),
       };
       return { ...prev, tables: [...prev.tables, newTable], lastSaved: new Date().toISOString() };
     });
-  }, [setState]);
+  }, [currentEvent?.defaultTableCapacity, currentEvent?.defaultTableSize, currentEvent?.defaultTableType, setState]);
 
   const removeTable = useCallback((tableId) => {
     setState(prev => removeTableFromState(prev, tableId));
@@ -266,10 +271,84 @@ export function useSeatingState() {
     });
   }, [setState]);
 
+  const updateTableSettings = useCallback((tableId, patch = {}) => {
+    setState(prev => ({
+      ...prev,
+      tables: prev.tables.map(table => {
+        if (table.id !== tableId) return table;
+        const occupied = (table.guestIds ?? []).filter(Boolean).length;
+        const nextCapacity = patch.seats !== undefined
+          ? Math.max(occupied, normalizeTableCapacity(patch.seats, table.seats))
+          : normalizeTableCapacity(table.seats);
+        return {
+          ...table,
+          type: patch.type !== undefined ? normalizeTableType(patch.type) : normalizeTableType(table.type),
+          seats: nextCapacity,
+          guestIds: normalizeSeatArray(table.guestIds, nextCapacity),
+        };
+      }),
+      lastSaved: new Date().toISOString(),
+    }));
+  }, [setState]);
+
   const updateTablePosition = useCallback((tableId, pos) => {
     setState(prev => ({
       ...prev,
       tablePositions: { ...prev.tablePositions, [tableId]: pos },
+      lastSaved: new Date().toISOString(),
+    }));
+  }, [setState]);
+  const createVenueElement = useCallback((type = 'custom') => {
+    setState(prev => {
+      const element = buildVenueElement({
+        type,
+        index: (prev.venueElements ?? []).length,
+      });
+      return {
+        ...prev,
+        venueElements: [...(prev.venueElements ?? []), element],
+        lastSaved: new Date().toISOString(),
+      };
+    });
+  }, [setState]);
+
+  const updateVenueElement = useCallback((elementId, patch = {}) => {
+    setState(prev => ({
+      ...prev,
+      venueElements: (prev.venueElements ?? []).map(element => {
+        if (element.id !== elementId) return element;
+        return normalizeVenueElementPatch(element, patch);
+      }),
+      lastSaved: new Date().toISOString(),
+    }));
+  }, [setState]);
+
+  const duplicateVenueElement = useCallback((elementId) => {
+    setState(prev => {
+      const source = (prev.venueElements ?? []).find(element => element.id === elementId);
+      if (!source) return prev;
+      return {
+        ...prev,
+        venueElements: [
+          ...(prev.venueElements ?? []),
+          buildVenueElement({
+            ...source,
+            id: uuidv4(),
+            label: String(source.label ?? '場地元素') + ' 複本',
+            x: clampVenueNumber((source.x ?? 120) + 28, 0, 6000, 148),
+            y: clampVenueNumber((source.y ?? 120) + 28, 0, 6000, 148),
+            locked: false,
+          }),
+        ],
+        lastSaved: new Date().toISOString(),
+      };
+    });
+  }, [setState]);
+
+  const removeVenueElement = useCallback((elementId) => {
+    setState(prev => ({
+      ...prev,
+      venueElements: (prev.venueElements ?? []).filter(element => element.id !== elementId),
       lastSaved: new Date().toISOString(),
     }));
   }, [setState]);
@@ -323,7 +402,7 @@ export function useSeatingState() {
     };
 
     if (!validateTableCapacity(nextState.tables)) {
-      return { success: false, reason: `自動排座結果超過每桌 ${MAX_SEATS} 位限制，已取消套用。` };
+      return { success: false, reason: '自動排座結果超過桌次容量，已取消套用。' };
     }
 
     setState(nextState);
@@ -537,6 +616,7 @@ export function useSeatingState() {
     switchEvent,
     duplicateEvent,
     deleteEvent,
+    clearAllLocalData,
     storageReady,
     storageStatus,
     stats,
@@ -552,6 +632,7 @@ export function useSeatingState() {
     addTable,
     removeTable,
     renameTable,
+    updateTableSettings,
     importGuests,
     applyAutoSeatPlan,
     createGuestGroup,
@@ -562,6 +643,10 @@ export function useSeatingState() {
     toggleGuestLock,
     toggleGroupLock,
     updateTablePosition,
+    createVenueElement,
+    updateVenueElement,
+    duplicateVenueElement,
+    removeVenueElement,
     restoreState,
     resetAll,
     saveNow,
@@ -569,4 +654,50 @@ export function useSeatingState() {
     retryFailedSave,
     dismissSaveFailure,
   };
+}
+
+function clampVenueNumber(value, min, max, fallback) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(parsed)));
+}
+
+function buildVenueElement(input = {}) {
+  const type = String(input.type ?? 'custom').trim() || 'custom';
+  const index = Number.isInteger(input.index) ? input.index : 0;
+  const defaults = getVenueElementDefaults(type, index);
+  return {
+    id: input.id ?? uuidv4(),
+    type,
+    label: String(input.label ?? defaults.label).trim() || defaults.label,
+    x: clampVenueNumber(input.x, 0, 6000, defaults.x),
+    y: clampVenueNumber(input.y, 0, 6000, defaults.y),
+    width: clampVenueNumber(input.width, 48, 1200, defaults.width),
+    height: clampVenueNumber(input.height, 32, 800, defaults.height),
+    locked: input.locked === true,
+  };
+}
+
+function normalizeVenueElementPatch(element, patch) {
+  return buildVenueElement({
+    ...element,
+    ...patch,
+    id: element.id,
+    type: patch.type !== undefined ? patch.type : element.type,
+    label: patch.label !== undefined ? patch.label : element.label,
+    locked: patch.locked !== undefined ? patch.locked === true : element.locked === true,
+  });
+}
+
+function getVenueElementDefaults(type, index = 0) {
+  const offset = (index % 8) * 24;
+  const presets = {
+    stage: { label: '舞台', width: 280, height: 64, x: 785, y: 28 },
+    entrance: { label: '入口', width: 140, height: 56, x: 80 + offset, y: 1840 + offset },
+    photo: { label: '拍照區', width: 180, height: 72, x: 1180 + offset, y: 140 + offset },
+    service: { label: '服務台', width: 160, height: 64, x: 120 + offset, y: 150 + offset },
+    pillar: { label: '柱位', width: 80, height: 80, x: 860 + offset, y: 520 + offset },
+    custom: { label: '場地元素', width: 160, height: 64, x: 160 + offset, y: 240 + offset },
+  };
+  return presets[type] ?? presets.custom;
 }

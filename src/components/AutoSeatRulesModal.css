@@ -416,6 +416,34 @@
   stroke-width: 3;
 }
 
+.auto-seat-canvas__surface-accent {
+  fill: none;
+  stroke: color-mix(in oklch, var(--color-gold), white 12%);
+  stroke-width: 2;
+}
+
+.auto-seat-canvas__table--type-long .auto-seat-canvas__surface,
+.auto-seat-canvas__table--type-square .auto-seat-canvas__surface,
+.auto-seat-canvas__table--type-table-only .auto-seat-canvas__surface {
+  fill: color-mix(in oklch, var(--color-bg-surface), var(--color-gold-dim) 28%);
+}
+
+.auto-seat-canvas__table--type-head .auto-seat-canvas__surface {
+  fill: var(--color-gold-dim);
+  stroke: var(--color-gold);
+  stroke-width: 4;
+}
+
+.auto-seat-canvas__table--type-custom .auto-seat-canvas__surface,
+.auto-seat-canvas__table--type-table-only .auto-seat-canvas__surface {
+  stroke-dasharray: 8 6;
+}
+
+.auto-seat-canvas__table--type-custom .auto-seat-canvas__orbit,
+.auto-seat-canvas__table--type-table-only .auto-seat-canvas__orbit {
+  opacity: 0.45;
+}
+
 .auto-seat-canvas__table--created .auto-seat-canvas__surface {
   fill: var(--color-gold-dim);
   stroke: var(--color-gold);

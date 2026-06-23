@@ -184,7 +184,7 @@ export function usePersistedSeatingStore({ adapter = localFirstPersistenceAdapte
     if (!adapter.createEvent) throw new Error('目前的持久化 adapter 不支援建立活動');
     return runEventOperation('create-event', () => adapter.createEvent({
       ...input,
-      appState: input.appState ?? buildInitialState(),
+      appState: input.appState ?? buildInitialState(input),
     }));
   }, [adapter, runEventOperation]);
 
@@ -224,6 +224,11 @@ export function usePersistedSeatingStore({ adapter = localFirstPersistenceAdapte
     return runEventOperation('delete-event', () => adapter.deleteEvent(eventId));
   }, [adapter, runEventOperation]);
 
+  const clearAllLocalData = useCallback(() => {
+    if (!adapter.clearAllLocalData) throw new Error('目前的持久化 adapter 不支援清除全部本機資料');
+    return runEventOperation('clear-all-local-data', () => adapter.clearAllLocalData());
+  }, [adapter, runEventOperation]);
+
   const retryFailedSave = useCallback(async () => {
     if (!saveFailure) return { success: false, reason: 'no-failure' };
     return commitLocalSave(stateRef.current, 'retry');
@@ -245,6 +250,7 @@ export function usePersistedSeatingStore({ adapter = localFirstPersistenceAdapte
     switchEvent,
     duplicateEvent,
     deleteEvent,
+    clearAllLocalData,
     storageReady,
     storageStatus,
     saveNow,

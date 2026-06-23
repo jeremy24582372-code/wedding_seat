@@ -15,7 +15,7 @@ export const PASTE_IMPORT_COLUMNS = [
   },
   {
     key: 'tableLabel',
-    label: '桌次',
+    label: '桌次(可留空白)',
     required: false,
     description: '可填 1、1桌、第1桌；空白會先保留在未分配。',
   },
@@ -32,7 +32,7 @@ const DEFAULT_COLUMN_KEYS = PASTE_IMPORT_COLUMNS.map(column => column.key);
 const HEADER_ALIASES = {
   name: ['姓名', '名字', '賓客', '賓客姓名', 'name', 'guest', 'guestname'],
   category: ['關係分類', '分類', '關係', '親友分類', 'category', 'relationship'],
-  tableLabel: ['桌次', '桌號', '指定桌次', 'table', 'tablelabel'],
+  tableLabel: ['桌次', '桌次(可留空白)', '桌次可留空白', '桌號', '指定桌次', 'table', 'tablelabel'],
   headcount: ['人數', '位數', '出席人數', '同行人數', 'headcount', 'count', 'attendees'],
 };
 

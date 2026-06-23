@@ -1,5 +1,5 @@
 import {
-  MAX_SEATS,
+  normalizeTableCapacity,
   buildCategoryOptions,
   getCategoryVisual,
   normalizeCategory,
@@ -110,19 +110,20 @@ function buildTableLayout({
 
   const { table, label, originalIndex } = tableEntry;
   const rawGuestIds = Array.isArray(table.guestIds) ? table.guestIds : [];
-  const overflowGuestIds = rawGuestIds.slice(MAX_SEATS).filter(Boolean);
+  const capacity = normalizeTableCapacity(table.seats);
+  const overflowGuestIds = rawGuestIds.slice(capacity).filter(Boolean);
 
   if (overflowGuestIds.length > 0) {
     warnings.push({
       code: 'table-overflow',
-      message: `${label || `第 ${originalIndex + 1} 桌`} 超過 ${MAX_SEATS} 個座位，匯出版型只會建立 ${MAX_SEATS} 個座位並標記資料需檢查。`,
+      message: `${label || `第 ${originalIndex + 1} 桌`} 超過 ${capacity} 個座位，匯出版型只會建立 ${capacity} 個座位並標記資料需檢查。`,
       tableId: table.id,
       tableLabel: label,
       overflowGuestIds,
     });
   }
 
-  const seats = Array.from({ length: MAX_SEATS }, (_, index) => {
+  const seats = Array.from({ length: capacity }, (_, index) => {
     const guestId = rawGuestIds[index] ?? null;
     if (!guestId) {
       return {
@@ -189,8 +190,8 @@ function buildTableLayout({
     seats,
     guests: occupiedSeats.map(seat => seat.guest),
     occupancy: occupiedSeats.length,
-    capacity: MAX_SEATS,
-    isFull: occupiedSeats.length >= MAX_SEATS,
+    capacity,
+    isFull: occupiedSeats.length >= capacity,
     displayNameplates,
     requiresFullIndex: occupiedSeats.length > displayNameplates.length || hasLongName || overflowGuestIds.length > 0,
     overflowGuestIds,

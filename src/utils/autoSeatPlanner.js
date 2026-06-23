@@ -1,5 +1,13 @@
 import { v4 as uuidv4 } from 'uuid';
-import { CATEGORIES, MAX_SEATS, defaultTablePosition, normalizeCategory } from './constants.js';
+import {
+  CATEGORIES,
+  DEFAULT_TABLE_CAPACITY,
+  MAX_TABLE_CAPACITY,
+  defaultTablePosition,
+  normalizeCategory,
+  normalizeTableCapacity,
+  normalizeTableType,
+} from './constants.js';
 import { findGuestGroupConflicts, normalizeGuestGroups } from './guestGroups.js';
 import { deriveGuestTableState, emptySeats, normalizeSeatArray } from './seatingHelpers.js';
 
@@ -39,7 +47,7 @@ export function normalizeSeatingRules(rules = {}) {
     const value = Number(rawValue);
     if (!category || !Number.isFinite(value)) return;
     const whole = Math.floor(value);
-    if (whole >= 1 && whole <= MAX_SEATS) {
+    if (whole >= 1 && whole <= MAX_TABLE_CAPACITY) {
       maxPerCategoryPerTable[category] = whole;
     }
   });
@@ -81,8 +89,9 @@ export function buildAutoSeatFingerprint(state, rulesArg = state?.seatingRules) 
     tables: (state?.tables ?? []).map(table => ({
       id: table.id,
       label: table.label,
-      seats: table.seats ?? MAX_SEATS,
-      guestIds: normalizeSeatArray(table.guestIds),
+      seats: normalizeTableCapacity(table.seats, DEFAULT_TABLE_CAPACITY),
+      type: normalizeTableType(table.type),
+      guestIds: normalizeSeatArray(table.guestIds, normalizeTableCapacity(table.seats, DEFAULT_TABLE_CAPACITY)),
     })),
     partyRows: (state?.partyRows ?? []).map(row => ({
       id: row.id,
@@ -107,8 +116,9 @@ export function createAutoSeatPreview(state, rulesArg = state?.seatingRules) {
   const lockedAssignments = normalizeLockedAssignments(state?.lockedAssignments);
   const tables = (state?.tables ?? []).map(table => ({
     ...table,
-    seats: table.seats ?? MAX_SEATS,
-    guestIds: normalizeSeatArray(table.guestIds),
+    seats: normalizeTableCapacity(table.seats, DEFAULT_TABLE_CAPACITY),
+    type: normalizeTableType(table.type),
+    guestIds: normalizeSeatArray(table.guestIds, normalizeTableCapacity(table.seats, DEFAULT_TABLE_CAPACITY)),
   }));
   let { guests } = deriveGuestTableState(state?.guests ?? [], tables, { normalizeCategories: true });
   const originalTableByGuestId = new Map(guests.map(guest => [guest.id, guest.tableId ?? null]));
@@ -216,8 +226,8 @@ export function createAutoSeatPreview(state, rulesArg = state?.seatingRules) {
     const placement = findPlacementTable({ group, tables, rules });
     let targetTable = placement.table;
 
-    if (!targetTable && placement.canCreateTable && group.guestIds.length <= MAX_SEATS) {
-      const nextTable = buildNextTable(tables);
+    if (!targetTable && placement.canCreateTable && group.guestIds.length <= MAX_TABLE_CAPACITY) {
+      const nextTable = buildNextTable(tables, group.guestIds.length);
       if (canPlaceGroupOnTable(nextTable, group, rules).ok) {
         tables.push(nextTable);
         createdTables.push({ id: nextTable.id, label: nextTable.label });
@@ -500,11 +510,11 @@ function buildTableLabelMap(tables) {
 }
 
 function findPlacementTable({ group, tables, rules }) {
-  if (group.guestIds.length > MAX_SEATS) {
+  if (group.guestIds.length > MAX_TABLE_CAPACITY) {
     return {
       table: null,
       canCreateTable: false,
-      reason: `同行組合共 ${group.guestIds.length} 位，超過每桌 ${MAX_SEATS} 位上限。`,
+      reason: `同行組合共 ${group.guestIds.length} 位，超過每桌 ${MAX_TABLE_CAPACITY} 位上限。`,
     };
   }
 
@@ -599,7 +609,7 @@ function tableRank(table, group, rules) {
   const occupied = table.guestIds.filter(Boolean).length;
   const preferred = group.preferredTableIds.includes(table.id) ? 0 : 1;
   const partialRank = rules.preferFillIncompleteTables
-    ? occupied > 0 && occupied < (table.seats ?? MAX_SEATS)
+    ? occupied > 0 && occupied < normalizeTableCapacity(table.seats, DEFAULT_TABLE_CAPACITY)
       ? 0
       : 1
     : 0;
@@ -628,7 +638,7 @@ function placeGroup(table, group) {
   });
 }
 
-function buildNextTable(tables) {
+function buildNextTable(tables, minimumCapacity = DEFAULT_TABLE_CAPACITY) {
   const usedNumbers = new Set(tables
     .map(table => String(table.label ?? '').match(/^(\d+)桌$/)?.[1])
     .filter(Boolean)
@@ -636,11 +646,13 @@ function buildNextTable(tables) {
   let nextNumber = tables.length + 1;
   while (nextNumber === 1 || usedNumbers.has(nextNumber)) nextNumber += 1;
 
+  const capacity = normalizeTableCapacity(Math.max(DEFAULT_TABLE_CAPACITY, minimumCapacity), DEFAULT_TABLE_CAPACITY);
   return {
     id: uuidv4(),
     label: `${nextNumber}桌`,
-    seats: MAX_SEATS,
-    guestIds: emptySeats(),
+    type: 'round',
+    seats: capacity,
+    guestIds: emptySeats(capacity),
   };
 }
 

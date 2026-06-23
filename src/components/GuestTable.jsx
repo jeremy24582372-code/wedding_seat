@@ -3,7 +3,7 @@ import { getCategoryVisual } from '../utils/constants';
 import { formatGuestSourceLabel } from '../utils/guestDashboard';
 import './GuestDashboard.css';
 
-export default function GuestTable({ rows, onEditGuest, onDeleteGuest }) {
+export default function GuestTable({ rows, onEditGuest, onDuplicateGuest, onDeleteGuest }) {
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
 
   const handleDelete = (guest) => {
@@ -67,6 +67,9 @@ export default function GuestTable({ rows, onEditGuest, onDeleteGuest }) {
                         <div className="guest-table__unit-actions">
                           <button type="button" onClick={() => onEditGuest(unit.guest)}>
                             編輯
+                          </button>
+                          <button type="button" onClick={() => onDuplicateGuest?.(unit.guest)}>
+                            複製
                           </button>
                           <button
                             type="button"

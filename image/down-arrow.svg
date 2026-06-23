@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Down arrow icon">
+  <path d="M64 80L256 272L448 80M64 240L256 432L448 240"
+        fill="none"
+        stroke="#000"
+        stroke-width="48"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+</svg>

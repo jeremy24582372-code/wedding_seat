@@ -1,7 +1,7 @@
 import {
   DEFAULT_CANVAS_HEIGHT,
   DEFAULT_CANVAS_WIDTH,
-  MAX_SEATS,
+  normalizeTableCapacity,
   defaultTablePosition,
   getCategoryVisual,
   normalizeCategory,
@@ -142,7 +142,8 @@ function resolveTableEntries(state, tableGeometry) {
       y: resolved.topLeft.y + tableGeometry.centerOffset.y,
     };
     const rawGuestIds = Array.isArray(table?.guestIds) ? table.guestIds : [];
-    const seats = Array.from({ length: MAX_SEATS }, (_, seatIndex) => {
+    const capacity = normalizeTableCapacity(table?.seats);
+    const seats = Array.from({ length: capacity }, (_, seatIndex) => {
       const guestId = rawGuestIds[seatIndex] ?? null;
       const guest = guestId ? guestById.get(guestId) ?? null : null;
       const category = guest ? normalizeCategory(guest.category) : null;
@@ -179,7 +180,7 @@ function resolveTableEntries(state, tableGeometry) {
       usedDefaultPosition: resolved.usedDefaultPosition,
       seats,
       occupancy: seats.filter(seat => !seat.isEmpty).length,
-      capacity: MAX_SEATS,
+      capacity,
     };
   });
 }
@@ -606,8 +607,8 @@ function solveTableCenters(
   };
 }
 
-function seatPointForIndex(center, radius, seatIndex) {
-  const angle = -Math.PI / 2 + (2 * Math.PI * seatIndex) / MAX_SEATS;
+function seatPointForIndex(center, radius, seatIndex, totalSeats = 10) {
+  const angle = -Math.PI / 2 + (2 * Math.PI * seatIndex) / Math.max(1, totalSeats);
   return {
     x: center.x + radius * Math.cos(angle),
     y: center.y + radius * Math.sin(angle),
@@ -1092,9 +1093,10 @@ function buildSeatDots(table, printCenter, transform, tableGeometry) {
     const sourceSeatPoint = seatPointForIndex(
       table.sourceCenter,
       tableGeometry.seatOrbitRadius,
-      seat.seatIndex
+      seat.seatIndex,
+      table.capacity
     );
-    const printSeatPoint = seatPointForIndex(printCenter, printSeatOrbitRadius, seat.seatIndex);
+    const printSeatPoint = seatPointForIndex(printCenter, printSeatOrbitRadius, seat.seatIndex, table.capacity);
 
     return {
       seatIndex: seat.seatIndex,

@@ -1,16 +1,28 @@
 import { v4 as uuidv4 } from 'uuid';
-import { AUTOSAVE_DEBOUNCE_MS, DEFAULT_TABLE_COUNT, MAX_SEATS } from './constants.js';
+import {
+  AUTOSAVE_DEBOUNCE_MS,
+  DEFAULT_TABLE_CAPACITY,
+  DEFAULT_TABLE_COUNT,
+  DEFAULT_TABLE_TYPE,
+  MAX_TABLE_CAPACITY,
+  normalizeTableCapacity,
+  normalizeTableType,
+} from './constants.js';
 import { DEFAULT_SEATING_RULES } from './autoSeatPlanner.js';
-import { emptySeats } from './seatingHelpers.js';
+import { emptySeats, normalizeSeatArray } from './seatingHelpers.js';
 
 export { AUTOSAVE_DEBOUNCE_MS };
 
-export function buildInitialState() {
-  const tables = Array.from({ length: DEFAULT_TABLE_COUNT }, (_, i) => ({
+export function buildInitialState(options = {}) {
+  const tableCount = normalizeInitialTableCount(options.tableCount);
+  const tableCapacity = normalizeTableCapacity(options.defaultTableCapacity ?? options.defaultTableSize, DEFAULT_TABLE_CAPACITY);
+  const tableType = normalizeTableType(options.defaultTableType ?? DEFAULT_TABLE_TYPE);
+  const tables = Array.from({ length: tableCount }, (_, i) => ({
     id: uuidv4(),
     label: `${i + 1}桌`,
-    seats: MAX_SEATS,
-    guestIds: emptySeats(),
+    type: i === 0 && tableType === 'round' ? 'head' : tableType,
+    seats: tableCapacity,
+    guestIds: emptySeats(tableCapacity),
   }));
 
   return {
@@ -22,18 +34,20 @@ export function buildInitialState() {
     guestGroups: [],
     seatingRules: DEFAULT_SEATING_RULES,
     lockedAssignments: {},
+    venueElements: [],
     lastSaved: null,
   };
 }
 
 export function validateTableCapacity(tables) {
-  return (tables ?? []).every(table =>
-    (table.guestIds ?? []).filter(Boolean).length <= MAX_SEATS
-  );
+  return (tables ?? []).every(table => {
+    const capacity = normalizeTableCapacity(table?.seats);
+    return (table?.guestIds ?? []).filter(Boolean).length <= capacity;
+  });
 }
 
-export function isValidSeatIndex(index) {
-  return Number.isInteger(index) && index >= 0 && index < MAX_SEATS;
+export function isValidSeatIndex(index, capacity = MAX_TABLE_CAPACITY) {
+  return Number.isInteger(index) && index >= 0 && index < normalizeTableCapacity(capacity, MAX_TABLE_CAPACITY);
 }
 
 export function computeGuestMove(prev, guestId, targetTableId, seatIndex = null) {
@@ -54,10 +68,11 @@ export function computeGuestMove(prev, guestId, targetTableId, seatIndex = null)
       return { nextState: prev, result: { success: false, reason: '桌次不存在' } };
     }
 
-    const seats = [...updatedTables[tableIndex].guestIds];
+    const capacity = normalizeTableCapacity(updatedTables[tableIndex].seats);
+    const seats = normalizeSeatArray(updatedTables[tableIndex].guestIds, capacity);
 
     if (seatIndex !== null) {
-      if (!isValidSeatIndex(seatIndex)) {
+      if (!isValidSeatIndex(seatIndex, capacity)) {
         return { nextState: prev, result: { success: false, reason: '座位不存在' } };
       }
 
@@ -70,7 +85,7 @@ export function computeGuestMove(prev, guestId, targetTableId, seatIndex = null)
       if (emptyIndex === -1) {
         return {
           nextState: prev,
-          result: { success: false, reason: `${updatedTables[tableIndex].label} 已滿 (${MAX_SEATS} 人)` },
+          result: { success: false, reason: `${updatedTables[tableIndex].label} 已滿 (${capacity} 人)` },
         };
       }
       seats[emptyIndex] = guestId;
@@ -93,4 +108,11 @@ export function computeGuestMove(prev, guestId, targetTableId, seatIndex = null)
     },
     result: { success: true },
   };
+}
+
+
+function normalizeInitialTableCount(value) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return DEFAULT_TABLE_COUNT;
+  return Math.min(80, Math.max(1, Math.floor(parsed)));
 }

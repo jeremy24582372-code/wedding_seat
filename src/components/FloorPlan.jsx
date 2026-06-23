@@ -8,6 +8,7 @@ import { useFloorPlanViewport } from '../hooks/useFloorPlanViewport';
 
 const GRID_SIZES = [20, 40, 60, 80];
 
+
 /**
  * FloorPlan — A large, scrollable canvas where tables can be freely dragged.
  *
@@ -33,12 +34,21 @@ export default function FloorPlan({
   tables,
   guests,
   positions,
+  venueElements = [],
   onUpdatePosition,
   onMoveOut,
   onRename,
   onRemove,
   onEdit,
   onDelete,
+  onUpdateTableSettings,
+  onUpdateVenueElement,
+  onDuplicateVenueElement,
+  onRemoveVenueElement,
+  onUndo = () => {},
+  onRedo = () => {},
+  canUndo = false,
+  canRedo = false,
   lockedAssignments = {},
   tablesLocked = false,
   tableLockVersion = 0,
@@ -56,6 +66,7 @@ export default function FloorPlan({
   const [renameDraft, setRenameDraft]         = useState('');
   const renameInputRef = useRef(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [venueDrag, setVenueDrag] = useState(null);
 
   // Resolve position: use stored or compute default
   const getPos = useCallback((table, index) => {
@@ -135,6 +146,65 @@ export default function FloorPlan({
       gridSize: GRID_SIZES[nextIndex],
     }));
   }, [gridSize, onFloorPlanSettingsChange]);
+
+
+  const handleVenuePointerDown = useCallback((event, element) => {
+    if (element.locked) return;
+    event.stopPropagation();
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    setVenueDrag({
+      id: element.id,
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startX: element.x ?? 0,
+      startY: element.y ?? 0,
+      width: element.width ?? 160,
+      height: element.height ?? 64,
+    });
+  }, []);
+
+  const handleVenuePointerMove = useCallback((event) => {
+    if (!venueDrag || venueDrag.pointerId !== event.pointerId) return;
+    event.stopPropagation();
+    const dx = (event.clientX - venueDrag.startClientX) / zoom;
+    const dy = (event.clientY - venueDrag.startClientY) / zoom;
+    const nextPosition = clampVenueElementPosition({
+      x: venueDrag.startX + dx,
+      y: venueDrag.startY + dy,
+      width: venueDrag.width,
+      height: venueDrag.height,
+    }, canvasWidth, canvasHeight);
+
+    setVenueDrag(current => {
+      if (!current || current.pointerId !== event.pointerId) return current;
+      return {
+        ...current,
+        currentX: nextPosition.x,
+        currentY: nextPosition.y,
+      };
+    });
+  }, [canvasHeight, canvasWidth, venueDrag, zoom]);
+
+  const handleVenuePointerUp = useCallback((event) => {
+    if (!venueDrag || venueDrag.pointerId !== event.pointerId) return;
+    event.stopPropagation();
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+
+    const finalPosition = clampVenueElementPosition({
+      x: venueDrag.currentX ?? venueDrag.startX,
+      y: venueDrag.currentY ?? venueDrag.startY,
+      width: venueDrag.width,
+      height: venueDrag.height,
+    }, canvasWidth, canvasHeight);
+
+    if (finalPosition.x !== venueDrag.startX || finalPosition.y !== venueDrag.startY) {
+      onUpdateVenueElement?.(venueDrag.id, finalPosition);
+    }
+
+    setVenueDrag(null);
+  }, [canvasHeight, canvasWidth, onUpdateVenueElement, venueDrag]);
 
   const selectedTableCount = tables.reduce(
     (count, table) => count + (selectedTableIds.has(table.id) ? 1 : 0),
@@ -260,6 +330,7 @@ export default function FloorPlan({
             aria-label="垂直對齊選取桌子"
           >垂直</button>
         </div>
+
         <div className="floor-plan__control-group" aria-label="桌子鎖定">
           <span className="floor-plan__control-label">安全</span>
           <button
@@ -318,15 +389,41 @@ export default function FloorPlan({
       </div>
 
       <div className="floor-plan__help">
-        <button
-          className="floor-plan__help-trigger"
-          type="button"
-          onClick={() => setHelpOpen(open => !open)}
-          aria-expanded={helpOpen}
-          aria-controls="floor-plan-help-panel"
-        >
-          {helpOpen ? '收合操作說明' : '操作說明'}
-        </button>
+        <div className="floor-plan__help-bar">
+          <button
+            className="floor-plan__help-trigger"
+            type="button"
+            onClick={() => setHelpOpen(open => !open)}
+            aria-expanded={helpOpen}
+            aria-controls="floor-plan-help-panel"
+          >
+            {helpOpen ? '收合操作說明' : '操作說明'}
+          </button>
+          <div className="floor-plan__history-actions" aria-label="編輯操作">
+            <button
+              className="floor-plan__history-btn"
+              type="button"
+              onClick={onUndo}
+              disabled={!canUndo}
+              id="btn-undo"
+              title="撤銷 (Ctrl+Z)"
+              aria-label="撤銷上一步操作"
+            >
+              <span aria-hidden="true">↶</span>
+            </button>
+            <button
+              className="floor-plan__history-btn"
+              type="button"
+              onClick={onRedo}
+              disabled={!canRedo}
+              id="btn-redo"
+              title="重做 (Ctrl+Shift+Z)"
+              aria-label="重做下一步操作"
+            >
+              <span aria-hidden="true">↷</span>
+            </button>
+          </div>
+        </div>
         {helpOpen && (
           <div className="floor-plan__help-panel" id="floor-plan-help-panel">
             <strong>畫布操作</strong>
@@ -396,7 +493,7 @@ export default function FloorPlan({
               height: canvasHeight,
               transform: `scale(${zoom})`,
               transformOrigin: '0 0',
-              backgroundSize: `${gridSize}px ${gridSize}px`,
+              backgroundSize: `${gridSize}px ${gridSize}px, ${gridSize}px ${gridSize}px, ${gridSize}px ${gridSize}px`,
             }}
           >
           {/* ── Room label ── */}
@@ -406,6 +503,58 @@ export default function FloorPlan({
           <div className="floor-plan__stage">
             <span>舞台</span>
           </div>
+
+          {/* ── Venue elements ── */}
+          {venueElements.map(element => {
+            const liveVenuePosition = venueDrag?.id === element.id
+              ? { x: venueDrag.currentX ?? element.x, y: venueDrag.currentY ?? element.y }
+              : null;
+
+            return (
+              <div
+                key={element.id}
+                className={[
+                  'floor-plan__venue-element',
+                  'floor-plan__venue-element--' + (element.type ?? 'custom'),
+                  element.locked ? 'floor-plan__venue-element--locked' : '',
+                  venueDrag?.id === element.id ? 'floor-plan__venue-element--dragging' : '',
+                ].filter(Boolean).join(' ')}
+                style={{
+                  left: liveVenuePosition?.x ?? element.x,
+                  top: liveVenuePosition?.y ?? element.y,
+                  width: element.width,
+                  height: element.height,
+                }}
+                onPointerDown={event => handleVenuePointerDown(event, element)}
+                onPointerMove={handleVenuePointerMove}
+                onPointerUp={handleVenuePointerUp}
+                onPointerCancel={handleVenuePointerUp}
+                title={element.locked ? '場地元素已鎖定' : '拖曳移動場地元素'}
+              >
+              <input
+                key={element.id + ':label:' + element.label}
+                className="floor-plan__venue-label"
+                defaultValue={element.label}
+                disabled={element.locked}
+                onPointerDown={event => event.stopPropagation()}
+                onBlur={event => onUpdateVenueElement?.(element.id, { label: event.currentTarget.value })}
+                aria-label="場地元素名稱"
+              />
+
+              <div className="floor-plan__venue-actions" onPointerDown={event => event.stopPropagation()}>
+                <button type="button" onClick={() => onUpdateVenueElement?.(element.id, { locked: !element.locked })}>
+                  {element.locked ? '解鎖' : '鎖定'}
+                </button>
+                <button type="button" onClick={() => onDuplicateVenueElement?.(element.id)} disabled={!onDuplicateVenueElement}>
+                  複製
+                </button>
+                <button type="button" onClick={() => onRemoveVenueElement?.(element.id)} disabled={element.locked || !onRemoveVenueElement}>
+                  刪除
+                </button>
+              </div>
+              </div>
+            );
+          })}
 
           {/* ── Smart guide lines SVG overlay ── */}
           {(guides.h.length > 0 || guides.v.length > 0) && (
@@ -525,6 +674,7 @@ export default function FloorPlan({
                   onRemove={onRemove}
                   onEdit={onEdit}
                   onDelete={onDelete}
+                  onUpdateTableSettings={onUpdateTableSettings}
                   tableLocked={tablesLocked}
                   tableLockVersion={tableLockVersion}
                   isDraggingGuest={isDraggingGuest}
@@ -545,4 +695,16 @@ export default function FloorPlan({
       </div>
     </div>
   );
+}
+
+
+
+
+function clampVenueElementPosition(element, canvasWidth, canvasHeight) {
+  const maxX = Math.max(0, canvasWidth - (element.width ?? 160));
+  const maxY = Math.max(0, canvasHeight - (element.height ?? 64));
+  return {
+    x: Math.min(maxX, Math.max(0, Math.round(element.x ?? 0))),
+    y: Math.min(maxY, Math.max(0, Math.round(element.y ?? 0))),
+  };
 }

@@ -84,8 +84,8 @@ function withCenter(geometry, groupBox) {
   };
 }
 
-function seatPointForIndex(geometry, seatIndex) {
-  const angle = -Math.PI / 2 + (2 * Math.PI * seatIndex) / MAX_SEATS;
+function seatPointForIndex(geometry, seatIndex, totalSeats = MAX_SEATS) {
+  const angle = -Math.PI / 2 + (2 * Math.PI * seatIndex) / Math.max(1, totalSeats);
   return {
     x: roundMm(geometry.center.x + geometry.seatOrbitRadius * Math.cos(angle)),
     y: roundMm(geometry.center.y + geometry.seatOrbitRadius * Math.sin(angle)),
@@ -237,9 +237,9 @@ function boxesOverlap(a, b, padding = 0.35) {
   );
 }
 
-function buildPlacement({ seat, pageNumber, geometry, tableKind, compact }) {
+function buildPlacement({ seat, pageNumber, geometry, tableKind, compact, totalSeats }) {
   const sector = SEAT_LOCAL_SECTORS[seat.seatIndex] ?? 'right';
-  const seatPoint = seatPointForIndex(geometry, seat.seatIndex);
+  const seatPoint = seatPointForIndex(geometry, seat.seatIndex, totalSeats);
   const textFit = fitLabelText(seat.guest.name, geometry, compact);
   const labelBox = labelBoxForSector(seatPoint, textFit, sector, geometry.labelGap);
   const distance = placementDistance(seatPoint, labelBox);
@@ -271,10 +271,10 @@ function buildPlacement({ seat, pageNumber, geometry, tableKind, compact }) {
   };
 }
 
-function buildLocalPlacements(occupiedSeats, pageNumber, geometry, tableKind) {
+function buildLocalPlacements(occupiedSeats, pageNumber, geometry, tableKind, totalSeats = MAX_SEATS) {
   let compact = false;
   let placements = occupiedSeats.map(seat =>
-    buildPlacement({ seat, pageNumber, geometry, tableKind, compact })
+    buildPlacement({ seat, pageNumber, geometry, tableKind, compact, totalSeats })
   );
   const hasCollision = placements.some((placement, index) =>
     placements.some((other, otherIndex) =>
@@ -285,7 +285,7 @@ function buildLocalPlacements(occupiedSeats, pageNumber, geometry, tableKind) {
   if (hasCollision) {
     compact = true;
     placements = occupiedSeats.map(seat =>
-      buildPlacement({ seat, pageNumber, geometry, tableKind, compact })
+      buildPlacement({ seat, pageNumber, geometry, tableKind, compact, totalSeats })
     );
   }
 
@@ -311,7 +311,7 @@ function createTableInstance({ tableLayout, pageNumber, mode, groupBox, geometry
       seatNumber: seat.seatNumber,
       isEmpty: seat.isEmpty,
       guestId: seat.guest?.id ?? null,
-      seatPoint: seatPointForIndex(geometry, seat.seatIndex),
+      seatPoint: seatPointForIndex(geometry, seat.seatIndex, tableLayout.capacity ?? tableLayout.seats.length),
       dotDiameter: geometry.dotDiameter,
     })),
     annotationGuestIds: placements ? [...placements.keys()] : [],
@@ -387,7 +387,8 @@ export function buildSeatAnnotations(tableLayout, options = {}) {
     occupiedSeats,
     options.overviewPageNumber ?? 1,
     overviewGeometry,
-    tableKind
+    tableKind,
+    tableLayout.capacity ?? tableLayout.seats.length
   );
   const annotationRecords = buildAnnotationRecords({
     tableLayout,

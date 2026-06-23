@@ -3,14 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 /**
  * useUndoRedo — Generic undo/redo hook for seating state.
  *
- * Rather than diffing individual mutations, we snapshot the full seating-relevant
- * state on each commit.  Snapshots are keyed by a subset of the AppState fields
- * that represent user-visible seating layout changes:
- *   guests, tables, unassignedGuestIds, lockedAssignments
- *
- * Heavy fields like partyRows, guestGroups, and seatingRules are intentionally
- * excluded — undo targets drag/drop and manual seat moves, not import or rule
- * changes.
+ * Rather than diffing individual mutations, we snapshot the restore-grade
+ * seating state plus the interactive floor-plan settings on each commit. That
+ * keeps canvas operations undoable even when a single user action updates
+ * multiple state boundaries, such as table position + guest locks.
  *
  * @param {{ maxHistory?: number }} options
  */
@@ -38,8 +34,8 @@ export function useUndoRedo({ maxHistory = 30 } = {}) {
    * Any "future" history after the current pointer is discarded (standard undo
    * semantics: new action after undo trims the redo stack).
    */
-  const capture = useCallback((state) => {
-    const snapshot = extractSnapshot(state);
+  const capture = useCallback((state, options = {}) => {
+    const snapshot = createUndoSnapshot(state, options);
     if (!snapshot) return;
 
     setHistory((prev) => {
@@ -111,13 +107,21 @@ export function useUndoRedo({ maxHistory = 30 } = {}) {
 
 // ── Internal helpers ─────────────────────────────────────────────
 
-function extractSnapshot(state) {
-  if (!state || !state.guests) return null;
+export function createUndoSnapshot(state, { floorPlanSettings = null } = {}) {
+  if (!state || !Array.isArray(state.guests)) return null;
   return {
-    guests: state.guests,
-    tables: state.tables,
-    unassignedGuestIds: state.unassignedGuestIds,
-    lockedAssignments: state.lockedAssignments ?? {},
+    appState: {
+      guests: state.guests,
+      tables: state.tables,
+      unassignedGuestIds: state.unassignedGuestIds,
+      tablePositions: state.tablePositions ?? {},
+      partyRows: state.partyRows ?? [],
+      guestGroups: state.guestGroups ?? [],
+      seatingRules: state.seatingRules ?? {},
+      lockedAssignments: state.lockedAssignments ?? {},
+      venueElements: state.venueElements ?? [],
+    },
+    floorPlanSettings: floorPlanSettings ?? null,
   };
 }
 

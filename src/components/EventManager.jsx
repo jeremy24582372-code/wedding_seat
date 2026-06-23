@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { DEFAULT_TABLE_CAPACITY, DEFAULT_TABLE_COUNT, TABLE_TYPES } from '../utils/constants';
 import './EventManager.css';
 
 export default function EventManager({
@@ -13,8 +14,15 @@ export default function EventManager({
   const [draftName, setDraftName] = useState('');
   const [draftDate, setDraftDate] = useState('');
   const [draftVenue, setDraftVenue] = useState('');
+  const [draftEventType, setDraftEventType] = useState('wedding');
+  const [draftEstimatedGuestCount, setDraftEstimatedGuestCount] = useState('');
+  const [draftTableCount, setDraftTableCount] = useState(String(DEFAULT_TABLE_COUNT));
+  const [draftDefaultTableCapacity, setDraftDefaultTableCapacity] = useState(String(DEFAULT_TABLE_CAPACITY));
+  const [draftDefaultTableType, setDraftDefaultTableType] = useState('round');
+  const [draftSeatingMode, setDraftSeatingMode] = useState('seat-level');
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [busyAction, setBusyAction] = useState(null);
   const canUseActions = !busyAction;
   const eventOptions = useMemo(() => events, [events]);
@@ -22,11 +30,21 @@ export default function EventManager({
   const nextEventName = `新活動 ${events.length + 1}`;
   const dialogMode = createDialogOpen ? 'create' : editDialogOpen ? 'edit' : null;
 
+  const handleToggleExpanded = () => {
+    setIsExpanded(value => !value);
+  };
+
   const handleOpenCreateDialog = () => {
     if (!canUseActions || !onCreateEvent) return;
     setDraftName('');
     setDraftDate('');
     setDraftVenue('');
+    setDraftEventType('wedding');
+    setDraftEstimatedGuestCount('');
+    setDraftTableCount(String(DEFAULT_TABLE_COUNT));
+    setDraftDefaultTableCapacity(String(DEFAULT_TABLE_CAPACITY));
+    setDraftDefaultTableType('round');
+    setDraftSeatingMode('seat-level');
     setCreateDialogOpen(true);
     setEditDialogOpen(false);
   };
@@ -36,6 +54,12 @@ export default function EventManager({
     setDraftName(currentEvent.name ?? '');
     setDraftDate(currentEvent.eventDate ?? '');
     setDraftVenue(currentEvent.venueName ?? '');
+    setDraftEventType(currentEvent.eventType ?? 'wedding');
+    setDraftEstimatedGuestCount(currentEvent.estimatedGuestCount != null ? String(currentEvent.estimatedGuestCount) : '');
+    setDraftTableCount(String(currentEvent.tableCount ?? DEFAULT_TABLE_COUNT));
+    setDraftDefaultTableCapacity(String(currentEvent.defaultTableCapacity ?? currentEvent.defaultTableSize ?? DEFAULT_TABLE_CAPACITY));
+    setDraftDefaultTableType(currentEvent.defaultTableType ?? 'round');
+    setDraftSeatingMode(currentEvent.seatingMode ?? 'seat-level');
     setEditDialogOpen(true);
     setCreateDialogOpen(false);
   };
@@ -46,7 +70,7 @@ export default function EventManager({
     setEditDialogOpen(false);
   };
 
-  const handleCreate = async ({ name: inputName, eventDate, venueName }) => {
+  const handleCreate = async ({ name: inputName, eventDate, venueName, eventType, estimatedGuestCount, tableCount, defaultTableCapacity, defaultTableType, seatingMode }) => {
     if (!onCreateEvent || !canUseActions) return;
 
     const name = inputName.trim() || nextEventName;
@@ -56,10 +80,22 @@ export default function EventManager({
         name,
         eventDate,
         venueName: venueName.trim(),
+        eventType,
+        estimatedGuestCount: parseOptionalInteger(estimatedGuestCount),
+        tableCount: parsePositiveInteger(tableCount, DEFAULT_TABLE_COUNT),
+        defaultTableCapacity: parsePositiveInteger(defaultTableCapacity, DEFAULT_TABLE_CAPACITY),
+        defaultTableType,
+        seatingMode,
       });
       setDraftName('');
       setDraftDate('');
       setDraftVenue('');
+      setDraftEventType('wedding');
+      setDraftEstimatedGuestCount('');
+      setDraftTableCount(String(DEFAULT_TABLE_COUNT));
+      setDraftDefaultTableCapacity(String(DEFAULT_TABLE_CAPACITY));
+      setDraftDefaultTableType('round');
+      setDraftSeatingMode('seat-level');
       setCreateDialogOpen(false);
     } catch (error) {
       console.error('[EventManager] Create event failed:', error);
@@ -68,7 +104,7 @@ export default function EventManager({
     }
   };
 
-  const handleUpdate = async ({ name: inputName, eventDate, venueName }) => {
+  const handleUpdate = async ({ name: inputName, eventDate, venueName, eventType, estimatedGuestCount }) => {
     if (!currentEvent || !onUpdateEvent || !canUseActions) return;
 
     const name = inputName.trim() || currentEvent.name || '未命名活動';
@@ -78,6 +114,8 @@ export default function EventManager({
         name,
         eventDate,
         venueName: venueName.trim(),
+        eventType,
+        estimatedGuestCount: parseOptionalInteger(estimatedGuestCount),
       });
       setEditDialogOpen(false);
     } catch (error) {
@@ -130,71 +168,96 @@ export default function EventManager({
   };
 
   return (
-    <section className="event-manager" aria-label="活動管理">
-      <div className="event-manager__current">
-        <span className="event-manager__label">目前活動</span>
-        <strong>{currentEvent?.name ?? '尚未建立活動'}</strong>
-        <span>{currentMeta}</span>
-      </div>
-
-      <div className="event-manager__switcher">
-        <label htmlFor="event-manager-select">切換活動</label>
-        <select
-          id="event-manager-select"
-          value={currentEvent?.id ?? ''}
-          onChange={handleSwitch}
-          disabled={!canUseActions || eventOptions.length === 0}
-        >
-          {eventOptions.length === 0 ? (
-            <option value="">尚無活動</option>
-          ) : null}
-          {eventOptions.map(option => (
-            <option key={option.id} value={option.id}>
-              {option.name} · {formatEventDate(option.eventDate)}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="event-manager__create-action">
-        <span>新增活動資料</span>
+    <section className={['event-manager', isExpanded ? 'event-manager--expanded' : 'event-manager--collapsed'].join(' ')} aria-label="活動管理">
+      {!isExpanded ? (
         <button
-          className="btn btn-primary"
+          className="event-manager__compact"
           type="button"
-          onClick={handleOpenCreateDialog}
-          disabled={!canUseActions || !onCreateEvent}
+          onClick={handleToggleExpanded}
+          aria-expanded="false"
+          aria-controls="event-manager-panel"
         >
-          {busyAction === 'create' ? '建立中' : '建立活動'}
+          <span className="event-manager__compact-title">活動管理</span>
+          <span className="event-manager__compact-current">
+            <strong>{currentEvent?.name ?? '尚未建立活動'}</strong>
+            <span>{currentMeta}</span>
+          </span>
+          <span className="event-manager__compact-action" aria-hidden="true">展開</span>
         </button>
-      </div>
+      ) : (
+        <div id="event-manager-panel" className="event-manager__panel">
+          <div className="event-manager__current">
+            <span className="event-manager__label">目前活動</span>
+            <strong>{currentEvent?.name ?? '尚未建立活動'}</strong>
+            <span>{currentMeta}</span>
+          </div>
 
-      <div className="event-manager__actions" aria-label="目前活動操作">
-        <button
-          className="btn btn-secondary"
-          type="button"
-          onClick={handleOpenEditDialog}
-          disabled={!canUseActions || !currentEvent || !onUpdateEvent}
-        >
-          {busyAction === 'update' ? '更新中' : '編輯活動'}
-        </button>
-        <button
-          className="btn btn-secondary"
-          type="button"
-          onClick={handleDuplicate}
-          disabled={!canUseActions || !currentEvent || !onDuplicateEvent}
-        >
-          {busyAction === 'duplicate' ? '複製中' : '複製目前活動'}
-        </button>
-        <button
-          className="btn btn-ghost event-manager__danger"
-          type="button"
-          onClick={handleDelete}
-          disabled={!canUseActions || !currentEvent || !onDeleteEvent}
-        >
-          {busyAction === 'delete' ? '刪除中' : '刪除目前活動'}
-        </button>
-      </div>
+          <div className="event-manager__switcher">
+            <label htmlFor="event-manager-select">切換活動</label>
+            <select
+              id="event-manager-select"
+              value={currentEvent?.id ?? ''}
+              onChange={handleSwitch}
+              disabled={!canUseActions || eventOptions.length === 0}
+            >
+              {eventOptions.length === 0 ? (
+                <option value="">尚無活動</option>
+              ) : null}
+              {eventOptions.map(option => (
+                <option key={option.id} value={option.id}>
+                  {option.name} · {formatEventDate(option.eventDate)}
+                </option>
+              ))}
+            </select>
+          </div>
 
+          <div className="event-manager__create-action">
+            <span>新增活動資料</span>
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={handleOpenCreateDialog}
+              disabled={!canUseActions || !onCreateEvent}
+            >
+              {busyAction === 'create' ? '建立中' : '建立活動'}
+            </button>
+          </div>
+
+          <div className="event-manager__actions" aria-label="目前活動操作">
+            <button
+              className="btn btn-secondary"
+              type="button"
+              onClick={handleOpenEditDialog}
+              disabled={!canUseActions || !currentEvent || !onUpdateEvent}
+            >
+              {busyAction === 'update' ? '更新中' : '編輯活動'}
+            </button>
+            <button
+              className="btn btn-secondary"
+              type="button"
+              onClick={handleDuplicate}
+              disabled={!canUseActions || !currentEvent || !onDuplicateEvent}
+            >
+              {busyAction === 'duplicate' ? '複製中' : '複製目前活動'}
+            </button>
+            <button
+              className="btn btn-ghost event-manager__danger"
+              type="button"
+              onClick={handleDelete}
+              disabled={!canUseActions || !currentEvent || !onDeleteEvent}
+            >
+              {busyAction === 'delete' ? '刪除中' : '刪除目前活動'}
+            </button>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={handleToggleExpanded}
+            >
+              收合
+            </button>
+          </div>
+        </div>
+      )}
       {dialogMode ? (
         <ActivityDetailsDialog
           mode={dialogMode}
@@ -203,9 +266,21 @@ export default function EventManager({
           name={draftName}
           eventDate={draftDate}
           venueName={draftVenue}
+          eventType={draftEventType}
+          estimatedGuestCount={draftEstimatedGuestCount}
+          tableCount={draftTableCount}
+          defaultTableCapacity={draftDefaultTableCapacity}
+          defaultTableType={draftDefaultTableType}
+          seatingMode={draftSeatingMode}
           onNameChange={setDraftName}
           onEventDateChange={setDraftDate}
           onVenueNameChange={setDraftVenue}
+          onEventTypeChange={setDraftEventType}
+          onEstimatedGuestCountChange={setDraftEstimatedGuestCount}
+          onTableCountChange={setDraftTableCount}
+          onDefaultTableCapacityChange={setDraftDefaultTableCapacity}
+          onDefaultTableTypeChange={setDraftDefaultTableType}
+          onSeatingModeChange={setDraftSeatingMode}
           onCancel={handleCloseDetailsDialog}
           onSubmit={dialogMode === 'edit' ? handleUpdate : handleCreate}
         />
@@ -221,9 +296,21 @@ function ActivityDetailsDialog({
   name,
   eventDate,
   venueName,
+  eventType,
+  estimatedGuestCount,
+  tableCount,
+  defaultTableCapacity,
+  defaultTableType,
+  seatingMode,
   onNameChange,
   onEventDateChange,
   onVenueNameChange,
+  onEventTypeChange,
+  onEstimatedGuestCountChange,
+  onTableCountChange,
+  onDefaultTableCapacityChange,
+  onDefaultTableTypeChange,
+  onSeatingModeChange,
   onCancel,
   onSubmit,
 }) {
@@ -280,11 +367,22 @@ function ActivityDetailsDialog({
     if (busy) return;
 
     const formData = new FormData(event.currentTarget);
-    onSubmit({
+    const payload = {
       name: String(formData.get('name') ?? name),
       eventDate: String(formData.get('eventDate') ?? eventDate),
       venueName: String(formData.get('venueName') ?? venueName),
-    });
+      eventType: String(formData.get('eventType') ?? eventType),
+      estimatedGuestCount: String(formData.get('estimatedGuestCount') ?? estimatedGuestCount),
+    };
+
+    if (!isEditMode) {
+      payload.tableCount = String(formData.get('tableCount') ?? tableCount);
+      payload.defaultTableCapacity = String(formData.get('defaultTableCapacity') ?? defaultTableCapacity);
+      payload.defaultTableType = String(formData.get('defaultTableType') ?? defaultTableType);
+      payload.seatingMode = String(formData.get('seatingMode') ?? seatingMode);
+    }
+
+    onSubmit(payload);
   };
 
   return (
@@ -356,6 +454,48 @@ function ActivityDetailsDialog({
             />
           </label>
 
+          <div className="event-manager__dialog-grid">
+            <label className="event-manager__field" htmlFor="event-details-type">
+              <span>活動類型</span>
+              <select id="event-details-type" name="eventType" value={eventType} onChange={event => onEventTypeChange(event.target.value)} disabled={busy}>
+                <option value="wedding">婚禮</option>
+                <option value="company-banquet">公司尾牙</option>
+                <option value="family-dinner">家族聚餐</option>
+                <option value="restaurant-event">餐廳包場</option>
+                <option value="other">其他活動</option>
+              </select>
+            </label>
+            <label className="event-manager__field" htmlFor="event-details-estimated-guests">
+              <span>預估人數</span>
+              <input id="event-details-estimated-guests" name="estimatedGuestCount" type="number" min="0" inputMode="numeric" value={estimatedGuestCount} onChange={event => onEstimatedGuestCountChange(event.target.value)} disabled={busy} />
+            </label>
+            {!isEditMode ? (
+              <>
+                <label className="event-manager__field" htmlFor="event-details-table-count">
+                  <span>桌數</span>
+                  <input id="event-details-table-count" name="tableCount" type="number" min="1" max="80" inputMode="numeric" value={tableCount} onChange={event => onTableCountChange(event.target.value)} disabled={busy} />
+                </label>
+                <label className="event-manager__field" htmlFor="event-details-capacity">
+                  <span>每桌預設人數</span>
+                  <input id="event-details-capacity" name="defaultTableCapacity" type="number" min="2" max="16" inputMode="numeric" value={defaultTableCapacity} onChange={event => onDefaultTableCapacityChange(event.target.value)} disabled={busy} />
+                </label>
+                <label className="event-manager__field" htmlFor="event-details-table-type">
+                  <span>桌型預設值</span>
+                  <select id="event-details-table-type" name="defaultTableType" value={defaultTableType} onChange={event => onDefaultTableTypeChange(event.target.value)} disabled={busy}>
+                    {TABLE_TYPES.map(type => <option key={type.id} value={type.id}>{type.label}</option>)}
+                  </select>
+                </label>
+                <label className="event-manager__field" htmlFor="event-details-seating-mode">
+                  <span>排座模式</span>
+                  <select id="event-details-seating-mode" name="seatingMode" value={seatingMode} onChange={event => onSeatingModeChange(event.target.value)} disabled={busy}>
+                    <option value="seat-level">排到座位</option>
+                    <option value="table-only">只排桌號</option>
+                  </select>
+                </label>
+              </>
+            ) : null}
+          </div>
+
           <p className="event-manager__dialog-note">
             {isEditMode
               ? '儲存後會立即更新活動列、總覽摘要與完整備份中的活動資訊。'
@@ -391,4 +531,16 @@ function formatEventDate(value) {
     month: '2-digit',
     day: '2-digit',
   });
+}
+
+function parseOptionalInteger(value) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+  return Math.floor(parsed);
+}
+
+function parsePositiveInteger(value, fallback) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 1) return fallback;
+  return Math.floor(parsed);
 }

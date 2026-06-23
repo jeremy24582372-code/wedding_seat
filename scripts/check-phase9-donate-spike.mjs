@@ -7,6 +7,7 @@ import {
 } from '../functions/api/donate/_ecpay.js';
 import { onRequestPost as createDonate } from '../functions/api/donate/create.js';
 import { onRequestPost as notifyDonate } from '../functions/api/donate/notify.js';
+import { onRequestGet as getDonateStatus } from '../functions/api/donate/status.js';
 
 const projectRoot = process.cwd();
 
@@ -45,7 +46,25 @@ assert(
   'ECPay CheckMacValue implementation must match the official SHA256 sample.',
 );
 
+function createMockKv() {
+  const store = new Map();
+  return {
+    store,
+    async get(key) {
+      return store.get(key) ?? null;
+    },
+    async put(key, value) {
+      store.set(key, value);
+    },
+    async delete(key) {
+      store.delete(key);
+    },
+  };
+}
+
+const donateOrdersKv = createMockKv();
 const env = {
+  DONATE_ORDERS: donateOrdersKv,
   ECPAY_MERCHANT_ID: '3002607',
   ECPAY_HASH_KEY: 'pwFHCqoQZGmho4w6',
   ECPAY_HASH_IV: 'EkRm7iFT261dpevs',
@@ -82,7 +101,7 @@ assert(
 );
 assert(
   checkout.safety.readsActivityData === false && checkout.safety.storesOrder === false,
-  'Donate spike must remain independent from seating activity data and order storage.',
+  'Low-level Donate checkout builder must remain independent from seating activity data and order storage.',
 );
 assert(
   !/(appState|guests|tables|indexedDB|localStorage)/i.test(JSON.stringify(checkout)),
@@ -125,6 +144,9 @@ assert(
   createJson.checkout.fields.ChoosePayment === 'ApplePay',
   'Donate create function must support the ApplePay spike path.',
 );
+assert(createJson.checkout.safety.storesOrder === true, 'Donate create function must mark productized order storage.');
+assert(createJson.order.status === 'created', 'Donate create function must store a created order record.');
+assert(!/(appState|guests|tables|partyRows|guestGroups|lockedAssignments|seatingRules)/i.test(JSON.stringify(createJson.order)), 'Donate order record must not contain seating data.');
 
 const notifyBody = new URLSearchParams(formFields);
 const notifyResponse = await notifyDonate({
@@ -137,10 +159,20 @@ const notifyResponse = await notifyDonate({
 assert(notifyResponse.status === 200, 'Donate notify function must accept a valid ECPay notification.');
 assert(await notifyResponse.text() === '1|OK', 'Donate notify function must acknowledge valid notifications with 1|OK.');
 
+const statusResponse = await getDonateStatus({
+  env,
+  request: new Request('https://wedding-seat.pages.dev/api/donate/status?merchantTradeNo=WSTEST20260622'),
+});
+assert(statusResponse.status === 200, 'Donate status function must return stored order status.');
+const statusJson = await statusResponse.json();
+assert(statusJson.order.status === 'paid', 'Donate notification must update order status to paid.');
+
 const functionSources = [
   'functions/api/donate/_ecpay.js',
   'functions/api/donate/create.js',
   'functions/api/donate/notify.js',
+  'functions/api/donate/status.js',
+  'functions/api/donate/_orders.js',
 ].map(read).join('\n');
 
 assert(!/from ['"]\.\.\/\.\.\/\.\.\/src|from ['"].*src\//.test(functionSources), 'Donate functions must not import app source or seating state.');
@@ -151,6 +183,10 @@ const wranglerConfig = read('wrangler.jsonc');
 assert(
   !/ECPAY_HASH_KEY|ECPAY_HASH_IV|ECPAY_MERCHANT_ID/.test(wranglerConfig),
   'ECPay merchant secrets must be configured as Cloudflare secrets, not committed in wrangler.jsonc.',
+);
+assert(
+  /DONATE_ORDERS/.test(wranglerConfig),
+  'Donate release config must document DONATE_ORDERS Cloudflare Pages binding.',
 );
 
 console.log('Phase 9 Donate spike check passed.');

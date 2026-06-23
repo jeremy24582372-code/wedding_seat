@@ -145,6 +145,7 @@ const adapterSource = read('src/utils/indexedDbPersistence.js');
 const persistedStoreSource = read('src/hooks/usePersistedSeatingStore.js');
 const seatingStateSource = read('src/hooks/useSeatingState.js');
 const appSource = read('src/App.jsx');
+const dashboardHomeSource = read('src/components/DashboardHome.jsx');
 const eventManagerSource = read('src/components/EventManager.jsx');
 
 assertIncludes(adapterSource, [
@@ -190,6 +191,14 @@ assertIncludes(`${appSource}\n${eventManagerSource}`, [
 ], 'Public UI must expose activity CRUD with delete confirmation');
 
 assertIncludes(eventManagerSource, [
+  "useState(false)",
+  'handleToggleExpanded',
+  '活動管理',
+  'event-manager__compact',
+  'aria-expanded="false"',
+  'aria-controls="event-manager-panel"',
+  'event-manager__panel',
+  '收合',
   'ActivityDetailsDialog',
   'setCreateDialogOpen(true)',
   'setEditDialogOpen(true)',
@@ -213,5 +222,27 @@ assertExcludes(eventManagerSource, [
   'aria-label="活動日期"',
   'aria-label="活動場地"',
 ], 'Activity create fields must not be exposed in the top activity bar');
+
+const updateSignature = eventManagerSource.match(/const handleUpdate = async \(\{([^}]*)\}\)/s)?.[1] ?? '';
+assertExcludes(updateSignature, [
+  'tableCount',
+  'defaultTableCapacity',
+  'defaultTableType',
+  'seatingMode',
+], 'Editing an activity must not submit setup defaults into the activity list record');
+
+assertIncludes(eventManagerSource, [
+  'const payload = {',
+  'if (!isEditMode) {',
+  "payload.tableCount = String(formData.get('tableCount') ?? tableCount);",
+  "payload.defaultTableCapacity = String(formData.get('defaultTableCapacity') ?? defaultTableCapacity);",
+  "payload.defaultTableType = String(formData.get('defaultTableType') ?? defaultTableType);",
+  "payload.seatingMode = String(formData.get('seatingMode') ?? seatingMode);",
+  '{!isEditMode ? (',
+], 'Create-only setup defaults must remain gated away from edit-mode activity details');
+
+assertExcludes(dashboardHomeSource, [
+  '直接建立帶有桌數、容量與排座模式預設的新活動。',
+], 'Activity entry copy must not write setup defaults into the activity list description');
 
 console.log('Phase 3 multi-activity smoke passed.');

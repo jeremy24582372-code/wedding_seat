@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import './Toolbar.css';
+import { VENUE_ELEMENT_TYPES } from '../utils/constants';
 
 export default function Toolbar({
   onImport,
@@ -9,10 +10,7 @@ export default function Toolbar({
   onOpenAddGuest,
   onOpenAutoSeat,
   onOpenCanvasSettings,
-  onUndo,
-  onRedo,
-  canUndo = false,
-  canRedo = false,
+  onCreateVenueElement,
   onExportJSON,
   onExportCSV,
   onExportPDF,
@@ -26,19 +24,42 @@ export default function Toolbar({
 }) {
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [objectOpen, setObjectOpen] = useState(false);
+
+  const closeMenus = () => {
+    setImportOpen(false);
+    setExportOpen(false);
+    setObjectOpen(false);
+  };
 
   const handleExportClick = (fn) => {
     fn();
-    setExportOpen(false);
+    closeMenus();
   };
 
   const handleImportClick = (fn) => {
     fn();
-    setImportOpen(false);
+    closeMenus();
+  };
+
+  const handleCreateVenueElement = (type) => {
+    onCreateVenueElement?.(type);
+    closeMenus();
+  };
+
+  const handleOpenAutoSeat = () => {
+    closeMenus();
+    onOpenAutoSeat();
+  };
+
+  const handleOpenAddGuest = () => {
+    closeMenus();
+    onOpenAddGuest();
   };
 
   const handleAddTableClick = () => {
     if (addTableDisabled) return;
+    closeMenus();
     onAddTable();
   };
 
@@ -53,10 +74,10 @@ export default function Toolbar({
 
       <div className="toolbar__groups">
         <ToolbarGroup label="安排">
-          <button className="btn btn-primary toolbar__btn" onClick={onOpenAutoSeat} id="btn-auto-seat" aria-label="開啟自動排座規則">
+          <button className="btn btn-primary toolbar__btn" onClick={handleOpenAutoSeat} id="btn-auto-seat" aria-label="開啟自動排座規則">
             自動排座
           </button>
-          <button className="btn btn-secondary toolbar__btn" onClick={onOpenAddGuest} id="btn-add-guest" aria-label="手動新增賓客">
+          <button className="btn btn-secondary toolbar__btn" onClick={handleOpenAddGuest} id="btn-add-guest" aria-label="手動新增賓客">
             新增賓客
           </button>
           <span
@@ -75,29 +96,36 @@ export default function Toolbar({
               新增桌次
             </button>
           </span>
-        </ToolbarGroup>
-
-        <ToolbarGroup label="編輯">
-          <button
-            className="btn btn-secondary toolbar__btn toolbar__btn--icon"
-            onClick={onUndo}
-            disabled={!canUndo}
-            id="btn-undo"
-            title="撤銷 (Ctrl+Z)"
-            aria-label="撤銷上一步操作"
-          >
-            ↩ 撤銷
-          </button>
-          <button
-            className="btn btn-secondary toolbar__btn toolbar__btn--icon"
-            onClick={onRedo}
-            disabled={!canRedo}
-            id="btn-redo"
-            title="重做 (Ctrl+Shift+Z)"
-            aria-label="重做下一步操作"
-          >
-            ↪ 重做
-          </button>
+          <div className="toolbar__export-wrapper">
+            <button
+              className="btn btn-secondary toolbar__btn"
+              onClick={() => {
+                setObjectOpen(value => !value);
+                setImportOpen(false);
+                setExportOpen(false);
+              }}
+              disabled={!onCreateVenueElement}
+              id="btn-add-object"
+              aria-haspopup="true"
+              aria-expanded={objectOpen}
+              aria-controls="toolbar-add-object-menu"
+            >
+              新增物件
+            </button>
+            {objectOpen ? (
+              <div className="toolbar__export-menu" role="menu" id="toolbar-add-object-menu" aria-label="選擇要新增的物件">
+                {VENUE_ELEMENT_TYPES.map(type => (
+                  <ExportItem
+                    key={type.id}
+                    id={`btn-add-object-${type.id}`}
+                    onClick={() => handleCreateVenueElement(type.id)}
+                  >
+                    {type.label}
+                  </ExportItem>
+                ))}
+              </div>
+            ) : null}
+          </div>
         </ToolbarGroup>
 
         <ToolbarGroup label="設定">
@@ -131,6 +159,7 @@ export default function Toolbar({
               onClick={() => {
                 setImportOpen(value => !value);
                 setExportOpen(false);
+                setObjectOpen(false);
               }}
               id="btn-import-snapshot"
               aria-haspopup="true"
@@ -151,6 +180,7 @@ export default function Toolbar({
               onClick={() => {
                 setExportOpen(value => !value);
                 setImportOpen(false);
+                setObjectOpen(false);
               }}
               id="btn-export"
               aria-haspopup="true"
@@ -188,7 +218,7 @@ function ToolbarGroup({ label, children }) {
 
 function ExportItem({ id, onClick, children }) {
   return (
-    <button className="toolbar__export-item" onClick={onClick} role="menuitem" id={id}>
+    <button type="button" className="toolbar__export-item" onClick={onClick} role="menuitem" id={id}>
       {children}
     </button>
   );

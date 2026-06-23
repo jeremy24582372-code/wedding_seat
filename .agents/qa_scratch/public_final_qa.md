@@ -17,7 +17,7 @@
 ## Verification Notes
 
 - Cloudflare Pages project `wedding-seat` verified by API: production branch `localstorage`, build command `npm run build`, output directory `dist`.
-- Cloudflare Pages production/preview env keys verified: `ECPAY_STAGE`, `PUBLIC_BASE_URL`, `VITE_BASE_PATH`, `VITE_SHEETS_URL`; no `VITE_FIREBASE_*` or `VITE_PASSWORD_HASH` keys remain.
+- Cloudflare Pages production/preview env keys verified for the public contract: `ECPAY_STAGE`, `PUBLIC_BASE_URL`, `VITE_BASE_PATH`; no `VITE_SHEETS_URL`, `VITE_FIREBASE_*`, or `VITE_PASSWORD_HASH` keys should be injected into public builds.
 - Existing production deployment `2354783c` observed as `success` on `2026-06-22T08:08:15Z`.
 - Online HTTP asset check passed for HTML, JS, CSS, and logo assets.
 - Local Chrome CDP smoke passed after production build: create activity, add guest, reload IndexedDB persistence, export portable snapshot, verify Google Sheets import-only UI, and confirm no Firebase network requests.

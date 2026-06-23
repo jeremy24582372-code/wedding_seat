@@ -1,3 +1,6 @@
+import { normalizeTableCapacity } from './constants.js';
+import { buildGuestGroupStatsList } from './guestGroups.js';
+
 export const CONFLICT_SEVERITY = {
   error: 'error',
   warning: 'warning',
@@ -17,7 +20,7 @@ export function analyzeSeatingConflicts(state = {}) {
   addTableCapacityIssues(issues, tables);
   addEmptyTableIssue(issues, tables);
   addHeadTableIssue(issues, tables);
-  addSameTableGroupIssues(issues, state.guestGroups, guestById, assignments);
+  addGroupRuleIssues(issues, state, guestById);
   addLockedAssignmentIssues(issues, state.lockedAssignments, guestById, assignments);
   addDietNoticeIssue(issues, guests);
 
@@ -98,13 +101,13 @@ function addTableCapacityIssues(issues, tables) {
   const overCapacityTables = tables.filter(table => {
     const seats = Array.isArray(table.guestIds) ? table.guestIds : [];
     const occupied = seats.filter(Boolean).length;
-    const capacity = Number.isInteger(table.seats) ? table.seats : 10;
-    return occupied > capacity || occupied > 10;
+    const capacity = normalizeTableCapacity(table.seats);
+    return occupied > capacity;
   });
 
   for (const table of overCapacityTables) {
     const occupied = (table.guestIds ?? []).filter(Boolean).length;
-    const capacity = Math.min(Number.isInteger(table.seats) ? table.seats : 10, 10);
+    const capacity = normalizeTableCapacity(table.seats);
     addIssue(issues, {
       id: `table-over-capacity:${table.id}`,
       type: 'table-over-capacity',
@@ -146,31 +149,43 @@ function addHeadTableIssue(issues, tables) {
   });
 }
 
-function addSameTableGroupIssues(issues, guestGroups = [], guestById, assignments) {
-  const groups = Array.isArray(guestGroups) ? guestGroups : [];
+function addGroupRuleIssues(issues, state, guestById) {
+  const groups = Array.isArray(state.guestGroups) ? state.guestGroups : [];
+  const groupById = new Map(groups.map(group => [group.id, group]));
 
-  for (const group of groups) {
-    if (group.preference !== 'same-table') continue;
+  for (const stats of buildGuestGroupStatsList(state)) {
+    const group = groupById.get(stats.groupId);
+    if (!group) continue;
     const validGuestIds = (group.guestIds ?? []).filter(guestId => guestById.has(guestId));
     if (validGuestIds.length <= 1) continue;
 
-    const assignedTableIds = new Set(validGuestIds
-      .map(guestId => assignments.get(guestId)?.[0]?.tableId ?? null)
-      .filter(Boolean));
-    const assignedCount = validGuestIds.filter(guestId => assignments.has(guestId)).length;
-    const split = assignedTableIds.size > 1;
-    const partial = assignedCount > 0 && assignedCount < validGuestIds.length;
-    if (!split && !partial) continue;
+    if (stats.violatesRule) {
+      const mustSameTable = group.preference === 'same-table' || group.allowSplit === false;
+      addIssue(issues, {
+        id: `group-rule:${group.id}`,
+        type: mustSameTable ? 'same-table-group' : 'group-rule',
+        severity: CONFLICT_SEVERITY.warning,
+        title: `群組「${group.name}」違反排座規則`,
+        detail: mustSameTable
+          ? '此群組設定為同桌或不可拆桌，但成員已分散到不同桌。'
+          : `此群組拆桌後有桌次低於每桌至少 ${group.minPerSplitTable ?? 1} 位的設定。`,
+        guestIds: validGuestIds,
+        tableIds: stats.assignedTableIds,
+      });
+      continue;
+    }
 
-    addIssue(issues, {
-      id: `same-table-group:${group.id}`,
-      type: 'same-table-group',
-      severity: CONFLICT_SEVERITY.warning,
-      title: `同桌群組「${group.name}」需確認`,
-      detail: split ? '群組成員被安排到不同桌。' : '群組只有部分成員已安排座位。',
-      guestIds: validGuestIds,
-      tableIds: [...assignedTableIds],
-    });
+    if (stats.assigned > 0 && stats.unassigned > 0) {
+      addIssue(issues, {
+        id: `group-partial:${group.id}`,
+        type: 'group-partial',
+        severity: CONFLICT_SEVERITY.warning,
+        title: `群組「${group.name}」尚未完整安排`,
+        detail: `已安排 ${stats.assigned} 位，仍有 ${stats.unassigned} 位未分配。`,
+        guestIds: validGuestIds,
+        tableIds: stats.assignedTableIds,
+      });
+    }
   }
 }
 

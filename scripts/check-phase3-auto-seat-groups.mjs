@@ -239,14 +239,14 @@ function makeState(patch = {}) {
     { 姓名: '非法', 人數: 'abc' },
     { 姓名: '小於一', 人數: '0' },
     { 姓名: '非整數', 人數: '2.5' },
-    { 姓名: '太多', 人數: '12' },
+    { 姓名: '太多', 人數: '17' },
   ]);
 
   assert.deepEqual(
     rows.map(row => row._sourceHeadcountStatus),
     ['missing', 'invalid', 'below-min', 'non-integer', 'truncated']
   );
-  assert.deepEqual(rows.map(row => row.headcount), [1, 1, 1, 2, 10]);
+  assert.deepEqual(rows.map(row => row.headcount), [1, 1, 1, 2, 16]);
 
   const issueCounts = rows.reduce((acc, row) => {
     acc[row._sourceHeadcountStatus] = (acc[row._sourceHeadcountStatus] ?? 0) + 1;
@@ -265,7 +265,7 @@ function makeState(patch = {}) {
 
   assert.equal(model.quality.items[0].label, '匯入人數需確認');
   assert.match(model.quality.items[0].detail, /缺少 1 筆/);
-  assert.match(model.quality.items[0].detail, /超過 10 已截斷 1 筆/);
+  assert.match(model.quality.items[0].detail, /超過 16 已截斷 1 筆/);
 }
 
 console.log('Phase 3 auto-seat and group semantics smoke passed.');

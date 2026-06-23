@@ -35,10 +35,20 @@ assert(
   'Public runtime sources must not expose Firebase status/config, password gate, or Google Sheets write-back flows.',
 );
 
+const publicImportSources = [
+  'src/components/ImportGuestsModal.jsx',
+  'src/hooks/useGoogleSheets.js',
+].map(read).join('\n');
+
+assert(
+  !/VITE_SHEETS_URL|import\.meta\.env/.test(publicImportSources),
+  'Public Google Sheets import must not prefill or fallback to a shared build-time Apps Script URL.',
+);
+
 const workflow = read('.github/workflows/deploy.yml');
 assert(
-  !/VITE_FIREBASE_|VITE_PASSWORD_HASH/.test(workflow),
-  'Compatibility deployment workflow must not inject legacy Firebase or password secrets into public builds.',
+  !/VITE_FIREBASE_|VITE_PASSWORD_HASH|VITE_SHEETS_URL/.test(workflow),
+  'Compatibility deployment workflow must not inject legacy Firebase, password, or shared Sheets secrets into public builds.',
 );
 
 for (const artifact of [

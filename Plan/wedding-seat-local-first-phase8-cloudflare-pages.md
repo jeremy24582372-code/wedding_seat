@@ -8,8 +8,8 @@
 
 - 新增 `wrangler.jsonc`，記錄 Pages output、compatibility date、`nodejs_compat`、`PUBLIC_BASE_URL` 與 `ECPAY_STAGE`。
 - 保留 Vite GitHub Pages fallback `/wedding_seat/`，並讓 Cloudflare production 可用 `VITE_BASE_PATH=/` 切到 root assets。
-- 更新 `.github/workflows/deploy.yml`：GitHub Pages 相容流程只保留 `VITE_BASE_PATH: /wedding_seat/` 與 `VITE_SHEETS_URL`，移除舊 Firebase 與 password env 注入。
-- 更新 Cloudflare Pages project production/preview env：只保留 `VITE_BASE_PATH`、`VITE_SHEETS_URL`、`PUBLIC_BASE_URL`、`ECPAY_STAGE`。
+- 更新 `.github/workflows/deploy.yml`：GitHub Pages 相容流程只保留 `VITE_BASE_PATH: /wedding_seat/`，不注入 `VITE_SHEETS_URL`、舊 Firebase 或 password env。
+- 更新 Cloudflare Pages project production/preview env：只保留 `VITE_BASE_PATH`、`PUBLIC_BASE_URL`、`ECPAY_STAGE`；Google Sheets URL 由使用者在瀏覽器自行輸入/儲存。
 - 遠端 production/preview 已清除 `VITE_FIREBASE_*` 與 `VITE_PASSWORD_HASH`，Cloudflare API 驗證 `legacy_present: []`。
 - `.agents/context.md` 已補上 Cloudflare Pages production facts 與 public env boundary。
 
@@ -32,4 +32,4 @@
 
 ## Review
 
-Phase 8 gate 通過。Cloudflare Pages 已是公開版主線；GitHub Pages 只作相容部署流程保留。公開 runtime 不注入 Firebase/password env，排座資料仍只在使用者瀏覽器 IndexedDB。
+Phase 8 gate 通過。Cloudflare Pages 已是公開版主線；GitHub Pages 只作相容部署流程保留。公開 runtime 不注入 Firebase/password/Sheets URL env，排座資料仍只在使用者瀏覽器 IndexedDB。

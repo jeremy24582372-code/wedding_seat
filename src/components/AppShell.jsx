@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import PlannerTabs from './PlannerTabs';
+import DonatePanel from './DonatePanel';
 import { formatCoupleNames } from '../utils/workspaceSettings';
 import './AppShell.css';
 
@@ -17,6 +18,9 @@ export default function AppShell({
   children,
 }) {
   const [retrying, setRetrying] = useState(false);
+  const [donateOpen, setDonateOpen] = useState(() => hasDonateReturnParams());
+  const donateButtonRef = useRef(null);
+  const donatePopoverRef = useRef(null);
   const storageTone = saveFailure
     ? 'error'
     : storageStatus === 'saving'
@@ -38,6 +42,40 @@ export default function AppShell({
     }
   };
 
+
+  useEffect(() => {
+    if (!donateOpen) return undefined;
+
+    const firstFocusable = donatePopoverRef.current?.querySelector(
+      '[data-autofocus], button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])'
+    );
+    firstFocusable?.focus({ preventScroll: true });
+
+    const handleKeyDown = (event) => {
+      if (event.key !== 'Escape') return;
+      setDonateOpen(false);
+      donateButtonRef.current?.focus({ preventScroll: true });
+    };
+
+    const handlePointerDown = (event) => {
+      const target = event.target;
+      if (
+        donatePopoverRef.current?.contains(target) ||
+        donateButtonRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setDonateOpen(false);
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('pointerdown', handlePointerDown);
+    };
+  }, [donateOpen]);
+
   return (
     <div id="root-layout" className="app-shell">
       <header className="app-shell__header">
@@ -50,6 +88,35 @@ export default function AppShell({
         </div>
 
         <div className="app-shell__status-group" aria-label="系統狀態">
+          <div className="app-shell__donate-menu">
+            <button
+              ref={donateButtonRef}
+              className={`app-shell__donate-button${donateOpen ? ' app-shell__donate-button--open' : ''}`}
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={donateOpen}
+              aria-controls={donateOpen ? 'app-shell-donate-popover' : undefined}
+              onClick={() => setDonateOpen(open => !open)}
+            >
+              贊助
+            </button>
+            {donateOpen ? (
+              <div
+                ref={donatePopoverRef}
+                id="app-shell-donate-popover"
+                className="app-shell__donate-popover"
+                role="dialog"
+                aria-modal="false"
+                aria-label="自願贊助"
+              >
+                <DonatePanel onRequestClose={() => {
+                  setDonateOpen(false);
+                  donateButtonRef.current?.focus({ preventScroll: true });
+                }}
+                />
+              </div>
+            ) : null}
+          </div>
           <span className={`app-shell__status-pill app-shell__status-pill--${storageTone}`}>
             <span className="app-shell__status-dot" aria-hidden="true" />
             {storageLabel}
@@ -89,6 +156,12 @@ export default function AppShell({
       </div>
     </div>
   );
+}
+
+function hasDonateReturnParams() {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  return params.has('donate') || params.has('MerchantTradeNo') || params.has('merchantTradeNo');
 }
 
 function formatSaved(iso) {

@@ -84,7 +84,7 @@ Portable snapshots are defined in `src/utils/portableSnapshot.js`:
 - Expected source columns: `姓名 / 關係分類 / 桌次 / 人數`.
 - `人數` is capacity data: it expands one source row into seat-unit guests through `partyRows`.
 - Duplicate source names within one import batch are skipped; re-importing an existing source name updates the existing party instead of creating duplicate guests.
-- Apps Script URLs are user-entered or read from `VITE_SHEETS_URL`, then cached in browser localStorage under `wedding-seating.googleSheetsUrl`.
+- Apps Script URLs are user-entered in `ImportGuestsModal`; users may cache their own URL in that browser localStorage under `wedding-seating.googleSheetsUrl`. Public builds must not inject a shared `VITE_SHEETS_URL`.
 - `Google Sheets write-back` and `sync success` product flows are public-version blockers.
 
 ## Seating And Export Rules
@@ -122,7 +122,7 @@ database.rules.json         legacy/private RTDB rules
 - Build command: `npm run build`.
 - Output directory: `dist`.
 - Production base path: set `VITE_BASE_PATH=/`.
-- Production/preview public env keys: `VITE_BASE_PATH`, `VITE_SHEETS_URL`, `PUBLIC_BASE_URL`, `ECPAY_STAGE`.
+- Production/preview public env keys: `VITE_BASE_PATH`, `PUBLIC_BASE_URL`, `ECPAY_STAGE`. Do not set `VITE_SHEETS_URL` for public builds.
 - Production/preview public env must not include `VITE_FIREBASE_*` or `VITE_PASSWORD_HASH`.
 - `vite.config.js` defaults to `/wedding_seat/` for GitHub Pages compatibility when `VITE_BASE_PATH` is absent.
 - Before release claims, verify the target URL and root asset paths under the actual deployment.

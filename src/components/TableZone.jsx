@@ -2,20 +2,18 @@ import { useState, useRef, useEffect } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import './TableZone.css';
-import { MAX_SEATS, getCategoryVisual } from '../utils/constants';
+import {
+  MAX_TABLE_CAPACITY,
+  MIN_TABLE_CAPACITY,
+  TABLE_TYPES,
+  getCategoryVisual,
+  getTableTypeLabel,
+  normalizeTableCapacity,
+  normalizeTableType,
+} from '../utils/constants';
+import { buildTableGeometry } from '../utils/tableGeometry';
 import LockBadge from './LockBadge';
 
-/**
- * Calculate the (x, y) position of a seat on a circle.
- * index 0 starts at the top (12 o'clock), goes clockwise.
- */
-function seatPosition(index, total, radius) {
-  const angle = (2 * Math.PI * index) / total - Math.PI / 2;
-  return {
-    x: radius * Math.cos(angle),
-    y: radius * Math.sin(angle),
-  };
-}
 
 // ── Per-seat droppable slot ──────────────────────────────────────
 // SeatSlot needs its own confirm state, so we isolate it.
@@ -199,13 +197,16 @@ export default function TableZone({
   onRemove,
   onEdit,
   onDelete,
+  onUpdateTableSettings,
   tableLocked = false,
   tableLockVersion = 0,
   isDraggingGuest = false,
 }) {
+  const capacity = normalizeTableCapacity(table.seats);
+  const tableType = normalizeTableType(table.type);
   const filledCount = table.guestIds.filter(Boolean).length;
-  const isFull      = filledCount >= MAX_SEATS;
-  const remainingSeats = Math.max(0, MAX_SEATS - filledCount);
+  const isFull      = filledCount >= capacity;
+  const remainingSeats = Math.max(0, capacity - filledCount);
   const isAlmostFull = remainingSeats > 0 && remainingSeats <= 2;
 
   // Inline rename (double-click on centre label)
@@ -263,25 +264,38 @@ export default function TableZone({
 
   // Layout constants
   const SIZE       = 260;
-  const CENTER     = SIZE / 2;
-  const TABLE_R    = 72;
-  const SEAT_ORBIT = 108;
   const SEAT_R     = 26;
+  const geometry = buildTableGeometry(tableType, capacity, {
+    centerX: SIZE / 2,
+    centerY: SIZE / 2,
+    seatRadius: SEAT_R,
+  });
   const removeConfirmationActive = pendingRemove && !tableLocked && pendingRemoveLockVersion === tableLockVersion;
+
+  const handleCapacityChange = (event) => {
+    const nextCapacity = normalizeTableCapacity(event.target.value);
+    onUpdateTableSettings?.(table.id, { seats: Math.max(nextCapacity, filledCount) });
+  };
+
+  const handleTypeChange = (event) => {
+    onUpdateTableSettings?.(table.id, { type: event.target.value });
+  };
 
   return (
     <article
       className={[
         'table-zone',
+        `table-zone--type-${tableType}`,
         isFull ? 'table-zone--full table-zone--locked' : '',
         isAlmostFull ? 'table-zone--almost-full' : '',
         tableLocked ? 'table-zone--table-locked' : '',
         isDraggingGuest && !isFull ? 'table-zone--drop-ready' : '',
       ].filter(Boolean).join(' ')}
       data-full={isFull ? 'true' : 'false'}
-      aria-label={`${table.label}，${filledCount}/${MAX_SEATS} 人${isFull ? '，已滿桌' : ''}`}
+      data-table-type={tableType}
+      aria-label={`${table.label}，${filledCount}/${capacity} 人，${getTableTypeLabel(tableType)}${isFull ? '，已滿桌' : ''}`}
     >
-      {/* ── Circular diagram ── */}
+      {/* ── Shape-driven table diagram ── */}
       <div
         className="table-zone__diagram"
         id={`table-drop-${table.id}`}
@@ -296,24 +310,19 @@ export default function TableZone({
           aria-hidden="true"
         >
           {/* Table surface */}
-          <circle
-            cx={CENTER} cy={CENTER} r={TABLE_R}
-            className="table-zone__surface"
-          />
+          {renderTableShape(geometry.surface, 'table-zone__surface')}
+          {geometry.accents.map((shape, index) => renderTableShape(
+            shape,
+            'table-zone__surface-accent',
+            { key: `accent-${index}` }
+          ))}
           {/* Seat orbit guide ring */}
-          <circle
-            cx={CENTER} cy={CENTER} r={SEAT_ORBIT}
-            fill="none"
-            stroke="var(--color-border)"
-            strokeWidth="1"
-            strokeDasharray="3 5"
-            opacity="0.4"
-          />
+          {renderTableShape(geometry.orbit, 'table-zone__orbit')}
         </svg>
 
         {/* ── Seat slots (HTML layer for interaction) ── */}
-        {Array.from({ length: MAX_SEATS }).map((_, i) => {
-          const { x, y } = seatPosition(i, MAX_SEATS, SEAT_ORBIT);
+        {Array.from({ length: capacity }).map((_, i) => {
+          const seat = geometry.seats[i];
           const guestId  = table.guestIds[i];
           const guest    = guestId ? guests.find(g => g.id === guestId) : null;
 
@@ -327,8 +336,8 @@ export default function TableZone({
               onMoveOut={onMoveOut}
               onEdit={onEdit}
               onDelete={onDelete}
-              cx={CENTER + x}
-              cy={CENTER + y}
+              cx={seat.x}
+              cy={seat.y}
               seatR={SEAT_R}
             />
           );
@@ -337,7 +346,12 @@ export default function TableZone({
         {/* ── Table centre label ── */}
         <div
           className="table-zone__center-label"
-          style={{ width: TABLE_R * 2, height: TABLE_R * 2, left: CENTER - TABLE_R, top: CENTER - TABLE_R }}
+          style={{
+            width: geometry.labelBox.width,
+            height: geometry.labelBox.height,
+            left: geometry.labelBox.left,
+            top: geometry.labelBox.top,
+          }}
         >
           {editing ? (
             <input
@@ -360,12 +374,35 @@ export default function TableZone({
             </span>
           )}
           <span className="table-zone__count">
-            {filledCount}/{MAX_SEATS}
+            {filledCount}/{capacity}
           </span>
         </div>
       </div>
 
       {/* ── Controls ── */}
+      <div className="table-zone__settings" aria-label={`${table.label} 桌型與容量`}>
+        <label>
+          <span>桌型</span>
+          <select value={tableType} onChange={handleTypeChange} disabled={tableLocked}>
+            {TABLE_TYPES.map(type => (
+              <option key={type.id} value={type.id}>{type.label}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>容量</span>
+          <input
+            type="number"
+            min={Math.max(MIN_TABLE_CAPACITY, filledCount)}
+            max={MAX_TABLE_CAPACITY}
+            value={capacity}
+            onChange={handleCapacityChange}
+            disabled={tableLocked}
+            aria-label={`${table.label} 容量`}
+          />
+        </label>
+      </div>
+
       <footer className="table-zone__footer">
         <button
           className={`table-zone__remove-btn${removeConfirmationActive ? ' table-zone__remove-btn--confirm' : ''}`}
@@ -392,9 +429,58 @@ export default function TableZone({
         >
           {tableLocked ? '桌子已鎖定' : filledCount > 0 && removeConfirmationActive ? `確認釋放 ${filledCount} 位` : '刪除此桌'}
         </button>
-        {isFull && <span className="table-zone__full-badge">已滿 · 10 人</span>}
+        {isFull && <span className="table-zone__full-badge">已滿 · {capacity} 人</span>}
         {isAlmostFull && <span className="table-zone__almost-full-badge">剩 {remainingSeats} 位</span>}
       </footer>
     </article>
+  );
+}
+
+function renderTableShape(shape, className, extraProps = {}) {
+  if (shape.kind === 'circle') {
+    return (
+      <circle
+        {...extraProps}
+        cx={shape.cx}
+        cy={shape.cy}
+        r={shape.r}
+        className={className}
+      />
+    );
+  }
+
+  if (shape.kind === 'ellipse') {
+    return (
+      <ellipse
+        {...extraProps}
+        cx={shape.cx}
+        cy={shape.cy}
+        rx={shape.rx}
+        ry={shape.ry}
+        className={className}
+      />
+    );
+  }
+
+  if (shape.kind === 'rect') {
+    return (
+      <rect
+        {...extraProps}
+        x={shape.x}
+        y={shape.y}
+        width={shape.width}
+        height={shape.height}
+        rx={shape.rx}
+        className={className}
+      />
+    );
+  }
+
+  return (
+    <polygon
+      {...extraProps}
+      points={shape.points.map(point => `${point.x},${point.y}`).join(' ')}
+      className={className}
+    />
   );
 }

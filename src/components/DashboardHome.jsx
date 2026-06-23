@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import MetricRail from './MetricRail';
 import PageHeader from './PageHeader';
 import ProgressSummary from './ProgressSummary';
+import { buildBackupReminder } from '../utils/backupReminder';
 import { analyzeSeatingConflicts } from '../utils/seatingConflicts';
 import { formatCoupleNames } from '../utils/workspaceSettings';
 import './DashboardHome.css';
@@ -10,11 +11,14 @@ export default function DashboardHome({
   state,
   currentEvent,
   stats,
+  importSummary,
   lastSaved,
   lastBackupExportedAt,
+  backupChangeCount = 0,
   importLoading,
   onImport,
   onOpenAddGuest,
+  onCreateTemplateEvent,
   onGoToSeats,
   onExportPDF,
   onExportFloorPDF,
@@ -23,12 +27,13 @@ export default function DashboardHome({
   onExportPortableSnapshot,
   onImportPortableSnapshot,
   onClearCurrentEvent,
+  onClearAllLocalData,
   coupleNames,
   onCoupleNamesChange,
 }) {
   const dashboard = useMemo(
-    () => buildDashboardState(state, stats, lastSaved, lastBackupExportedAt),
-    [state, stats, lastSaved, lastBackupExportedAt]
+    () => buildDashboardState(state, stats, lastSaved, lastBackupExportedAt, importSummary, backupChangeCount),
+    [state, stats, lastSaved, lastBackupExportedAt, importSummary, backupChangeCount]
   );
   const primaryAction = getPrimaryAction({
     stats,
@@ -72,10 +77,32 @@ export default function DashboardHome({
           </div>
         </div>
         <div className="dashboard-home__local-notice-actions">
-          <span>{lastBackupExportedAt ? `上次備份 ${formatSaved(lastBackupExportedAt)}` : '尚未匯出備份'}</span>
+          <span>{dashboard.backupReminder.shouldRemind ? dashboard.backupReminder.message : (lastBackupExportedAt ? `上次備份 ${formatSaved(lastBackupExportedAt)}` : '尚未匯出備份')}</span>
           <button className="btn btn-primary" type="button" onClick={onExportPortableSnapshot}>立即備份</button>
           <button className="btn btn-secondary" type="button" onClick={onImportPortableSnapshot}>匯入備份</button>
           <button className="btn btn-ghost dashboard-home__danger-action" type="button" onClick={onClearCurrentEvent}>清除目前活動資料</button>
+          <button className="btn btn-ghost dashboard-home__danger-action" type="button" onClick={onClearAllLocalData}>清除所有本機資料</button>
+        </div>
+      </section>
+
+      <section className="dashboard-home__templates" aria-label="活動範本">
+        <div>
+          <h2>活動範本</h2>
+          <p>建立新的本機活動，之後可匯入賓客並安排座位。</p>
+        </div>
+        <div className="dashboard-home__template-actions">
+          <button className="dashboard-home__template" type="button" onClick={() => onCreateTemplateEvent?.('wedding')}>
+            <strong>婚宴</strong>
+            <span>12 桌 · 每桌 10 位 · 排到座位</span>
+          </button>
+          <button className="dashboard-home__template" type="button" onClick={() => onCreateTemplateEvent?.('company')}>
+            <strong>公司宴會</strong>
+            <span>20 桌 · 每桌 12 位 · 只排桌號</span>
+          </button>
+          <button className="dashboard-home__template" type="button" onClick={() => onCreateTemplateEvent?.('family')}>
+            <strong>家族聚餐</strong>
+            <span>6 桌 · 每桌 8 位 · 長桌優先</span>
+          </button>
         </div>
       </section>
 
@@ -145,7 +172,7 @@ export default function DashboardHome({
             </button>
             <button className="dashboard-home__action" type="button" onClick={onExportPortableSnapshot}>
               <span>匯出完整快照</span>
-              <small>搬移到其他電腦使用</small>
+              <small>搬移到其他電腦使用，可選擇加密保護</small>
             </button>
             <button className="dashboard-home__action" type="button" onClick={onImportPortableSnapshot}>
               <span>匯入完整快照</span>
@@ -252,7 +279,7 @@ function getPrimaryAction({ stats, importLoading, onImport, onGoToSeats, onExpor
   };
 }
 
-function buildDashboardState(state, stats, lastSaved, lastBackupExportedAt) {
+function buildDashboardState(state, stats, lastSaved, lastBackupExportedAt, importSummary, backupChangeCount) {
   const tableCapacity = (state.tables ?? []).reduce((sum, table) => sum + (table.seats ?? 10), 0);
   const fullTableCount = (state.tables ?? []).filter(table =>
     (table.guestIds ?? []).filter(Boolean).length >= (table.seats ?? 10)
@@ -260,6 +287,11 @@ function buildDashboardState(state, stats, lastSaved, lastBackupExportedAt) {
   const incompletePartyCount = countIncompleteParties(state);
   const categoryReviewCount = (state.guests ?? []).filter(guest => !guest.category || guest.category === '其他').length;
   const conflictReport = analyzeSeatingConflicts(state);
+  const backupReminder = buildBackupReminder({
+    state,
+    lastBackupExportedAt,
+    changeCountSinceBackup: backupChangeCount,
+  });
 
   const tasks = [
     {
@@ -294,8 +326,8 @@ function buildDashboardState(state, stats, lastSaved, lastBackupExportedAt) {
     },
     {
       label: '備份提醒',
-      detail: lastBackupExportedAt ? `上次完整備份 ${formatSaved(lastBackupExportedAt)}` : '尚未匯出完整快照',
-      state: lastBackupExportedAt ? 'done' : 'warning',
+      detail: backupReminder.message,
+      state: backupReminder.shouldRemind ? backupReminder.severity : 'done',
     },
   ];
 
@@ -311,6 +343,7 @@ function buildDashboardState(state, stats, lastSaved, lastBackupExportedAt) {
     ],
     tasks,
     conflictReport,
+    backupReminder,
   };
 }
 

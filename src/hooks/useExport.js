@@ -15,6 +15,7 @@ import {
 } from '../utils/portableSnapshot';
 import { buildPrintHTML } from '../utils/printHTMLBuilder';
 import { formatExportDate } from '../utils/exportShared';
+import { buildEncryptedPortableSnapshotFileName, encryptPortableSnapshot } from '../utils/encryptedPortableSnapshot';
 import { openPrintDocument } from '../utils/printWindow';
 
 /**
@@ -48,18 +49,32 @@ export function useExport(state, options = {}) {
     URL.revokeObjectURL(url);
   }, [state]);
 
-  const exportPortableSnapshot = useCallback(() => {
+  const exportPortableSnapshot = useCallback(async () => {
     if (!state) return;
 
-    const snapshot = buildPortableSnapshot(state, workspaceSettings, undefined, { activity: currentEvent });
-    const json = JSON.stringify(snapshot, null, 2);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    triggerDownload(url, buildPortableSnapshotFileName());
-    URL.revokeObjectURL(url);
-    onPortableSnapshotExported?.(snapshot.exportedAt);
-    toast?.success?.('完整快照已匯出');
-  }, [currentEvent, onPortableSnapshotExported, state, toast, workspaceSettings]);
+    const exportChoice = typeof requestConfirm === 'function'
+      ? await requestConfirm(buildPortableSnapshotExportConfirmConfig())
+      : 'secondary';
+    if (!exportChoice) return;
+
+    try {
+      const snapshot = buildPortableSnapshot(state, workspaceSettings, undefined, { activity: currentEvent });
+      if (exportChoice === 'secondary') {
+        downloadPortableSnapshot(snapshot);
+        onPortableSnapshotExported?.(snapshot.exportedAt);
+        toast?.success?.('完整快照已匯出');
+        return;
+      }
+
+      const exported = await downloadEncryptedPortableSnapshot(snapshot, toast);
+      if (!exported) return;
+      onPortableSnapshotExported?.(snapshot.exportedAt);
+      toast?.success?.('加密完整快照已匯出');
+    } catch (error) {
+      console.error('[useExport] Portable snapshot export failed:', error);
+      toast?.error?.(error.message ?? '完整快照匯出失敗');
+    }
+  }, [currentEvent, onPortableSnapshotExported, requestConfirm, state, toast, workspaceSettings]);
 
   const exportCSV = useCallback(() => {
     if (!state) return;
@@ -183,6 +198,53 @@ export function useExport(state, options = {}) {
     exportFloorDesignPNG,
     exportFloorDesignPrompt,
   };
+}
+
+function buildPortableSnapshotExportConfirmConfig() {
+  return {
+    kicker: '匯出完整快照',
+    title: '這份完整快照要加密嗎？',
+    description: '一般完整快照可直接匯入；加密完整快照會要求密碼，適合要傳給他人或放到雲端時使用。',
+    tone: 'warning',
+    items: [
+      '不加密：下載標準 JSON 完整快照，匯入時不需要密碼。',
+      '加密：下載受密碼保護的完整快照，匯入時必須輸入同一組密碼。',
+    ],
+    details: [
+      '兩種方式都包含目前活動、排座資料、畫布設定與桌次圖姓名微調。',
+    ],
+    cancelLabel: '取消匯出',
+    secondaryLabel: '不加密匯出',
+    secondaryTone: 'secondary',
+    confirmLabel: '加密匯出',
+    confirmTone: 'primary',
+  };
+}
+
+function downloadPortableSnapshot(snapshot) {
+  const json = JSON.stringify(snapshot, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  triggerDownload(url, buildPortableSnapshotFileName());
+  URL.revokeObjectURL(url);
+}
+
+async function downloadEncryptedPortableSnapshot(snapshot, toast) {
+  const passphrase = window.prompt('請輸入加密密碼。匯入時需要同一組密碼。');
+  if (!passphrase) return false;
+  const confirmation = window.prompt('請再次輸入加密密碼。');
+  if (confirmation !== passphrase) {
+    toast?.error?.('兩次密碼不一致，已取消加密匯出');
+    return false;
+  }
+
+  const encrypted = await encryptPortableSnapshot(snapshot, passphrase);
+  const json = JSON.stringify(encrypted, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  triggerDownload(url, buildEncryptedPortableSnapshotFileName(buildPortableSnapshotFileName()));
+  URL.revokeObjectURL(url);
+  return true;
 }
 
 async function confirmFloorDesignWarnings(layoutModel, label, requestConfirm) {

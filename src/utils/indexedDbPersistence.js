@@ -1,3 +1,5 @@
+import { DEFAULT_TABLE_CAPACITY, DEFAULT_TABLE_COUNT, DEFAULT_TABLE_TYPE, normalizeTableCapacity, normalizeTableType } from './constants.js';
+
 export const LOCAL_FIRST_DB_NAME = 'wedding-seating-local-first';
 export const LOCAL_FIRST_DB_VERSION = 1;
 export const DEFAULT_EVENT_ID = 'default-event';
@@ -179,6 +181,16 @@ export function createIndexedDbPersistenceAdapter({
       const snapshot = await driver.loadSnapshot(currentEventId);
       return { event: nextEvent, events, appState: snapshot?.appState ?? null };
     },
+    async clearAllLocalData() {
+      if (!driver.clearAll) throw new Error('目前的持久化 driver 不支援清除全部本機資料');
+      await driver.clearAll();
+      currentEventId = DEFAULT_EVENT_ID;
+      return createEvent({
+        id: DEFAULT_EVENT_ID,
+        name: '預設婚禮排座',
+        appState: null,
+      });
+    },
     subscribe() {
       return () => {};
     },
@@ -283,6 +295,23 @@ export function createIndexedDbDriver({
         transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB 刪除活動已取消'));
       });
     },
+    async clearAll() {
+      const db = await openDatabase();
+      return new Promise((resolve, reject) => {
+        const transaction = db.transaction(
+          Object.values(LOCAL_FIRST_STORE_NAMES),
+          'readwrite'
+        );
+
+        Object.values(LOCAL_FIRST_STORE_NAMES).forEach(storeName => {
+          transaction.objectStore(storeName).clear();
+        });
+
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB 清除全部資料失敗'));
+        transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB 清除全部資料已取消'));
+      });
+    },
     async getSetting(settingId) {
       const db = await openDatabase();
       const record = await requestFromStore(
@@ -331,6 +360,11 @@ export function createMemoryPersistenceDriver() {
       stores.events.delete(eventId);
       stores.eventSnapshots.delete(eventId);
     },
+    async clearAll() {
+      stores.events.clear();
+      stores.eventSnapshots.clear();
+      stores.settings.clear();
+    },
     async getSetting(settingId) {
       return stores.settings.get(settingId)?.value ?? null;
     },
@@ -342,14 +376,23 @@ export function createMemoryPersistenceDriver() {
 
 function buildEventRecord(input = {}, timestamp = new Date().toISOString()) {
   const id = String(input.id ?? createLocalId()).trim() || createLocalId();
+  const defaultTableCapacity = normalizeTableCapacity(
+    input.defaultTableCapacity ?? input.defaultTableSize,
+    DEFAULT_TABLE_CAPACITY
+  );
   return {
     id,
     schemaVersion: LOCAL_FIRST_SCHEMA_VERSION,
     name: String(input.name ?? '未命名活動').trim() || '未命名活動',
-    eventType: String(input.eventType ?? 'wedding'),
+    eventType: normalizeEventType(input.eventType),
     eventDate: String(input.eventDate ?? ''),
     venueName: String(input.venueName ?? ''),
-    defaultTableSize: Number.isInteger(input.defaultTableSize) ? input.defaultTableSize : 10,
+    estimatedGuestCount: normalizeOptionalInteger(input.estimatedGuestCount),
+    tableCount: normalizeTableCount(input.tableCount),
+    defaultTableSize: defaultTableCapacity,
+    defaultTableCapacity,
+    defaultTableType: normalizeTableType(input.defaultTableType ?? DEFAULT_TABLE_TYPE),
+    seatingMode: normalizeSeatingMode(input.seatingMode),
     createdAt: input.createdAt ?? timestamp,
     updatedAt: timestamp,
     lastExportedAt: input.lastExportedAt ?? null,
@@ -396,3 +439,24 @@ function requestFromStore(db, storeName, mode, buildRequest) {
 }
 
 export const localFirstPersistenceAdapter = createIndexedDbPersistenceAdapter();
+
+function normalizeOptionalInteger(value) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return null;
+  return Math.max(0, Math.floor(parsed));
+}
+
+function normalizeTableCount(value) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return DEFAULT_TABLE_COUNT;
+  return Math.min(80, Math.max(1, Math.floor(parsed)));
+}
+
+function normalizeEventType(value) {
+  const normalized = String(value ?? 'wedding').trim();
+  return normalized || 'wedding';
+}
+
+function normalizeSeatingMode(value) {
+  return value === 'table-only' ? 'table-only' : 'seat-level';
+}

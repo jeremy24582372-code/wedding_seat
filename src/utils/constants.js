@@ -1,5 +1,11 @@
-// Maximum guests per table — enforced in all drag-drop and state operations
-export const MAX_SEATS = 10;
+// Table capacity model. Existing activities migrate to 10-seat round tables,
+// while post-MVP table settings may use 2-16 seats per table.
+export const MIN_TABLE_CAPACITY = 2;
+export const DEFAULT_TABLE_CAPACITY = 10;
+export const MAX_TABLE_CAPACITY = 16;
+
+// Backward-compatible name used across older utilities.
+export const MAX_SEATS = MAX_TABLE_CAPACITY;
 
 // Default number of tables to create on first load
 export const DEFAULT_TABLE_COUNT = 10;
@@ -14,6 +20,46 @@ export const CATEGORIES = [
 ];
 
 export const DEFAULT_CATEGORY = '其他';
+
+export const TABLE_TYPES = [
+  { id: 'round', label: '圓桌' },
+  { id: 'long', label: '長桌' },
+  { id: 'square', label: '方桌' },
+  { id: 'oval', label: '橢圓桌' },
+  { id: 'head', label: '主桌' },
+  { id: 'custom', label: '自訂桌' },
+  { id: 'table-only', label: '只排桌號' },
+];
+
+export const VENUE_ELEMENT_TYPES = [
+  { id: 'stage', label: '舞台' },
+  { id: 'entrance', label: '入口' },
+  { id: 'photo', label: '拍照區' },
+  { id: 'service', label: '服務台' },
+  { id: 'pillar', label: '柱位' },
+  { id: 'custom', label: '自訂' },
+];
+
+export const TABLE_TYPE_IDS = new Set(TABLE_TYPES.map(type => type.id));
+export const DEFAULT_TABLE_TYPE = 'round';
+
+export function normalizeTableCapacity(value, fallback = DEFAULT_TABLE_CAPACITY) {
+  const fallbackValue = Number.isInteger(fallback)
+    ? Math.min(MAX_TABLE_CAPACITY, Math.max(MIN_TABLE_CAPACITY, fallback))
+    : DEFAULT_TABLE_CAPACITY;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallbackValue;
+  return Math.min(MAX_TABLE_CAPACITY, Math.max(MIN_TABLE_CAPACITY, Math.floor(parsed)));
+}
+
+export function normalizeTableType(value) {
+  const normalized = String(value ?? '').trim();
+  return TABLE_TYPE_IDS.has(normalized) ? normalized : DEFAULT_TABLE_TYPE;
+}
+
+export function getTableTypeLabel(value) {
+  return TABLE_TYPES.find(type => type.id === normalizeTableType(value))?.label ?? '圓桌';
+}
 
 const CATEGORY_ALIASES = {
   男方親友: '新郎親友',

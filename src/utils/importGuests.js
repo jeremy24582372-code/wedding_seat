@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { MAX_SEATS, normalizeCategory } from './constants.js';
+import { DEFAULT_TABLE_CAPACITY, normalizeCategory } from './constants.js';
 import {
   buildCompanionName,
   normalizeHeadcount,
@@ -57,8 +57,8 @@ function ensureImportTable(tables, label, result) {
   const table = {
     id: uuidv4(),
     label: normalizedLabel,
-    seats: MAX_SEATS,
-    guestIds: emptySeats(),
+    seats: DEFAULT_TABLE_CAPACITY,
+    guestIds: emptySeats(DEFAULT_TABLE_CAPACITY),
   };
   tables.push(table);
   result.createdTables += 1;

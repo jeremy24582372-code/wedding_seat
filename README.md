@@ -49,7 +49,7 @@ Cloudflare Pages 專案名稱：`wedding-seat`
 - Production branch：`localstorage`
 - Build command：`npm run build`
 - Output directory：`dist`
-- Production env：`VITE_BASE_PATH=/`、`VITE_SHEETS_URL`、`PUBLIC_BASE_URL=https://wedding-seat.pages.dev`、`ECPAY_STAGE=true`
+- Production env：`VITE_BASE_PATH=/`、`PUBLIC_BASE_URL=https://wedding-seat.pages.dev`、`ECPAY_STAGE=true`
 - Production env 不得包含 `VITE_FIREBASE_*` 或 `VITE_PASSWORD_HASH`
 
 `wrangler.jsonc` 記錄 Pages Functions runtime 設定與公開 URL。金流相關密鑰不得寫入 `wrangler.jsonc` 或前端環境變數。
@@ -78,3 +78,5 @@ npm run check:phase9-donate-spike
 ## Legacy Firebase
 
 `src/firebase.js`、`src/hooks/useFirebase.js`、`src/utils/legacyFirebasePersistence.js`、`database.rules.json`、`firebase.json` 只保留作為 legacy/private sync 參考。公開版 runtime 不應依賴 Firebase status、Firebase autosave、Firebase env 或 Google Sheets write-back。
+
+Google Sheets Apps Script Web App URL 由每位使用者在「匯入清單」窗格自行貼上；若按下「儲存網址」，只會保存在該瀏覽器的 localStorage，不應放進公開建置環境變數。

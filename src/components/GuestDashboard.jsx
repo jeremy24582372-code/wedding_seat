@@ -15,6 +15,7 @@ export default function GuestDashboard({
   onOpenAddGuest,
   onGoToSeats,
   onEditGuest,
+  onDuplicateGuest,
   onDeleteGuest,
 }) {
   const [search, setSearch] = useState('');
@@ -98,6 +99,7 @@ export default function GuestDashboard({
       <GuestTable
         rows={visibleRows}
         onEditGuest={onEditGuest}
+        onDuplicateGuest={onDuplicateGuest}
         onDeleteGuest={onDeleteGuest}
       />
     </main>

@@ -2,14 +2,13 @@ import { useId, useMemo, useState } from 'react';
 import {
   DEFAULT_CANVAS_HEIGHT,
   DEFAULT_CANVAS_WIDTH,
-  MAX_SEATS,
   defaultTablePosition,
+  normalizeTableCapacity,
   getCategoryVisual,
 } from '../utils/constants';
+import { buildTableGeometry } from '../utils/tableGeometry';
 
 const TABLE_CENTER_OFFSET = { x: 150, y: 170 };
-const TABLE_RADIUS = 68;
-const SEAT_ORBIT = 108;
 const SEAT_RADIUS = 13;
 const VIEWBOX_PADDING = 120;
 const MIN_VIEWBOX_SIZE = 720;
@@ -118,26 +117,26 @@ export default function AutoSeatCanvasPreview({ preview, canvasWidth, canvasHeig
             {model.tables.map(table => (
               <g
                 key={table.id}
-                className={`auto-seat-canvas__table${table.created ? ' auto-seat-canvas__table--created' : ''}`}
+                className={[
+                  'auto-seat-canvas__table',
+                  `auto-seat-canvas__table--type-${table.type}`,
+                  table.created ? 'auto-seat-canvas__table--created' : '',
+                ].filter(Boolean).join(' ')}
+                data-table-type={table.type}
               >
-                <title>{`${table.label}，${table.filledCount}/${MAX_SEATS} 位${table.created ? '，預計新增桌次' : ''}`}</title>
-                <circle
-                  className="auto-seat-canvas__orbit"
-                  cx={table.cx}
-                  cy={table.cy}
-                  r={SEAT_ORBIT}
-                />
-                <circle
-                  className="auto-seat-canvas__surface"
-                  cx={table.cx}
-                  cy={table.cy}
-                  r={TABLE_RADIUS}
-                />
+                <title>{`${table.label}，${table.filledCount}/${table.capacity} 位${table.created ? '，預計新增桌次' : ''}`}</title>
+                {renderPreviewShape(table.geometry.orbit, 'auto-seat-canvas__orbit')}
+                {renderPreviewShape(table.geometry.surface, 'auto-seat-canvas__surface')}
+                {table.geometry.accents.map((shape, index) => renderPreviewShape(
+                  shape,
+                  'auto-seat-canvas__surface-accent',
+                  { key: `accent-${index}` }
+                ))}
                 <text className="auto-seat-canvas__table-label" x={table.cx} y={table.cy - 2}>
                   {table.label}
                 </text>
                 <text className="auto-seat-canvas__table-count" x={table.cx} y={table.cy + 30}>
-                  {table.filledCount}/{MAX_SEATS}
+                  {table.filledCount}/{table.capacity}
                 </text>
 
                 {table.seats.map(seat => (
@@ -184,6 +183,38 @@ export default function AutoSeatCanvasPreview({ preview, canvasWidth, canvasHeig
   );
 }
 
+function renderPreviewShape(shape, className, extraProps = {}) {
+  if (shape.kind === 'circle') {
+    return <circle {...extraProps} className={className} cx={shape.cx} cy={shape.cy} r={shape.r} />;
+  }
+
+  if (shape.kind === 'ellipse') {
+    return <ellipse {...extraProps} className={className} cx={shape.cx} cy={shape.cy} rx={shape.rx} ry={shape.ry} />;
+  }
+
+  if (shape.kind === 'rect') {
+    return (
+      <rect
+        {...extraProps}
+        className={className}
+        x={shape.x}
+        y={shape.y}
+        width={shape.width}
+        height={shape.height}
+        rx={shape.rx}
+      />
+    );
+  }
+
+  return (
+    <polygon
+      {...extraProps}
+      className={className}
+      points={shape.points.map(point => `${point.x},${point.y}`).join(' ')}
+    />
+  );
+}
+
 function buildPreviewCanvasModel(preview, canvasW = DEFAULT_CANVAS_WIDTH, canvasH = DEFAULT_CANVAS_HEIGHT) {
   const nextState = preview?.plan?.nextState ?? {};
   const guests = nextState.guests ?? [];
@@ -198,31 +229,38 @@ function buildPreviewCanvasModel(preview, canvasW = DEFAULT_CANVAS_WIDTH, canvas
     const cx = position.x + TABLE_CENTER_OFFSET.x;
     const cy = position.y + TABLE_CENTER_OFFSET.y;
 
+    const capacity = normalizeTableCapacity(table.seats);
+    const geometry = buildTableGeometry(table.type, capacity, {
+      centerX: cx,
+      centerY: cy,
+      seatRadius: SEAT_RADIUS,
+    });
+
     return {
       id: table.id,
       label: table.label,
+      type: geometry.type,
       cx,
       cy,
+      geometry,
       created: createdTableIds.has(table.id),
       filledCount: table.guestIds.filter(Boolean).length,
-      seats: Array.from({ length: MAX_SEATS }, (_, seatIndex) => {
+      capacity,
+      seats: Array.from({ length: capacity }, (_, seatIndex) => {
         const guestId = table.guestIds[seatIndex] ?? null;
         const guest = guestId ? guestById.get(guestId) : null;
-        const angle = (2 * Math.PI * seatIndex) / MAX_SEATS - Math.PI / 2;
-        const labelRadius = SEAT_ORBIT + 34;
-        const angleCos = Math.cos(angle);
-        const angleSin = Math.sin(angle);
+        const seatGeometry = geometry.seats[seatIndex];
 
         return {
           index: seatIndex,
           guest,
           moved: Boolean(guestId && movedGuestIds.has(guestId)),
           visual: guest ? getCategoryVisual(guest.category) : null,
-          cx: cx + SEAT_ORBIT * angleCos,
-          cy: cy + SEAT_ORBIT * angleSin,
-          labelX: cx + labelRadius * angleCos,
-          labelY: cy + labelRadius * angleSin + 5,
-          textAnchor: angleCos > 0.28 ? 'start' : angleCos < -0.28 ? 'end' : 'middle',
+          cx: seatGeometry.x,
+          cy: seatGeometry.y,
+          labelX: seatGeometry.labelX,
+          labelY: seatGeometry.labelY,
+          textAnchor: seatGeometry.textAnchor,
           title: guest
             ? `${seatIndex + 1} 號座位：${guest.name}${movedGuestIds.has(guestId) ? '，本次建議安排' : ''}`
             : `${seatIndex + 1} 號座位：空位`,
@@ -241,16 +279,15 @@ function buildPreviewCanvasModel(preview, canvasW = DEFAULT_CANVAS_WIDTH, canvas
 function buildPreviewBounds(tables, canvasW = DEFAULT_CANVAS_WIDTH, canvasH = DEFAULT_CANVAS_HEIGHT) {
   const stageLeft = (canvasW - 280) / 2;
   const stageRight = stageLeft + 280;
-  const tableExtent = SEAT_ORBIT + 80;
   let minX = stageLeft;
   let maxX = stageRight;
   let minY = 0;
   let maxY = 150;
 
   tables.forEach(table => {
-    minX = Math.min(minX, table.cx - tableExtent);
-    maxX = Math.max(maxX, table.cx + tableExtent);
-    maxY = Math.max(maxY, table.cy + tableExtent);
+    minX = Math.min(minX, table.geometry.bounds.left);
+    maxX = Math.max(maxX, table.geometry.bounds.right);
+    maxY = Math.max(maxY, table.geometry.bounds.bottom);
   });
 
   return normalizeBounds({

@@ -10,10 +10,17 @@ function assertIncludes(source, needles, message) {
   assert.deepEqual(missing, [], message);
 }
 
+function assertExcludes(source, needles, message) {
+  const present = needles.filter(needle => source.includes(needle));
+  assert.deepEqual(present, [], message);
+}
+
 const appSource = read('../src/App.jsx');
 const useExportSource = read('../src/hooks/useExport.js');
 const lockedMovesSource = read('../src/hooks/useLockedSeatMoves.js');
 const toolbarSource = read('../src/components/Toolbar.jsx');
+const floorPlanSource = read('../src/components/FloorPlan.jsx');
+const floorPlanCss = read('../src/components/FloorPlan.css');
 const dashboardHomeSource = read('../src/components/DashboardHome.jsx');
 const importGuestsModalSource = read('../src/components/ImportGuestsModal.jsx');
 const importGuestsModalCss = read('../src/components/ImportGuestsModal.css');
@@ -26,6 +33,8 @@ const floorModalCss = read('../src/components/FloorDesignExportModal.css');
 const workspaceSettingsSource = read('../src/utils/workspaceSettings.js');
 const appShellSource = read('../src/components/AppShell.jsx');
 const appShellCss = read('../src/components/AppShell.css');
+const donatePanelSource = read('../src/components/DonatePanel.jsx');
+const donatePanelCss = read('../src/components/DonatePanel.css');
 const errorBoundarySource = read('../src/components/ErrorBoundary.jsx');
 const appCss = read('../src/App.css');
 
@@ -86,11 +95,14 @@ assertIncludes(appSource, [
   'parsePortableSnapshot',
   'normalizePortableSnapshot',
   'replaceAllFloorDesignLabelOverrides',
+  'isEncryptedPortableSnapshotFileName(file.name)',
+  'decryptSnapshotFileText(fileText)',
+  'accept="application/json,.json,.encrypted"',
   '匯入完整快照',
   '建立新活動',
   '覆蓋目前活動',
   '實際座位數',
-], 'App must route portable snapshot import through shared confirmation with migration metrics');
+], 'App must route portable snapshot import through shared confirmation and detect encrypted files by extension');
 assert.equal(
   appSource.includes("setFloorExportMode('prompt')"),
   false,
@@ -104,16 +116,46 @@ assertIncludes(toolbarSource, [
   'onImportPortableSnapshot',
   '匯出完整快照',
   '匯入完整快照',
-], 'Toolbar must expose the import list modal and complete portable snapshot export/import actions');
+  'onCreateVenueElement',
+  'VENUE_ELEMENT_TYPES',
+  'btn-add-object',
+  '新增物件',
+  'toolbar-add-object-menu',
+], 'Toolbar must expose the import list modal, complete portable snapshot actions, and top-level object creation menu');
+assertExcludes(toolbarSource, [
+  'onExportEncryptedPortableSnapshot',
+  'btn-export-encrypted-portable-snapshot',
+  '匯出加密快照',
+  'onImportEncryptedPortableSnapshot',
+  'btn-import-encrypted-portable-snapshot',
+  '匯入加密快照',
+], 'Toolbar must not expose separate encrypted snapshot import/export actions');
+assertIncludes(appSource, [
+  'onCreateVenueElement={createVenueElement}',
+], 'App must route venue object creation through the top seating Toolbar');
+assert.equal(
+  /floor-plan__venue-select|選擇場地元素類型|aria-label="新增場地元素"/.test(`${floorPlanSource}\n${floorPlanCss}`),
+  false,
+  'FloorPlan must not keep the old in-canvas venue select/add controls'
+);
 assertIncludes(dashboardHomeSource, [
   '匯入清單',
   'onExportPortableSnapshot',
   'onImportPortableSnapshot',
   '匯出完整快照',
   '搬移到其他電腦使用',
+  '可選擇加密保護',
   '匯入完整快照',
   '還原資料與畫布設定',
 ], 'Dashboard quick actions must expose portable snapshot migration actions in Traditional Chinese');
+assertExcludes(dashboardHomeSource, [
+  'onExportEncryptedPortableSnapshot',
+  '匯出加密快照',
+  'onClick={onExportEncryptedPortableSnapshot}>加密備份',
+  'onImportEncryptedPortableSnapshot',
+  '匯入加密快照',
+  '匯入加密備份',
+], 'Dashboard must not expose separate encrypted snapshot import/export actions');
 assertIncludes(dashboardHomeSource, [
   'coupleNames',
   'onCoupleNamesChange',
@@ -122,6 +164,11 @@ assertIncludes(dashboardHomeSource, [
   '新娘名稱',
   'formatCoupleNames',
 ], 'Dashboard overview must expose editable couple name settings');
+assert.equal(
+  /DonatePanel|dashboard-home__panel--donate/.test(dashboardHomeSource),
+  false,
+  'Dashboard overview must not render the Donate panel after Donate moves into the header popover'
+);
 assertIncludes(`${importGuestsModalSource}\n${pastedGuestRowsSource}`, [
   'parsePastedGuestRows',
   'normalizePastedGuestDraftRows',
@@ -178,6 +225,11 @@ assertIncludes(useGoogleSheetsSource, [
   'options.url',
   'Google Apps Script 網址',
 ], 'useGoogleSheets must accept a user-entered URL override from the import modal');
+assert.equal(
+  /VITE_SHEETS_URL|import\.meta\.env/.test(`${importGuestsModalSource}\n${useGoogleSheetsSource}`),
+  false,
+  'Public Google Sheets import must not prefill or fallback to a shared build-time Apps Script URL'
+);
 
 assertIncludes(floorModalSource, [
   'floor-export-modal__risk',
@@ -236,7 +288,16 @@ assertIncludes(useExportSource, [
   'buildPortableSnapshot',
   'buildPortableSnapshotFileName',
   '完整快照已匯出',
-], 'useExport must provide a dedicated restore-grade portable snapshot export callback');
+  'buildPortableSnapshotExportConfirmConfig',
+  '這份完整快照要加密嗎？',
+  '不加密匯出',
+  '加密匯出',
+  'downloadEncryptedPortableSnapshot',
+  'buildEncryptedPortableSnapshotFileName(buildPortableSnapshotFileName())',
+], 'useExport must provide one restore-grade portable snapshot action with an encryption choice and distinct encrypted extension');
+assertExcludes(useExportSource, [
+  'exportEncryptedPortableSnapshot',
+], 'useExport must not expose a second encrypted snapshot export callback');
 {
   const promptCallback = useExportSource.match(
     /const exportFloorDesignPrompt = useCallback\([\s\S]*?\n  \}, \[[^\]]*\]\);/
@@ -261,15 +322,52 @@ assertIncludes(appShellSource, [
   '本機儲存失敗',
   '重試儲存',
 ], 'AppShell must expose the Local-first save status and failure visual spec');
+assertIncludes(appShellSource, [
+  'DonatePanel',
+  'app-shell__donate-button',
+  'app-shell__donate-popover',
+  'aria-haspopup="dialog"',
+  'aria-expanded={donateOpen}',
+  "event.key !== 'Escape'",
+  "document.addEventListener('pointerdown'",
+  '贊助',
+  '本機已啟用',
+], 'AppShell must expose Donate as a header popover button before the local status pill');
+assertIncludes(donatePanelSource, [
+  'donate-panel',
+  'data-autofocus',
+  '關閉自願贊助',
+  'Donate 只建立金流訂單',
+  '前往綠界付款',
+], 'DonatePanel must be a reusable token-styled panel with close and focus hooks');
 assert.equal(
   /Firebase|firebaseStatus|useFirebaseStatus|performManualSave|manualSave|btn-sync-sheets|同步試算表|同步到試算表/.test(`${appSource}\n${appShellSource}\n${dashboardHomeSource}\n${toolbarSource}\n${errorBoundarySource}`),
   false,
   'Public UI sources must not expose Firebase status, manual Firebase save, or Google Sheets write-back sync'
 );
+assertExcludes(`${appSource}\n${dashboardHomeSource}\n${toolbarSource}`, [
+  'onExportEncryptedPortableSnapshot',
+  'exportEncryptedPortableSnapshot',
+  '匯出加密快照',
+  'onClick={onExportEncryptedPortableSnapshot}>加密備份',
+  'onImportEncryptedPortableSnapshot',
+  '匯入加密快照',
+  '匯入加密備份',
+], 'Public UI sources must consolidate encrypted snapshot handling into extension-driven complete snapshot flows');
 assertIncludes(appShellCss, [
   '.app-shell__save-alert',
   '.app-shell__save-alert-actions',
-], 'AppShell CSS must style persistent save failure state');
+  '.app-shell__donate-menu',
+  '.app-shell__donate-button',
+  '.app-shell__donate-popover',
+], 'AppShell CSS must style persistent save failure state and Donate popover placement');
+assertIncludes(donatePanelCss, [
+  '.donate-panel',
+  '.donate-panel__presets',
+  '.donate-panel__field input',
+  'var(--color-accent)',
+  'var(--focus-ring)',
+], 'DonatePanel CSS must be component-owned and token-based');
 
 assertIncludes(errorBoundarySource, [
   'handleReset',

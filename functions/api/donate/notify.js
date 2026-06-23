@@ -3,6 +3,7 @@ import {
   parseFormFields,
   verifyEcpayCheckMacValue,
 } from './_ecpay.js';
+import { getMissingDonateOrderEnv, updateDonateOrderFromNotification } from './_orders.js';
 
 function textResponse(body, init = {}) {
   const headers = new Headers(init.headers);
@@ -14,7 +15,7 @@ function textResponse(body, init = {}) {
 }
 
 export async function onRequestPost(context) {
-  const missingEnv = getMissingDonateEnv(context.env);
+  const missingEnv = [...getMissingDonateEnv(context.env), ...getMissingDonateOrderEnv(context.env)];
   if (missingEnv.length > 0) {
     console.error(JSON.stringify({
       message: 'donate notification rejected: missing env',
@@ -39,9 +40,12 @@ export async function onRequestPost(context) {
       return textResponse('0|INVALID_CHECK_MAC_VALUE', { status: 400 });
     }
 
+    const order = await updateDonateOrderFromNotification(context.env, fields);
+
     console.log(JSON.stringify({
       message: 'donate notification verified',
       merchantTradeNo: fields.MerchantTradeNo,
+      orderStatus: order.status,
       rtnCode: fields.RtnCode,
       tradeAmt: fields.TradeAmt,
       paymentType: fields.PaymentType,

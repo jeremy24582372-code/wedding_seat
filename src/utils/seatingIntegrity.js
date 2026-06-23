@@ -1,4 +1,10 @@
-import { MAX_SEATS, normalizeCategory } from './constants.js';
+import {
+  DEFAULT_TABLE_CAPACITY,
+  defaultTablePosition,
+  normalizeCategory,
+  normalizeTableCapacity,
+  normalizeTableType,
+} from './constants.js';
 import { normalizeLockedAssignments, normalizeSeatingRules } from './autoSeatPlanner.js';
 import { normalizeGuestGroups, normalizeLockedAssignmentsForGuests } from './guestGroups.js';
 import { normalizePartyRole, normalizePartyRows } from './partyRows.js';
@@ -83,12 +89,13 @@ function normalizeTableRecords(tables, validGuestIds) {
       const label = String(table?.label ?? '').trim();
       if (!id || !label) return null;
 
-      const seats = emptySeats();
+      const capacity = normalizeTableCapacity(table?.seats ?? table?.capacity, DEFAULT_TABLE_CAPACITY);
+      const seats = emptySeats(capacity);
       orderedSeatEntries(table?.guestIds).forEach(({ index, guestId }) => {
         if (!validGuestIds.has(guestId)) return;
         if (assignedGuestIds.has(guestId)) return;
 
-        if (index >= 0 && index < MAX_SEATS && seats[index] === null) {
+        if (index >= 0 && index < capacity && seats[index] === null) {
           seats[index] = guestId;
           assignedGuestIds.add(guestId);
           return;
@@ -101,7 +108,8 @@ function normalizeTableRecords(tables, validGuestIds) {
         ...table,
         id,
         label,
-        seats: MAX_SEATS,
+        type: normalizeTableType(table?.type),
+        seats: capacity,
         guestIds: seats,
       };
     })
@@ -140,6 +148,29 @@ function normalizeTablePositions(positions, validTableIds) {
   }, {});
 }
 
+function normalizeVenueElements(value) {
+  return listValues(value)
+    .map((element, index) => {
+      const id = normalizeId(element?.id) || `venue-${index + 1}`;
+      const type = String(element?.type ?? 'custom').trim() || 'custom';
+      const label = String(element?.label ?? '').trim() || '場地元素';
+      const x = Number(element?.x);
+      const y = Number(element?.y);
+      const width = Number(element?.width);
+      const height = Number(element?.height);
+      return {
+        ...element,
+        id,
+        type,
+        label,
+        x: Number.isFinite(x) ? x : 120,
+        y: Number.isFinite(y) ? y : 120,
+        width: Number.isFinite(width) && width > 0 ? width : 160,
+        height: Number.isFinite(height) && height > 0 ? height : 64,
+        locked: element?.locked === true,
+      };
+    });
+}
 function normalizePartyRowsForGuests(partyRows, validGuestIds) {
   const valid = new Set(validGuestIds);
   return normalizePartyRows(listValues(partyRows))
@@ -207,6 +238,7 @@ export function normalizeSeatingState(rawData) {
     guestGroups: normalizeGuestGroups(listValues(rawData?.guestGroups), validGuestIds, lockedAssignments),
     seatingRules: normalizeSeatingRules(rawData?.seatingRules),
     lockedAssignments,
+    venueElements: normalizeVenueElements(rawData?.venueElements),
     lastSaved: rawData?.lastSaved ?? null,
   };
 }
@@ -234,7 +266,19 @@ export function removeTableFromState(prev, tableId) {
     }
     return acc;
   }, {});
-  const tablePositions = { ...(prev.tablePositions ?? {}) };
+  // Freeze default positions of remaining tables before removal.
+  // Tables without a stored position use defaultTablePosition(index),
+  // which depends on the array index. After removing a table the remaining
+  // array indexes shift, which would cause those tables to jump. By
+  // recording their current position we make them immune to index changes.
+  const prevTables = prev.tables ?? [];
+  const prevPositions = prev.tablePositions ?? {};
+  const tablePositions = { ...prevPositions };
+  prevTables.forEach((t, idx) => {
+    if (t.id !== tableId && !prevPositions[t.id]) {
+      tablePositions[t.id] = defaultTablePosition(idx);
+    }
+  });
   delete tablePositions[tableId];
 
   return {

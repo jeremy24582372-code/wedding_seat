@@ -197,8 +197,11 @@ assert.deepEqual(
 
 assert.equal(isValidSeatIndex(0), true);
 assert.equal(isValidSeatIndex(9), true);
+assert.equal(isValidSeatIndex(15), true);
+assert.equal(isValidSeatIndex(9, 10), true);
+assert.equal(isValidSeatIndex(10, 10), false);
 assert.equal(isValidSeatIndex(-1), false);
-assert.equal(isValidSeatIndex(10), false);
+assert.equal(isValidSeatIndex(16), false);
 assert.equal(isValidSeatIndex(1.5), false);
 
 const tableZoneSource = readFileSync(new URL('../src/components/TableZone.jsx', import.meta.url), 'utf8');
@@ -220,12 +223,12 @@ assert.equal(
 const seatingStateSource = readFileSync(new URL('../src/hooks/useSeatingState.js', import.meta.url), 'utf8');
 assert.match(
   seatingStateSource,
-  /!isValidSeatIndex\(fromIndex\) \|\| !isValidSeatIndex\(toIndex\)/,
+  /!isValidSeatIndex(fromIndex, tableCapacity) || !isValidSeatIndex(toIndex, tableCapacity)/,
   'same-table swap must reject out-of-range seat indexes before mutating guestIds'
 );
 assert.match(
   seatingStateSource,
-  /!isValidSeatIndex\(fromSeatIndex\) \|\| !isValidSeatIndex\(toSeatIndex\)/,
+  /!isValidSeatIndex(fromSeatIndex, fromCapacity) || !isValidSeatIndex(toSeatIndex, toCapacity)/,
   'cross-table swap must reject out-of-range seat indexes before mutating guestIds'
 );
 

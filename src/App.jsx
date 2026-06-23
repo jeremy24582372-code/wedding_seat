@@ -41,8 +41,10 @@ import {
   parsePortableSnapshot,
 } from './utils/portableSnapshot';
 import { replaceAllFloorDesignLabelOverrides } from './utils/floorDesignLabelOverrides';
+import { decryptPortableSnapshot, isEncryptedPortableSnapshotFileName } from './utils/encryptedPortableSnapshot';
 
 const LAST_BACKUP_EXPORTED_STORAGE_KEY = 'wedding-seating-last-backup-exported-at:v1';
+const BACKUP_CHANGE_COUNT_STORAGE_KEY = 'wedding-seating-backup-change-count:v1';
 
 export default function App() {
   const {
@@ -54,6 +56,7 @@ export default function App() {
     switchEvent,
     duplicateEvent,
     deleteEvent,
+    clearAllLocalData,
     storageReady,
     storageStatus,
     stats,
@@ -67,6 +70,7 @@ export default function App() {
     addTable,
     removeTable,
     renameTable,
+    updateTableSettings,
     importGuests,
     applyAutoSeatPlan,
     createGuestGroup,
@@ -77,6 +81,10 @@ export default function App() {
     toggleGuestLock,
     toggleGroupLock,
     updateTablePosition,
+    createVenueElement,
+    updateVenueElement,
+    duplicateVenueElement,
+    removeVenueElement,
     restoreState,
     resetAll,
     saveFailure,
@@ -86,16 +94,33 @@ export default function App() {
 
   // ── Undo / Redo ───────────────────────────────────────────────
   const { capture, clearHistory, undo, redo, canUndo, canRedo } = useUndoRedo();
+  const {
+    workspaceSettings,
+    replaceWorkspaceSettings,
+    updateFloorPlanSettings,
+    updateFloorDesignExportSettings,
+    updateCoupleNames,
+  } = useWorkspaceSettings();
 
   // Capture state snapshot after each mutation (debounced via state change)
   useEffect(() => {
-    if (storageReady && state.guests.length > 0) {
-      capture(state);
+    if (storageReady) {
+      capture(state, { floorPlanSettings: workspaceSettings.floorPlan });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    state.guests, state.tables, state.unassignedGuestIds,
-    state.lockedAssignments, capture, storageReady,
+    state.guests,
+    state.tables,
+    state.unassignedGuestIds,
+    state.tablePositions,
+    state.partyRows,
+    state.guestGroups,
+    state.seatingRules,
+    state.lockedAssignments,
+    state.venueElements,
+    workspaceSettings.floorPlan,
+    capture,
+    storageReady,
   ]);
 
   const { fetchGuests, loading: importLoading } = useGoogleSheets();
@@ -107,38 +132,55 @@ export default function App() {
       return null;
     }
   });
+  const [backupChangeCount, setBackupChangeCount] = useState(() => {
+    try {
+      const value = Number(localStorage.getItem(BACKUP_CHANGE_COUNT_STORAGE_KEY));
+      return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+    } catch {
+      return 0;
+    }
+  });
 
   const handlePortableSnapshotExported = useCallback((exportedAt) => {
     const nextExportedAt = exportedAt || new Date().toISOString();
     setLastBackupExportedAt(nextExportedAt);
     try {
       localStorage.setItem(LAST_BACKUP_EXPORTED_STORAGE_KEY, nextExportedAt);
+      localStorage.setItem(BACKUP_CHANGE_COUNT_STORAGE_KEY, '0');
     } catch {
       // Backup reminder state is convenience-only; export itself already completed.
     }
+    setBackupChangeCount(0);
   }, []);
+
+  const restoreHistorySnapshot = useCallback((snapshot) => {
+    if (!snapshot?.appState) return false;
+
+    restoreState({
+      ...state,
+      ...snapshot.appState,
+    });
+
+    if (snapshot.floorPlanSettings) {
+      updateFloorPlanSettings(snapshot.floorPlanSettings);
+    }
+
+    return true;
+  }, [restoreState, state, updateFloorPlanSettings]);
 
   const handleUndo = useCallback(() => {
     const snapshot = undo();
-    if (snapshot) {
-      restoreState({
-        ...state,
-        ...snapshot,
-      });
+    if (restoreHistorySnapshot(snapshot)) {
       toast.success('已撤銷');
     }
-  }, [undo, restoreState, state, toast]);
+  }, [restoreHistorySnapshot, toast, undo]);
 
   const handleRedo = useCallback(() => {
     const snapshot = redo();
-    if (snapshot) {
-      restoreState({
-        ...state,
-        ...snapshot,
-      });
+    if (restoreHistorySnapshot(snapshot)) {
       toast.success('已重做');
     }
-  }, [redo, restoreState, state, toast]);
+  }, [redo, restoreHistorySnapshot, toast]);
 
   // Keyboard shortcut: Ctrl+Z / Ctrl+Shift+Z
   useEffect(() => {
@@ -156,13 +198,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', handler);
   }, [handleUndo, handleRedo]);
   const { requestConfirm, confirmConfig, resolveConfirm } = useConfirmDialog();
-  const {
-    workspaceSettings,
-    replaceWorkspaceSettings,
-    updateFloorPlanSettings,
-    updateFloorDesignExportSettings,
-    updateCoupleNames,
-  } = useWorkspaceSettings();
   const {
     exportJSON,
     exportPortableSnapshot,
@@ -201,6 +236,11 @@ export default function App() {
       throw error;
     }
   }, [clearHistory, createEvent, toast]);
+
+  const handleCreateTemplateEvent = useCallback(async (templateId) => {
+    const templateInput = buildTemplateEventInput(templateId);
+    return handleCreateEvent(templateInput);
+  }, [handleCreateEvent]);
 
   const handleUpdateEvent = useCallback(async (eventId, eventInput) => {
     try {
@@ -283,6 +323,15 @@ export default function App() {
     }));
   }, [updateFloorPlanSettings]);
 
+  const handleDuplicateGuest = useCallback((guest) => {
+    if (!guest) return;
+    addGuest({
+      name: `${guest.name ?? '賓客'} 複本`,
+      category: guest.category,
+      diet: guest.diet,
+    });
+    toast.success('已複製賓客到未分配清單');
+  }, [addGuest, toast]);
   const handleOpenEdit = (guest) => setEditingGuest(guest);
   const handleCloseEdit = () => setEditingGuest(null);
   const { lastImportSummary, handleImport, handleImportRows } = useGuestImportFlow({
@@ -335,13 +384,19 @@ export default function App() {
     snapshotFileInputRef.current?.click();
   }, []);
 
+
   const handleSnapshotFileChange = useCallback(async (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
 
+    const isEncryptedImport = isEncryptedPortableSnapshotFileName(file.name);
+
     try {
-      const parsed = parsePortableSnapshot(await file.text());
+      const fileText = await file.text();
+      const parsed = isEncryptedImport
+        ? await decryptSnapshotFileText(fileText)
+        : parsePortableSnapshot(fileText);
       const portableSnapshot = normalizePortableSnapshot(parsed);
       const importChoice = await requestConfirm(buildSnapshotImportConfirmConfig(portableSnapshot, currentEvent));
       if (!importChoice) return;
@@ -354,7 +409,7 @@ export default function App() {
           portableSnapshot.localStorage.floorDesignLabelOverrides
         );
         setActiveTab('overview');
-        toast.success('已覆蓋目前活動，排座資料與工作設定已還原');
+        toast.success(isEncryptedImport ? '已解密並覆蓋目前活動' : '已覆蓋目前活動，排座資料與工作設定已還原');
         return;
       }
 
@@ -365,10 +420,12 @@ export default function App() {
         portableSnapshot.localStorage.floorDesignLabelOverrides
       );
       setActiveTab('overview');
-      toast.success(`已建立新活動「${result.event?.name ?? '匯入活動'}」`);
+      toast.success(isEncryptedImport
+        ? '已解密並建立新活動「' + (result.event?.name ?? '匯入活動') + '」'
+        : `已建立新活動「${result.event?.name ?? '匯入活動'}」`);
     } catch (error) {
       console.error('[App] Portable snapshot import failed:', error);
-      toast.error(`完整備份匯入失敗：${error.message ?? '檔案格式錯誤'}`);
+      toast.error(error.message ?? (isEncryptedImport ? '加密完整快照匯入失敗' : '完整備份匯入失敗'));
     }
   }, [
     clearHistory,
@@ -380,6 +437,28 @@ export default function App() {
     toast,
   ]);
 
+  const handleClearAllLocalData = useCallback(async () => {
+    const confirmed = await requestConfirm(buildClearAllLocalDataConfirmConfig(events));
+    if (!confirmed) return;
+
+    try {
+      await clearAllLocalData();
+      clearHistory();
+      replaceWorkspaceSettings(null);
+      replaceAllFloorDesignLabelOverrides({});
+      setLastBackupExportedAt(null);
+      try {
+        localStorage.removeItem(LAST_BACKUP_EXPORTED_STORAGE_KEY);
+      } catch {
+        // Backup reminder state is optional.
+      }
+      setActiveTab('overview');
+      toast.success('已清除所有本機資料並建立新的空白活動');
+    } catch (error) {
+      console.error('[App] Clear all local data failed:', error);
+      toast.error(error.message ?? '清除所有本機資料失敗');
+    }
+  }, [clearAllLocalData, clearHistory, events, replaceWorkspaceSettings, requestConfirm, toast]);
   const handleRetrySaveFailure = async () => {
     const result = await retryFailedSave();
 
@@ -449,7 +528,7 @@ export default function App() {
       <input
         ref={snapshotFileInputRef}
         type="file"
-        accept="application/json,.json"
+        accept="application/json,.json,.encrypted"
         onChange={handleSnapshotFileChange}
         aria-label="匯入完整快照"
         hidden
@@ -569,15 +648,18 @@ export default function App() {
               importSummary={lastImportSummary}
               lastSaved={state.lastSaved}
               lastBackupExportedAt={lastBackupExportedAt}
+              backupChangeCount={backupChangeCount}
               importLoading={importLoading}
               coupleNames={workspaceSettings.coupleNames}
               onCoupleNamesChange={updateCoupleNames}
               onImport={handleOpenImportGuests}
               onOpenAddGuest={() => setShowAddGuest(true)}
+              onCreateTemplateEvent={handleCreateTemplateEvent}
               onGoToSeats={() => setActiveTab('seating')}
               onExportPortableSnapshot={exportPortableSnapshot}
               onImportPortableSnapshot={handleOpenSnapshotImport}
               onClearCurrentEvent={handleClearCurrentEvent}
+              onClearAllLocalData={handleClearAllLocalData}
               onExportPDF={exportPDF}
               onExportFloorPDF={() => setFloorExportMode('pdf')}
               onExportFloorDesignPNG={() => setFloorExportMode('png')}
@@ -594,6 +676,7 @@ export default function App() {
               onOpenAddGuest={() => setShowAddGuest(true)}
               onGoToSeats={() => setActiveTab('seating')}
               onEditGuest={handleOpenEdit}
+              onDuplicateGuest={handleDuplicateGuest}
               onDeleteGuest={removeGuest}
             />
           ) : activeTab === 'groups' ? (
@@ -619,10 +702,7 @@ export default function App() {
                 onOpenAddGuest={() => setShowAddGuest(true)}
                 onOpenAutoSeat={handleOpenAutoSeat}
                 onOpenCanvasSettings={() => setShowCanvasSettings(true)}
-                onUndo={handleUndo}
-                onRedo={handleRedo}
-                canUndo={canUndo}
-                canRedo={canRedo}
+                onCreateVenueElement={createVenueElement}
                 onExportJSON={exportJSON}
                 onExportPortableSnapshot={exportPortableSnapshot}
                 onImportPortableSnapshot={handleOpenSnapshotImport}
@@ -642,7 +722,7 @@ export default function App() {
                 </div>
                 <div className="seating-workspace__status-metrics" aria-label="座位圖統計">
                   <span><b>{stats.unassignedSeats}</b> 未分配</span>
-                  <span><b>{state.tables.filter(t => t.guestIds.filter(Boolean).length >= 10).length}</b> 滿桌</span>
+                  <span><b>{state.tables.filter(t => t.guestIds.filter(Boolean).length >= (t.seats ?? 10)).length}</b> 滿桌</span>
                 </div>
               </section>
 
@@ -679,12 +759,22 @@ export default function App() {
                       tables={state.tables}
                       guests={state.guests}
                       positions={state.tablePositions ?? {}}
+                      venueElements={state.venueElements ?? []}
                       onUpdatePosition={updateTablePosition}
                       onMoveOut={(guestId) => moveGuestWithLockPrompt(guestId, null)}
                       onRename={renameTable}
                       onRemove={removeTable}
                       onEdit={handleOpenEdit}
                       onDelete={removeGuest}
+                      onUpdateTableSettings={updateTableSettings}
+                      onCreateVenueElement={createVenueElement}
+                      onUpdateVenueElement={updateVenueElement}
+                      onDuplicateVenueElement={duplicateVenueElement}
+                      onRemoveVenueElement={removeVenueElement}
+                      onUndo={handleUndo}
+                      onRedo={handleRedo}
+                      canUndo={canUndo}
+                      canRedo={canRedo}
                       lockedAssignments={state.lockedAssignments ?? {}}
                       tablesLocked={tablesLocked}
                       tableLockVersion={tableLockVersion}
@@ -725,6 +815,35 @@ export default function App() {
   );
 }
 
+function buildTemplateEventInput(templateId) {
+  const templates = {
+    wedding: {
+      name: '婚宴排座範本',
+      eventType: 'wedding',
+      tableCount: 12,
+      defaultTableCapacity: 10,
+      defaultTableType: 'round',
+      seatingMode: 'seat-level',
+    },
+    company: {
+      name: '公司宴會範本',
+      eventType: 'company-banquet',
+      tableCount: 20,
+      defaultTableCapacity: 12,
+      defaultTableType: 'round',
+      seatingMode: 'table-only',
+    },
+    family: {
+      name: '家族聚餐範本',
+      eventType: 'family-dinner',
+      tableCount: 6,
+      defaultTableCapacity: 8,
+      defaultTableType: 'long',
+      seatingMode: 'seat-level',
+    },
+  };
+  return templates[templateId] ?? templates.wedding;
+}
 function buildSnapshotImportConfirmConfig(snapshot, currentEvent) {
   const state = snapshot.appState;
   const overrideCount = Object.values(snapshot.localStorage.floorDesignLabelOverrides ?? {})
@@ -798,6 +917,31 @@ function buildClearCurrentEventConfirmConfig(event, state) {
     ],
     cancelLabel: '取消清除',
     confirmLabel: '清除目前活動資料',
+    confirmTone: 'warning',
+  };
+}
+async function decryptSnapshotFileText(fileText) {
+  const passphrase = window.prompt('請輸入加密快照密碼。');
+  if (!passphrase) throw new Error('已取消加密完整快照匯入');
+  return decryptPortableSnapshot(JSON.parse(fileText), passphrase);
+}
+
+function buildClearAllLocalDataConfirmConfig(events) {
+  return {
+    kicker: '清除所有本機資料',
+    title: '確定要清除此瀏覽器內的所有排座資料嗎？',
+    description: '此操作會移除所有活動、完整快照提醒狀態、畫布設定與桌次圖標籤覆寫，完成後會建立新的空白活動。',
+    tone: 'warning',
+    metrics: [
+      { label: '本機活動', value: String(events.length) },
+    ],
+    items: [
+      '這只會清除此瀏覽器的 IndexedDB 與相關 localStorage 設定。',
+      '若需要保留資料，請先匯出完整快照，並在匯出時選擇是否加密。',
+      '此操作無法復原。',
+    ],
+    cancelLabel: '取消',
+    confirmLabel: '清除所有本機資料',
     confirmTone: 'warning',
   };
 }

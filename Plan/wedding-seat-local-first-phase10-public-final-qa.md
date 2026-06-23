@@ -12,9 +12,9 @@
 
 ## 覆蓋範圍
 
-- Cloudflare Pages：canonical URL `https://wedding-seat.pages.dev/`，build output `dist`，production/preview env 無 Firebase/password legacy keys。
+- Cloudflare Pages：canonical URL `https://wedding-seat.pages.dev/`，build output `dist`，production/preview env 無 Firebase/password/Sheets URL legacy keys。
 - IndexedDB：活動、賓客、桌次與座位仍採 local-first browser storage。
-- Google Sheets import-only：保留匯入能力，不提供同步或寫回試算表流程。
+- Google Sheets import-only：保留匯入能力，Apps Script URL 由各使用者自行輸入/儲存在本機瀏覽器，不提供同步或寫回試算表流程。
 - Donate：Cloudflare Pages Functions server-side spike 已驗證 ECPay CheckMacValue、stage checkout fields 與 notification handler，不讀取排座資料。
 - Public runtime：不暴露 Firebase config、password gate 或 legacy sync flow。
 - Desktop smoke：本機 production build 以 Chrome CDP 驗證建立活動、建立賓客、reload persistence、portable snapshot 匯出、Google Sheets import-only UI、無 Firebase network request。

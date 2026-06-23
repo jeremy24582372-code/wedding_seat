@@ -5,7 +5,7 @@ const HEADCOUNT_ISSUE_LABELS = {
   invalid: '非法',
   'below-min': '小於 1',
   'non-integer': '非整數',
-  truncated: '超過 10',
+  truncated: '超過 16',
 };
 
 function summarizeHeadcountDiagnostics(guests) {

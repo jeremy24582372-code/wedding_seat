@@ -121,7 +121,15 @@ const toolbarSource = read('src/components/Toolbar.jsx');
 assertIncludes(useExportSource, [
   'const currentEvent = options.currentEvent',
   'buildPortableSnapshot(state, workspaceSettings, undefined, { activity: currentEvent })',
-], 'useExport must include current activity metadata in portable backups');
+  'buildPortableSnapshotExportConfirmConfig',
+  '這份完整快照要加密嗎？',
+  '不加密匯出',
+  '加密匯出',
+  'buildEncryptedPortableSnapshotFileName(buildPortableSnapshotFileName())',
+], 'useExport must include current activity metadata and route encryption choice through the complete snapshot action with a distinct extension');
+assertExcludes(useExportSource, [
+  'exportEncryptedPortableSnapshot',
+], 'useExport must not expose a second encrypted snapshot export callback');
 
 assertIncludes(appSource, [
   'currentEvent,',

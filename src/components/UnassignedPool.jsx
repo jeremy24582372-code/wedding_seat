@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback } from 'react';
 import GuestCard from './GuestCard';
 import './UnassignedPool.css';
-import { buildCategoryOptions, normalizeCategory, MAX_SEATS } from '../utils/constants';
+import { buildCategoryOptions, normalizeCategory, normalizeTableCapacity } from '../utils/constants';
 import { useDroppable } from '@dnd-kit/core';
 
 /**
@@ -54,7 +54,7 @@ export default function UnassignedPool({
 
   // Available tables for batch assignment (not full)
   const availableTables = useMemo(() => {
-    return tables.filter(t => t.guestIds.filter(Boolean).length < MAX_SEATS);
+    return tables.filter(t => t.guestIds.filter(Boolean).length < normalizeTableCapacity(t.seats));
   }, [tables]);
 
   // Toggle a guest's selection
@@ -228,7 +228,7 @@ export default function UnassignedPool({
             <option value="">（未選擇）</option>
             {availableTables.map(t => {
               const filled = t.guestIds.filter(Boolean).length;
-              const available = MAX_SEATS - filled;
+              const available = normalizeTableCapacity(t.seats) - filled;
               return (
                 <option key={t.id} value={t.id}>
                   {t.label}（空 {available} 位）
@@ -251,7 +251,7 @@ export default function UnassignedPool({
             <option value="">分配到…</option>
             {availableTables.map(t => {
               const filled = t.guestIds.filter(Boolean).length;
-              const available = MAX_SEATS - filled;
+              const available = normalizeTableCapacity(t.seats) - filled;
               return (
                 <option key={t.id} value={t.id}>
                   {t.label}（空 {available} 位）
