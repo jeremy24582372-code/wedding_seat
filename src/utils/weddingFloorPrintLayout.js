@@ -276,7 +276,6 @@ function buildOverviewProtectedRegions(pageKind) {
   if (pageKind === 'first') {
     regions.push(
       { id: 'header', x: 0, y: 0, width: 184, height: 44, kind: 'header' },
-      { id: 'stage-ribbon', x: 48, y: 49, width: 88, height: 10, kind: 'stage' },
       { id: 'main-table-band', x: 27, y: 62, width: 130, height: 50, kind: 'main-table' },
       { id: 'legend', x: 22, y: 256, width: 140, height: 17, kind: 'legend' },
       { id: 'warning-strip', x: 0, y: 277, width: 184, height: 6, kind: 'warning' }

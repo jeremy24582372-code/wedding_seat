@@ -2,6 +2,16 @@ import { useCallback, useMemo } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { DEFAULT_TABLE_CAPACITY, normalizeCategory, normalizeTableCapacity, normalizeTableType } from '../utils/constants';
 import { applyGuestImport } from '../utils/importGuests.js';
+import {
+  CANVAS_LAYER_TABLE,
+  CANVAS_LAYER_VENUE,
+  addCanvasLayerRef,
+  makeCanvasLayerRef,
+  moveCanvasLayerRef,
+  moveCanvasLayerToIndex,
+  normalizeCanvasLayerOrder,
+  removeCanvasLayerRef,
+} from '../utils/canvasLayerOrder.js';
 import { PARTY_ROLE_PRIMARY } from '../utils/partyRows.js';
 import {
   buildAutoSeatFingerprint,
@@ -244,7 +254,15 @@ export function useSeatingState() {
         seats: normalizeTableCapacity(currentEvent?.defaultTableCapacity ?? currentEvent?.defaultTableSize, DEFAULT_TABLE_CAPACITY),
         guestIds: emptySeats(normalizeTableCapacity(currentEvent?.defaultTableCapacity ?? currentEvent?.defaultTableSize, DEFAULT_TABLE_CAPACITY)),
       };
-      return { ...prev, tables: [...prev.tables, newTable], lastSaved: new Date().toISOString() };
+      return {
+        ...prev,
+        tables: [...prev.tables, newTable],
+        canvasLayerOrder: addCanvasLayerRef(
+          normalizeCanvasLayerOrder(prev.canvasLayerOrder, prev.tables, prev.venueElements),
+          makeCanvasLayerRef(CANVAS_LAYER_TABLE, newTable.id)
+        ),
+        lastSaved: new Date().toISOString(),
+      };
     });
   }, [currentEvent?.defaultTableCapacity, currentEvent?.defaultTableSize, currentEvent?.defaultTableType, setState]);
 
@@ -307,6 +325,10 @@ export function useSeatingState() {
       return {
         ...prev,
         venueElements: [...(prev.venueElements ?? []), element],
+        canvasLayerOrder: addCanvasLayerRef(
+          normalizeCanvasLayerOrder(prev.canvasLayerOrder, prev.tables, prev.venueElements),
+          makeCanvasLayerRef(CANVAS_LAYER_VENUE, element.id)
+        ),
         lastSaved: new Date().toISOString(),
       };
     });
@@ -327,30 +349,39 @@ export function useSeatingState() {
     setState(prev => {
       const source = (prev.venueElements ?? []).find(element => element.id === elementId);
       if (!source) return prev;
+      const duplicate = buildVenueElement({
+        ...source,
+        id: uuidv4(),
+        label: String(source.label ?? '場地元素') + ' 複本',
+        x: clampVenueNumber((source.x ?? 120) + 28, 0, 6000, 148),
+        y: clampVenueNumber((source.y ?? 120) + 28, 0, 6000, 148),
+        locked: false,
+      });
       return {
         ...prev,
-        venueElements: [
-          ...(prev.venueElements ?? []),
-          buildVenueElement({
-            ...source,
-            id: uuidv4(),
-            label: String(source.label ?? '場地元素') + ' 複本',
-            x: clampVenueNumber((source.x ?? 120) + 28, 0, 6000, 148),
-            y: clampVenueNumber((source.y ?? 120) + 28, 0, 6000, 148),
-            locked: false,
-          }),
-        ],
+        venueElements: [...(prev.venueElements ?? []), duplicate],
+        canvasLayerOrder: addCanvasLayerRef(
+          normalizeCanvasLayerOrder(prev.canvasLayerOrder, prev.tables, prev.venueElements),
+          makeCanvasLayerRef(CANVAS_LAYER_VENUE, duplicate.id)
+        ),
         lastSaved: new Date().toISOString(),
       };
     });
   }, [setState]);
 
   const removeVenueElement = useCallback((elementId) => {
-    setState(prev => ({
-      ...prev,
-      venueElements: (prev.venueElements ?? []).filter(element => element.id !== elementId),
-      lastSaved: new Date().toISOString(),
-    }));
+    setState(prev => {
+      const nextVenueElements = (prev.venueElements ?? []).filter(element => element.id !== elementId);
+      return {
+        ...prev,
+        venueElements: nextVenueElements,
+        canvasLayerOrder: removeCanvasLayerRef(
+          normalizeCanvasLayerOrder(prev.canvasLayerOrder, prev.tables, nextVenueElements),
+          makeCanvasLayerRef(CANVAS_LAYER_VENUE, elementId)
+        ),
+        lastSaved: new Date().toISOString(),
+      };
+    });
   }, [setState]);
 
   /**
@@ -373,7 +404,10 @@ export function useSeatingState() {
     setState(prev => {
       const { nextState, result } = applyGuestImport(prev, guestList, options);
       importResult = result;
-      return nextState;
+      return {
+        ...nextState,
+        canvasLayerOrder: normalizeCanvasLayerOrder(nextState.canvasLayerOrder, nextState.tables, nextState.venueElements),
+      };
     });
 
     return importResult;
@@ -393,6 +427,11 @@ export function useSeatingState() {
       ...plan.nextState,
       seatingRules: normalizeSeatingRules(plan.rules),
       lockedAssignments: normalizeLockedAssignments(plan.nextState.lockedAssignments),
+      canvasLayerOrder: normalizeCanvasLayerOrder(
+        plan.nextState.canvasLayerOrder,
+        plan.nextState.tables,
+        plan.nextState.venueElements
+      ),
       guestGroups: normalizeGuestGroups(
         plan.nextState.guestGroups,
         plan.nextState.guests.map(guest => guest.id),
@@ -573,6 +612,32 @@ export function useSeatingState() {
     });
   }, [setState]);
 
+  const reorderCanvasLayer = useCallback((targetRef, action) => {
+    setState(prev => {
+      const currentOrder = normalizeCanvasLayerOrder(prev.canvasLayerOrder, prev.tables, prev.venueElements);
+      const nextOrder = moveCanvasLayerRef(currentOrder, targetRef, action);
+      if (JSON.stringify(currentOrder) === JSON.stringify(nextOrder)) return prev;
+      return {
+        ...prev,
+        canvasLayerOrder: nextOrder,
+        lastSaved: new Date().toISOString(),
+      };
+    });
+  }, [setState]);
+
+  const reorderCanvasLayerToIndex = useCallback((targetRef, toIndex) => {
+    setState(prev => {
+      const currentOrder = normalizeCanvasLayerOrder(prev.canvasLayerOrder, prev.tables, prev.venueElements);
+      const nextOrder = moveCanvasLayerToIndex(currentOrder, targetRef, toIndex);
+      if (JSON.stringify(currentOrder) === JSON.stringify(nextOrder)) return prev;
+      return {
+        ...prev,
+        canvasLayerOrder: nextOrder,
+        lastSaved: new Date().toISOString(),
+      };
+    });
+  }, [setState]);
+
   const resetAll = useCallback(() => {
     setState(buildInitialState());
   }, [setState]);
@@ -647,6 +712,8 @@ export function useSeatingState() {
     updateVenueElement,
     duplicateVenueElement,
     removeVenueElement,
+    reorderCanvasLayer,
+    reorderCanvasLayerToIndex,
     restoreState,
     resetAll,
     saveNow,
@@ -663,7 +730,7 @@ function clampVenueNumber(value, min, max, fallback) {
 }
 
 function buildVenueElement(input = {}) {
-  const type = String(input.type ?? 'custom').trim() || 'custom';
+  const type = normalizeVenueElementType(input.type);
   const index = Number.isInteger(input.index) ? input.index : 0;
   const defaults = getVenueElementDefaults(type, index);
   const rawRotation = Number(input.rotation);
@@ -695,7 +762,7 @@ function normalizeVenueElementPatch(element, patch) {
 function getVenueElementDefaults(type, index = 0) {
   const offset = (index % 8) * 24;
   const presets = {
-    stage: { label: '方形', width: 280, height: 64, x: 785, y: 28 },
+    rectangle: { label: '方形', width: 180, height: 72, x: 160 + offset, y: 240 + offset },
     entrance: { label: '入口', width: 140, height: 56, x: 80 + offset, y: 1840 + offset },
     photo: { label: '拍照區', width: 180, height: 72, x: 1180 + offset, y: 140 + offset },
     service: { label: '服務台', width: 160, height: 64, x: 120 + offset, y: 150 + offset },
@@ -703,4 +770,8 @@ function getVenueElementDefaults(type, index = 0) {
     custom: { label: '場地元素', width: 160, height: 64, x: 160 + offset, y: 240 + offset },
   };
   return presets[type] ?? presets.custom;
+}
+function normalizeVenueElementType(value) {
+  const normalized = String(value ?? 'custom').trim() || 'custom';
+  return normalized === 'stage' ? 'rectangle' : normalized;
 }

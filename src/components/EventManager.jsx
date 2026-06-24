@@ -19,7 +19,6 @@ export default function EventManager({
   const [draftTableCount, setDraftTableCount] = useState(String(DEFAULT_TABLE_COUNT));
   const [draftDefaultTableCapacity, setDraftDefaultTableCapacity] = useState(String(DEFAULT_TABLE_CAPACITY));
   const [draftDefaultTableType, setDraftDefaultTableType] = useState('round');
-  const [draftSeatingMode, setDraftSeatingMode] = useState('seat-level');
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -44,7 +43,6 @@ export default function EventManager({
     setDraftTableCount(String(DEFAULT_TABLE_COUNT));
     setDraftDefaultTableCapacity(String(DEFAULT_TABLE_CAPACITY));
     setDraftDefaultTableType('round');
-    setDraftSeatingMode('seat-level');
     setCreateDialogOpen(true);
     setEditDialogOpen(false);
   };
@@ -59,7 +57,6 @@ export default function EventManager({
     setDraftTableCount(String(currentEvent.tableCount ?? DEFAULT_TABLE_COUNT));
     setDraftDefaultTableCapacity(String(currentEvent.defaultTableCapacity ?? currentEvent.defaultTableSize ?? DEFAULT_TABLE_CAPACITY));
     setDraftDefaultTableType(currentEvent.defaultTableType ?? 'round');
-    setDraftSeatingMode(currentEvent.seatingMode ?? 'seat-level');
     setEditDialogOpen(true);
     setCreateDialogOpen(false);
   };
@@ -70,7 +67,7 @@ export default function EventManager({
     setEditDialogOpen(false);
   };
 
-  const handleCreate = async ({ name: inputName, eventDate, venueName, eventType, estimatedGuestCount, tableCount, defaultTableCapacity, defaultTableType, seatingMode }) => {
+  const handleCreate = async ({ name: inputName, eventDate, venueName, eventType, estimatedGuestCount, tableCount, defaultTableCapacity, defaultTableType }) => {
     if (!onCreateEvent || !canUseActions) return;
 
     const name = inputName.trim() || nextEventName;
@@ -85,7 +82,6 @@ export default function EventManager({
         tableCount: parsePositiveInteger(tableCount, DEFAULT_TABLE_COUNT),
         defaultTableCapacity: parsePositiveInteger(defaultTableCapacity, DEFAULT_TABLE_CAPACITY),
         defaultTableType,
-        seatingMode,
       });
       setDraftName('');
       setDraftDate('');
@@ -95,7 +91,6 @@ export default function EventManager({
       setDraftTableCount(String(DEFAULT_TABLE_COUNT));
       setDraftDefaultTableCapacity(String(DEFAULT_TABLE_CAPACITY));
       setDraftDefaultTableType('round');
-      setDraftSeatingMode('seat-level');
       setCreateDialogOpen(false);
     } catch (error) {
       console.error('[EventManager] Create event failed:', error);
@@ -271,7 +266,6 @@ export default function EventManager({
           tableCount={draftTableCount}
           defaultTableCapacity={draftDefaultTableCapacity}
           defaultTableType={draftDefaultTableType}
-          seatingMode={draftSeatingMode}
           onNameChange={setDraftName}
           onEventDateChange={setDraftDate}
           onVenueNameChange={setDraftVenue}
@@ -280,7 +274,6 @@ export default function EventManager({
           onTableCountChange={setDraftTableCount}
           onDefaultTableCapacityChange={setDraftDefaultTableCapacity}
           onDefaultTableTypeChange={setDraftDefaultTableType}
-          onSeatingModeChange={setDraftSeatingMode}
           onCancel={handleCloseDetailsDialog}
           onSubmit={dialogMode === 'edit' ? handleUpdate : handleCreate}
         />
@@ -301,7 +294,6 @@ function ActivityDetailsDialog({
   tableCount,
   defaultTableCapacity,
   defaultTableType,
-  seatingMode,
   onNameChange,
   onEventDateChange,
   onVenueNameChange,
@@ -310,7 +302,6 @@ function ActivityDetailsDialog({
   onTableCountChange,
   onDefaultTableCapacityChange,
   onDefaultTableTypeChange,
-  onSeatingModeChange,
   onCancel,
   onSubmit,
 }) {
@@ -379,7 +370,6 @@ function ActivityDetailsDialog({
       payload.tableCount = String(formData.get('tableCount') ?? tableCount);
       payload.defaultTableCapacity = String(formData.get('defaultTableCapacity') ?? defaultTableCapacity);
       payload.defaultTableType = String(formData.get('defaultTableType') ?? defaultTableType);
-      payload.seatingMode = String(formData.get('seatingMode') ?? seatingMode);
     }
 
     onSubmit(payload);
@@ -483,13 +473,6 @@ function ActivityDetailsDialog({
                   <span>桌型預設值</span>
                   <select id="event-details-table-type" name="defaultTableType" value={defaultTableType} onChange={event => onDefaultTableTypeChange(event.target.value)} disabled={busy}>
                     {TABLE_TYPES.map(type => <option key={type.id} value={type.id}>{type.label}</option>)}
-                  </select>
-                </label>
-                <label className="event-manager__field" htmlFor="event-details-seating-mode">
-                  <span>排座模式</span>
-                  <select id="event-details-seating-mode" name="seatingMode" value={seatingMode} onChange={event => onSeatingModeChange(event.target.value)} disabled={busy}>
-                    <option value="seat-level">排到座位</option>
-                    <option value="table-only">只排桌號</option>
                   </select>
                 </label>
               </>

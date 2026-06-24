@@ -5,7 +5,6 @@ export default function AutoSeatPreview({ preview, canvasWidth, canvasHeight }) 
     return (
       <section className="auto-seat-preview auto-seat-preview--empty" aria-label="自動排座預覽">
         <div className="auto-seat-preview__empty-canvas" aria-hidden="true">
-          <span className="auto-seat-preview__empty-stage" />
           <span />
           <span />
           <span />

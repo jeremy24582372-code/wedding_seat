@@ -103,16 +103,6 @@ export default function AutoSeatCanvasPreview({ preview, canvasWidth, canvasHeig
               婚宴廳
             </text>
 
-            <g className="auto-seat-canvas__stage">
-              <rect
-                x={(CANVAS_WIDTH - 280) / 2}
-                y="28"
-                width="280"
-                height="52"
-                rx="12"
-              />
-              <text x={CANVAS_WIDTH / 2} y="62">舞台</text>
-            </g>
 
             {model.tables.map(table => (
               <g
@@ -184,18 +174,40 @@ export default function AutoSeatCanvasPreview({ preview, canvasWidth, canvasHeig
 }
 
 function renderPreviewShape(shape, className, extraProps = {}) {
+  const { key, ...shapeProps } = extraProps;
+
   if (shape.kind === 'circle') {
-    return <circle {...extraProps} className={className} cx={shape.cx} cy={shape.cy} r={shape.r} />;
+    return (
+      <circle
+        key={key}
+        {...shapeProps}
+        className={className}
+        cx={shape.cx}
+        cy={shape.cy}
+        r={shape.r}
+      />
+    );
   }
 
   if (shape.kind === 'ellipse') {
-    return <ellipse {...extraProps} className={className} cx={shape.cx} cy={shape.cy} rx={shape.rx} ry={shape.ry} />;
+    return (
+      <ellipse
+        key={key}
+        {...shapeProps}
+        className={className}
+        cx={shape.cx}
+        cy={shape.cy}
+        rx={shape.rx}
+        ry={shape.ry}
+      />
+    );
   }
 
   if (shape.kind === 'rect') {
     return (
       <rect
-        {...extraProps}
+        key={key}
+        {...shapeProps}
         className={className}
         x={shape.x}
         y={shape.y}
@@ -208,13 +220,13 @@ function renderPreviewShape(shape, className, extraProps = {}) {
 
   return (
     <polygon
-      {...extraProps}
+      key={key}
+      {...shapeProps}
       className={className}
       points={shape.points.map(point => `${point.x},${point.y}`).join(' ')}
     />
   );
 }
-
 function buildPreviewCanvasModel(preview, canvasW = DEFAULT_CANVAS_WIDTH, canvasH = DEFAULT_CANVAS_HEIGHT) {
   const nextState = preview?.plan?.nextState ?? {};
   const guests = nextState.guests ?? [];
@@ -277,10 +289,8 @@ function buildPreviewCanvasModel(preview, canvasW = DEFAULT_CANVAS_WIDTH, canvas
 }
 
 function buildPreviewBounds(tables, canvasW = DEFAULT_CANVAS_WIDTH, canvasH = DEFAULT_CANVAS_HEIGHT) {
-  const stageLeft = (canvasW - 280) / 2;
-  const stageRight = stageLeft + 280;
-  let minX = stageLeft;
-  let maxX = stageRight;
+  let minX = canvasW;
+  let maxX = 0;
   let minY = 0;
   let maxY = 150;
 

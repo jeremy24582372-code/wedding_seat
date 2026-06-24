@@ -9,7 +9,7 @@ export const FLOOR_DESIGN_PROMPT_REQUIRED_PHRASES = [
   'do not invent, remove, or rename guests',
   'A4 portrait wedding seating chart',
   'watercolor blush rose floral corners',
-  'elegant gold typography and ribbon',
+  'elegant gold typography',
 ];
 
 export function buildFloorDesignPromptFileName(date = new Date()) {
@@ -54,7 +54,6 @@ export function buildFloorDesignPrompt(state, layoutModel, options = {}) {
     '- Below: "婚禮桌次位置圖" in medium gold Chinese text.',
     '- Below: "WEDDING SEATING CHART" in small gold English caps.',
     `- Info line: "列印日期：${weddingDate}｜共${totalTables}桌｜實際人數：${totalGuests}位"`,
-    '- Gold ribbon banner reading "主桌 / 舞台" with decorative ribbon tails, placed above the main table.',
     '',
 
     // --- 5. Table rendering ---
@@ -148,7 +147,7 @@ function buildGridDescription(layoutModel) {
 
   const lines = [];
   if (mainTable) {
-    lines.push(`- Main table (${mainTable.label || '1桌'}) is centered at the top, below the stage ribbon.`);
+    lines.push(`- Main table (${mainTable.label || '1桌'}) is centered at the top, near the top of the chart.`);
   }
   lines.push(`- ${regularTables.length} regular tables arranged in approximately ${rows} rows × ${cols} columns.`);
   lines.push('- See the attached image for exact positions.');

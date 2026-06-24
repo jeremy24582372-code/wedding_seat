@@ -211,7 +211,7 @@ export default function GroupCard({
             key={group.id + ':preferred:' + (group.preferredZone ?? '')}
             defaultValue={group.preferredZone ?? ''}
             onBlur={event => commitZone('preferredZone', event.currentTarget.value)}
-            placeholder="例如靠舞台、入口左側"
+            placeholder="例如靠入口左側、靠近長輩桌"
           />
         </label>
         <label>

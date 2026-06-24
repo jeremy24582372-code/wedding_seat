@@ -10,6 +10,7 @@ import {
 } from './constants.js';
 import { findGuestGroupConflicts, normalizeGuestGroups } from './guestGroups.js';
 import { deriveGuestTableState, emptySeats, normalizeSeatArray } from './seatingHelpers.js';
+import { normalizeCanvasLayerOrder } from './canvasLayerOrder.js';
 
 export const DEFAULT_SEATING_RULES = {
   fillStrategy: 'balanced',
@@ -297,6 +298,7 @@ function buildPreviewResult({ state, rules, tables, guests, createdTables, moves
     tables: cleanTables,
     unassignedGuestIds,
     tablePositions: nextTablePositions,
+    canvasLayerOrder: normalizeCanvasLayerOrder(state?.canvasLayerOrder, cleanTables, state?.venueElements),
     seatingRules: rules,
     lockedAssignments: normalizeLockedAssignments(state?.lockedAssignments),
   };

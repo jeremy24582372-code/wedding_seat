@@ -443,11 +443,11 @@ function checkFloorPrintHtmlContract() {
   assert.match(html, /實際人數：10 位/);
   assert.match(html, /共 4 桌/);
   assert.doesNotMatch(html, /來源筆數：1 筆/, 'Removed source-row metadata must not return to the design chart header');
-  assert.match(html, /aria-label="舞台"/, 'Stage ribbon accessibility label must use 舞台 only');
-  assert.match(html, />舞台</, 'Stage ribbon visible text must use 舞台 only');
-  assert.doesNotMatch(html, /主桌\s*\/\s*舞台/, 'Stage ribbon must not include legacy stage copy');
+  assert.doesNotMatch(html, /aria-label="舞台"/, 'Official floor export must not expose a stage accessibility label');
+  assert.doesNotMatch(html, />舞台</, 'Official floor export must not include visible stage text');
+  assert.doesNotMatch(html, /主桌\s*\/\s*舞台/, 'Official floor export must not include legacy stage copy');
   assert.match(html, /class="wfp-design-svg"/);
-  assert.match(html, /class="wfp-design-stage"/);
+  assert.doesNotMatch(html, /class="wfp-design-stage"/, 'Official floor export must not include a stage group');
   assert.match(html, /class="wfp-design-table wfp-design-table--main"/);
   assert.ok(
     html.includes(`data-layout-signature="${floorDesignModel.layoutSignature}"`),
@@ -522,6 +522,7 @@ function checkFloorPrintHtmlContract() {
 
   const legacyHtml = buildLegacyFloorPrintHTML(floorSeatLabelState);
   assert.match(legacyHtml, /viewBox="0 0 1850 2400"/, 'Legacy coordinate renderer must remain explicitly named');
+  assert.doesNotMatch(legacyHtml, /id="stage"|>\s*舞台\s*</, 'Legacy coordinate renderer must not render a stage block');
   assert.match(html, /2桌/);
 
   const emptyHtml = buildFloorPrintHTML(emptyState);
@@ -560,6 +561,7 @@ function checkFloorDesignExportContract() {
   assert.match(promptArtifact.prompt, /preserve exact table layout and relative positions from the attached reference image/);
   assert.match(promptArtifact.prompt, /keep all names close to their corresponding seat dots/);
   assert.match(promptArtifact.prompt, /do not invent, remove, or rename guests/);
+  assert.doesNotMatch(promptArtifact.prompt, /stage ribbon|主桌\s*\/\s*舞台|舞台/, 'AI prompt contract must not ask for a stage or stage ribbon');
 
   const coupleNames = {
     groomName: 'Alex',

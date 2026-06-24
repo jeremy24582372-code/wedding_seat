@@ -9,6 +9,7 @@ import {
   normalizeTableType,
 } from './constants.js';
 import { DEFAULT_SEATING_RULES } from './autoSeatPlanner.js';
+import { buildDefaultCanvasLayerOrder } from './canvasLayerOrder.js';
 import { emptySeats, normalizeSeatArray } from './seatingHelpers.js';
 
 export { AUTOSAVE_DEBOUNCE_MS };
@@ -35,6 +36,7 @@ export function buildInitialState(options = {}) {
     seatingRules: DEFAULT_SEATING_RULES,
     lockedAssignments: {},
     venueElements: [],
+    canvasLayerOrder: buildDefaultCanvasLayerOrder(tables, []),
     lastSaved: null,
   };
 }

@@ -211,18 +211,6 @@ export function buildLegacyFloorPrintHTML(state, options = {}) {
     </pattern>
     <rect width="${CANVAS_WIDTH}" height="${CANVAS_HEIGHT}" fill="url(#grid)"/>
 
-    <g id="stage">
-      <rect x="${(CANVAS_WIDTH - 280) / 2}" y="28" width="280" height="52"
-            rx="6" ry="6"
-            fill="rgba(200,164,75,0.09)" stroke="#c8a44b" stroke-width="1"
-            stroke-dasharray="8,5"/>
-      <text x="${CANVAS_WIDTH / 2}" y="56"
-            text-anchor="middle" dominant-baseline="central"
-            font-family="${SYS_FONT}"
-            font-size="20" font-weight="500" fill="#7c5c00" letter-spacing="5">
-        舞台
-      </text>
-    </g>
 
     ${tableGroups}
   </svg>

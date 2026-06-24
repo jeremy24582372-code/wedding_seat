@@ -457,6 +457,6 @@ function normalizeEventType(value) {
   return normalized || 'wedding';
 }
 
-function normalizeSeatingMode(value) {
-  return value === 'table-only' ? 'table-only' : 'seat-level';
+function normalizeSeatingMode() {
+  return 'seat-level';
 }

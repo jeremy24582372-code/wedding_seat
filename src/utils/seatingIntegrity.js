@@ -6,6 +6,7 @@ import {
   normalizeTableType,
 } from './constants.js';
 import { normalizeLockedAssignments, normalizeSeatingRules } from './autoSeatPlanner.js';
+import { CANVAS_LAYER_TABLE, makeCanvasLayerRef, normalizeCanvasLayerOrder, removeCanvasLayerRef } from './canvasLayerOrder.js';
 import { normalizeGuestGroups, normalizeLockedAssignmentsForGuests } from './guestGroups.js';
 import { normalizePartyRole, normalizePartyRows } from './partyRows.js';
 import { emptySeats } from './seatingHelpers.js';
@@ -152,8 +153,10 @@ function normalizeVenueElements(value) {
   return listValues(value)
     .map((element, index) => {
       const id = normalizeId(element?.id) || `venue-${index + 1}`;
-      const type = String(element?.type ?? 'custom').trim() || 'custom';
+      const rawType = String(element?.type ?? 'custom').trim() || 'custom';
       const label = String(element?.label ?? '').trim() || '場地元素';
+      if (label === '舞台') return null;
+      const type = rawType === 'stage' ? 'rectangle' : rawType;
       const x = Number(element?.x);
       const y = Number(element?.y);
       const width = Number(element?.width);
@@ -171,7 +174,8 @@ function normalizeVenueElements(value) {
         rotation: Number.isFinite(rotation) ? ((rotation % 360) + 360) % 360 : 0,
         locked: element?.locked === true,
       };
-    });
+    })
+    .filter(Boolean);
 }
 function normalizePartyRowsForGuests(partyRows, validGuestIds) {
   const valid = new Set(validGuestIds);
@@ -222,6 +226,7 @@ export function normalizeSeatingState(rawData) {
     delete lockedAssignments[guestId];
   });
   const partyRows = normalizePartyRowsForGuests(rawData?.partyRows, validGuestIds);
+  const venueElements = normalizeVenueElements(rawData?.venueElements);
 
   return {
     guests: normalizedGuests,
@@ -240,7 +245,8 @@ export function normalizeSeatingState(rawData) {
     guestGroups: normalizeGuestGroups(listValues(rawData?.guestGroups), validGuestIds, lockedAssignments),
     seatingRules: normalizeSeatingRules(rawData?.seatingRules),
     lockedAssignments,
-    venueElements: normalizeVenueElements(rawData?.venueElements),
+    venueElements,
+    canvasLayerOrder: normalizeCanvasLayerOrder(rawData?.canvasLayerOrder, tables, venueElements),
     lastSaved: rawData?.lastSaved ?? null,
   };
 }
@@ -295,6 +301,10 @@ export function removeTableFromState(prev, tableId) {
       validGuestIds
     ).filter(guestId => !stillAssigned.has(guestId)),
     tablePositions,
+    canvasLayerOrder: removeCanvasLayerRef(
+      normalizeCanvasLayerOrder(prev.canvasLayerOrder, remainingTables, prev.venueElements),
+      makeCanvasLayerRef(CANVAS_LAYER_TABLE, tableId)
+    ),
     lockedAssignments,
     guestGroups: normalizeGuestGroups(prev.guestGroups, validGuestIds, lockedAssignments),
     lastSaved: new Date().toISOString(),

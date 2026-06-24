@@ -21,6 +21,7 @@ const nodeGates = [
   ['Portable snapshot import/export', 'scripts/check-portable-snapshot.mjs'],
   ['Phase 5 drag and drop', 'scripts/check-phase5-dnd-refactor.mjs'],
   ['Canvas undo/redo', 'scripts/check-canvas-undo-redo.mjs'],
+  ['Canvas layer order', 'scripts/check-canvas-layer-order.mjs'],
   ['Phase 5 import concurrency', 'scripts/check-phase0-import-party.mjs'],
   ['State JSON round-trip', 'scripts/check-phase0-state-json.mjs'],
   ['Floor design layout', 'scripts/check-floor-design-layout.mjs'],

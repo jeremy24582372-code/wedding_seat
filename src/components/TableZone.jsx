@@ -437,10 +437,13 @@ export default function TableZone({
 }
 
 function renderTableShape(shape, className, extraProps = {}) {
+  const { key, ...shapeProps } = extraProps;
+
   if (shape.kind === 'circle') {
     return (
       <circle
-        {...extraProps}
+        key={key}
+        {...shapeProps}
         cx={shape.cx}
         cy={shape.cy}
         r={shape.r}
@@ -452,7 +455,8 @@ function renderTableShape(shape, className, extraProps = {}) {
   if (shape.kind === 'ellipse') {
     return (
       <ellipse
-        {...extraProps}
+        key={key}
+        {...shapeProps}
         cx={shape.cx}
         cy={shape.cy}
         rx={shape.rx}
@@ -465,7 +469,8 @@ function renderTableShape(shape, className, extraProps = {}) {
   if (shape.kind === 'rect') {
     return (
       <rect
-        {...extraProps}
+        key={key}
+        {...shapeProps}
         x={shape.x}
         y={shape.y}
         width={shape.width}
@@ -478,7 +483,8 @@ function renderTableShape(shape, className, extraProps = {}) {
 
   return (
     <polygon
-      {...extraProps}
+      key={key}
+      {...shapeProps}
       points={shape.points.map(point => `${point.x},${point.y}`).join(' ')}
       className={className}
     />

@@ -1,0 +1,206 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  CANVAS_LAYER_TABLE,
+  CANVAS_LAYER_VENUE,
+  addCanvasLayerRef,
+  canvasLayerKey,
+  makeCanvasLayerRef,
+  moveCanvasLayerRef,
+  normalizeCanvasLayerOrder,
+} from '../src/utils/canvasLayerOrder.js';
+import { applyGuestImport } from '../src/utils/importGuests.js';
+import { createUndoSnapshot } from '../src/hooks/useUndoRedo.js';
+import { buildInitialState } from '../src/utils/seatingStateCore.js';
+import {
+  normalizeSeatingStateFromFirebase,
+  removeTableFromState,
+} from '../src/utils/seatingIntegrity.js';
+
+const projectRoot = process.cwd();
+const read = path => readFileSync(resolve(projectRoot, path), 'utf8');
+const keys = order => order.map(canvasLayerKey);
+const tableRef = id => makeCanvasLayerRef(CANVAS_LAYER_TABLE, id);
+const venueRef = id => makeCanvasLayerRef(CANVAS_LAYER_VENUE, id);
+const seatArray = (...ids) => Array.from({ length: 10 }, (_, index) => ids[index] ?? null);
+
+const tables = [
+  { id: 't1', label: '1桌', seats: 10, guestIds: seatArray() },
+  { id: 't2', label: '2桌', seats: 10, guestIds: seatArray() },
+];
+const venueElements = [
+  { id: 'v1', label: '方形', type: 'rectangle' },
+  { id: 'v2', label: '入口', type: 'entrance' },
+];
+
+assert.deepEqual(
+  keys(normalizeCanvasLayerOrder(null, tables, venueElements)),
+  ['venue:v1', 'venue:v2', 'table:t1', 'table:t2'],
+  'default canvas layer order should place venue elements below tables'
+);
+assert.deepEqual(
+  keys(normalizeCanvasLayerOrder(['table:t2', 'stale:x', 'table:t2', venueRef('v2')], tables, venueElements)),
+  ['table:t2', 'venue:v2', 'venue:v1', 'table:t1'],
+  'normalization should preserve valid custom order, drop stale/duplicate refs, and append missing refs'
+);
+
+const baseOrder = normalizeCanvasLayerOrder(null, tables, venueElements);
+assert.deepEqual(
+  keys(addCanvasLayerRef(baseOrder, venueRef('v3'))),
+  ['venue:v1', 'venue:v2', 'table:t1', 'table:t2', 'venue:v3'],
+  'new venue elements should be inserted at the visual top by default'
+);
+assert.deepEqual(
+  keys(moveCanvasLayerRef(baseOrder, venueRef('v1'), 'top')),
+  ['venue:v2', 'table:t1', 'table:t2', 'venue:v1'],
+  'top action should move a layer to the visual top'
+);
+assert.deepEqual(
+  keys(moveCanvasLayerRef(baseOrder, tableRef('t2'), 'down')),
+  ['venue:v1', 'venue:v2', 'table:t2', 'table:t1'],
+  'down action should move a layer one step toward the visual bottom'
+);
+assert.deepEqual(
+  keys(moveCanvasLayerRef(baseOrder, tableRef('t1'), 'bottom')),
+  ['table:t1', 'venue:v1', 'venue:v2', 'table:t2'],
+  'bottom action should move a layer to the visual bottom'
+);
+
+const normalizedState = normalizeSeatingStateFromFirebase({
+  guests: [],
+  tables,
+  venueElements,
+  tablePositions: {},
+  unassignedGuestIds: [],
+  partyRows: [],
+  guestGroups: [],
+  seatingRules: {},
+  lockedAssignments: {},
+  canvasLayerOrder: ['table:t2', 'venue:v1', 'missing:x'],
+});
+assert.deepEqual(
+  keys(normalizedState.canvasLayerOrder),
+  ['table:t2', 'venue:v1', 'venue:v2', 'table:t1'],
+  'state normalization should persist valid canvas layer order and repair gaps'
+);
+
+const legacyStageState = normalizeSeatingStateFromFirebase({
+  guests: [],
+  tables,
+  venueElements: [
+    { id: 'legacy-stage', label: '舞台', type: 'stage' },
+    { id: 'v2', label: '入口', type: 'entrance' },
+  ],
+  tablePositions: {},
+  unassignedGuestIds: [],
+  partyRows: [],
+  guestGroups: [],
+  seatingRules: {},
+  lockedAssignments: {},
+  canvasLayerOrder: [venueRef('legacy-stage'), venueRef('v2'), tableRef('t1'), tableRef('t2')],
+});
+assert.deepEqual(
+  legacyStageState.venueElements.map(element => element.id),
+  ['v2'],
+  'legacy persisted stage venue elements must be removed during state normalization'
+);
+assert.deepEqual(
+  keys(legacyStageState.canvasLayerOrder),
+  ['venue:v2', 'table:t1', 'table:t2'],
+  'legacy stage layer refs must be removed with the stage venue element'
+);
+
+const legacySquareState = normalizeSeatingStateFromFirebase({
+  guests: [],
+  tables,
+  venueElements: [
+    { id: 'legacy-square', label: '方形', type: 'stage', x: 12, y: 34, width: 200, height: 80 },
+    { id: 'v2', label: '入口', type: 'entrance' },
+  ],
+  tablePositions: {},
+  unassignedGuestIds: [],
+  partyRows: [],
+  guestGroups: [],
+  seatingRules: {},
+  lockedAssignments: {},
+  canvasLayerOrder: [venueRef('legacy-square'), venueRef('v2'), tableRef('t1'), tableRef('t2')],
+});
+assert.deepEqual(
+  legacySquareState.venueElements.map(element => ({ id: element.id, type: element.type, label: element.label })),
+  [
+    { id: 'legacy-square', type: 'rectangle', label: '方形' },
+    { id: 'v2', type: 'entrance', label: '入口' },
+  ],
+  'legacy persisted square venue objects must be preserved and migrated from stage to rectangle'
+);
+assert.deepEqual(
+  keys(legacySquareState.canvasLayerOrder),
+  ['venue:legacy-square', 'venue:v2', 'table:t1', 'table:t2'],
+  'legacy square layer refs must survive venue normalization'
+);
+const afterRemove = removeTableFromState({
+  guests: [],
+  tables,
+  venueElements,
+  tablePositions: { t1: { x: 1, y: 2 }, t2: { x: 3, y: 4 } },
+  unassignedGuestIds: [],
+  partyRows: [],
+  guestGroups: [],
+  seatingRules: {},
+  lockedAssignments: {},
+  canvasLayerOrder: [venueRef('v1'), venueRef('v2'), tableRef('t1'), tableRef('t2')],
+}, 't1');
+assert.deepEqual(keys(afterRemove.canvasLayerOrder), ['venue:v1', 'venue:v2', 'table:t2']);
+
+const imported = applyGuestImport(
+  {
+    guests: [],
+    tables: [{ id: 't1', label: '1桌', seats: 10, guestIds: seatArray() }],
+    venueElements: [{ id: 'v1', label: '入口', type: 'entrance' }],
+    canvasLayerOrder: [venueRef('v1'), tableRef('t1')],
+    tablePositions: {},
+    unassignedGuestIds: [],
+    partyRows: [],
+    guestGroups: [],
+    lockedAssignments: {},
+    seatingRules: {},
+    lastSaved: null,
+  },
+  [{ name: '林小美', category: '新娘親友', tableLabel: '2桌', headcount: 1 }]
+);
+const importedTableId = imported.nextState.tables.find(table => table.label === '2桌')?.id;
+assert.ok(importedTableId, 'guest import should create the requested table');
+assert.deepEqual(
+  keys(imported.nextState.canvasLayerOrder),
+  ['venue:v1', 'table:t1', `table:${importedTableId}`],
+  'guest import should append newly created tables to the canvas layer top'
+);
+
+const initial = buildInitialState({ tableCount: 2 });
+assert.deepEqual(
+  keys(initial.canvasLayerOrder),
+  initial.tables.map(table => `table:${table.id}`),
+  'initial state should include all default table layers'
+);
+
+const undoSnapshot = createUndoSnapshot(normalizedState);
+assert.deepEqual(undoSnapshot.appState.canvasLayerOrder, normalizedState.canvasLayerOrder);
+
+const appSource = read('src/App.jsx');
+const floorPlanSource = read('src/components/FloorPlan.jsx');
+const seatingStateSource = read('src/hooks/useSeatingState.js');
+const floorPlanCss = read('src/components/FloorPlan.css');
+assert.ok(appSource.includes('canvasLayerOrder={state.canvasLayerOrder ?? []}'), 'App should pass canvasLayerOrder into FloorPlan');
+assert.ok(appSource.includes('onReorderCanvasLayer={reorderCanvasLayer}'), 'App should pass the reorder action into FloorPlan');
+assert.ok(appSource.includes('state.canvasLayerOrder'), 'App undo capture dependencies should include canvasLayerOrder');
+assert.ok(floorPlanSource.includes('floor-plan__layer-panel'), 'FloorPlan should render a layer order panel');
+assert.ok(floorPlanSource.includes("onReorderCanvasLayer(item.ref, 'top')"), 'Layer panel should support moving items to the top');
+assert.ok(floorPlanSource.includes('getLayerZIndex(CANVAS_LAYER_TABLE, table.id'), 'Table z-index should come from layer order');
+assert.ok(floorPlanSource.includes('getLayerZIndex(CANVAS_LAYER_VENUE, element.id'), 'Venue z-index should come from layer order');
+assert.ok(floorPlanCss.includes('.floor-plan__layer-panel'), 'FloorPlan CSS should style the layer panel');
+assert.ok(floorPlanCss.includes('z-index: 5000; /* above canvas layers */'), 'Smart guides should remain above canvas layers');
+assert.equal(seatingStateSource.includes("mode: 'below-tables'"), false, 'New objects should not be routed below tables');
+assert.equal(seatingStateSource.includes("mode: 'above-source'"), false, 'Duplicated objects should not be inserted below the current top');
+
+console.log('Canvas layer order smoke passed.');

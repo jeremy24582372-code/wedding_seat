@@ -16,6 +16,7 @@ function assertExcludes(source, needles, message) {
 }
 
 const appSource = read('../src/App.jsx');
+const constantsSource = read('../src/utils/constants.js');
 const useExportSource = read('../src/hooks/useExport.js');
 const lockedMovesSource = read('../src/hooks/useLockedSeatMoves.js');
 const toolbarSource = read('../src/components/Toolbar.jsx');
@@ -137,6 +138,26 @@ assert.equal(
   /floor-plan__venue-select|選擇場地元素類型|aria-label="新增場地元素"/.test(`${floorPlanSource}\n${floorPlanCss}`),
   false,
   'FloorPlan must not keep the old in-canvas venue select/add controls'
+);
+assert.equal(
+  /floor-plan__stage|floor-plan__venue-element--stage|>舞台<|aria-label="舞台"/.test(`${floorPlanSource}\n${floorPlanCss}`),
+  false,
+  'FloorPlan canvas must not render the removed stage marker or stage styles'
+);
+assert.equal(
+  /id: 'stage'|label: '舞台'/.test(constantsSource),
+  false,
+  'Toolbar venue element types must not expose the removed stage object'
+);
+assert.equal(
+  /id: 'rectangle'[^\n]+label: '方形'/.test(constantsSource),
+  true,
+  'Toolbar venue element types must keep the square object as rectangle'
+);
+assert.equal(
+  floorPlanCss.includes('.floor-plan__venue-element--rectangle'),
+  true,
+  'FloorPlan canvas must keep a dedicated square venue object style'
 );
 assertIncludes(dashboardHomeSource, [
   '匯入清單',

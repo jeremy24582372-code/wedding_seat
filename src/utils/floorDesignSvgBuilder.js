@@ -121,17 +121,6 @@ function renderHeader(meta) {
     </g>`;
 }
 
-function renderStageRibbon() {
-  return `
-    <g class="wfp-design-stage" aria-label="舞台">
-      <path class="wfp-design-stage-tail" d="M66 64 H76 V74 H66 L71 69 Z"/>
-      <path class="wfp-design-stage-tail" d="M144 64 H134 V74 H144 L139 69 Z"/>
-      <rect class="wfp-design-stage-ribbon" x="72" y="62" width="66" height="14" rx="1.6"/>
-      <line class="wfp-design-stage-line" x1="78" y1="65" x2="132" y2="65"/>
-      <line class="wfp-design-stage-line" x1="78" y1="73" x2="132" y2="73"/>
-      <text class="wfp-design-stage-text" x="105" y="70.5">舞台</text>
-    </g>`;
-}
 
 function renderSeatDot(dot) {
   const visual = dot.categoryVisual ?? {};
@@ -352,7 +341,6 @@ function renderStyles() {
         --wfp-gold-hairline: oklch(74% 0.07 78 / 0.72);
         --wfp-gold-soft: oklch(89% 0.052 78 / 0.46);
         --wfp-gold-ink: oklch(47% 0.095 74);
-        --wfp-ribbon-fill: oklch(96.6% 0.032 78 / 0.94);
         --wfp-brown-ink: oklch(30% 0.045 58);
         --wfp-muted-ink: oklch(52% 0.035 58);
         --wfp-rose-petal: oklch(83% 0.075 20);
@@ -402,25 +390,6 @@ function renderStyles() {
         font-family: var(--wfp-font-en-text);
         font-size: 5.2px;
         text-anchor: middle;
-      }
-      .wfp-design-stage-tail,
-      .wfp-design-stage-ribbon {
-        fill: var(--wfp-ribbon-fill);
-        stroke: var(--wfp-gold-line);
-        stroke-width: 0.5;
-      }
-      .wfp-design-stage-line {
-        stroke: var(--wfp-gold-hairline);
-        stroke-width: 0.28;
-      }
-      .wfp-design-stage-text {
-        fill: var(--wfp-brown-ink);
-        font-family: var(--wfp-font-zh);
-        font-size: 6.2px;
-        font-weight: 600;
-        letter-spacing: 0.7px;
-        text-anchor: middle;
-        dominant-baseline: central;
       }
       .wfp-design-content-frame {
         fill: none;
@@ -629,7 +598,6 @@ export function buildWeddingFloorDesignSvg(model, options = {}) {
     ${renderCornerPhoto('bottom-left', options)}
     ${renderCornerPhoto('bottom-right', options)}
     ${renderHeader(meta)}
-    ${renderStageRibbon()}
     <rect class="wfp-design-content-frame"
       x="${formatNumber(contentFrame.x)}"
       y="${formatNumber(contentFrame.y)}"

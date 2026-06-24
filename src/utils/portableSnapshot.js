@@ -107,7 +107,7 @@ export function normalizeActivityMetadata(input, options = {}) {
     defaultTableSize: Number.isInteger(source.defaultTableSize) ? source.defaultTableSize : (Number.isInteger(source.defaultTableCapacity) ? source.defaultTableCapacity : 10),
     defaultTableCapacity: Number.isInteger(source.defaultTableCapacity) ? source.defaultTableCapacity : (Number.isInteger(source.defaultTableSize) ? source.defaultTableSize : 10),
     defaultTableType: String(source.defaultTableType ?? 'round'),
-    seatingMode: source.seatingMode === 'table-only' ? 'table-only' : 'seat-level',
+    seatingMode: 'seat-level',
     createdAt: source.createdAt ?? state.lastSaved ?? exportedAt,
     updatedAt: source.updatedAt ?? state.lastSaved ?? exportedAt,
     lastExportedAt: exportedAt,

@@ -237,12 +237,18 @@ assertIncludes(eventManagerSource, [
   "payload.tableCount = String(formData.get('tableCount') ?? tableCount);",
   "payload.defaultTableCapacity = String(formData.get('defaultTableCapacity') ?? defaultTableCapacity);",
   "payload.defaultTableType = String(formData.get('defaultTableType') ?? defaultTableType);",
-  "payload.seatingMode = String(formData.get('seatingMode') ?? seatingMode);",
   '{!isEditMode ? (',
 ], 'Create-only setup defaults must remain gated away from edit-mode activity details');
 
+assertExcludes(eventManagerSource, [
+  'event-details-seating-mode',
+  'name="seatingMode"',
+  '只排桌號',
+  'table-only',
+], 'The removed table-only seating mode must not remain in the activity creation dialog');
+
 assertExcludes(dashboardHomeSource, [
-  '直接建立帶有桌數、容量與排座模式預設的新活動。',
+  '直接建立帶有桌數、容量與已移除模式預設的新活動。',
 ], 'Activity entry copy must not write setup defaults into the activity list description');
 
 console.log('Phase 3 multi-activity smoke passed.');

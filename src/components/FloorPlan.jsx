@@ -1,12 +1,23 @@
-import { useRef, useState, useCallback } from 'react';
+import { useRef, useState, useCallback, useMemo } from 'react';
 import TableZone from './TableZone';
 import './FloorPlan.css';
 import { DEFAULT_CANVAS_WIDTH, DEFAULT_CANVAS_HEIGHT, defaultTablePosition } from '../utils/constants';
 import { useFloorPlanSelection } from '../hooks/useFloorPlanSelection';
 import { useFloorPlanTableDrag } from '../hooks/useFloorPlanTableDrag';
 import { useFloorPlanViewport } from '../hooks/useFloorPlanViewport';
+import {
+  CANVAS_LAYER_TABLE,
+  CANVAS_LAYER_VENUE,
+  canvasLayerKey,
+  normalizeCanvasLayerOrder,
+} from '../utils/canvasLayerOrder';
 
 const GRID_SIZES = [20, 40, 60, 80];
+const TABLE_BOUNDS_WIDTH = 280;
+function isAdditiveSelectionEvent(event) {
+  return event.shiftKey || event.ctrlKey || event.metaKey;
+}
+
 
 
 /**
@@ -35,6 +46,7 @@ export default function FloorPlan({
   guests,
   positions,
   venueElements = [],
+  canvasLayerOrder = [],
   onUpdatePosition,
   onMoveOut,
   onRename,
@@ -45,6 +57,8 @@ export default function FloorPlan({
   onUpdateVenueElement,
   onDuplicateVenueElement,
   onRemoveVenueElement,
+  onReorderCanvasLayer = () => {},
+  onReorderCanvasLayerToIndex = () => {},
   onUndo = () => {},
   onRedo = () => {},
   canUndo = false,
@@ -66,11 +80,15 @@ export default function FloorPlan({
   const [renameDraft, setRenameDraft]         = useState('');
   const renameInputRef = useRef(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [layerOpen, setLayerOpen] = useState(false);
   const [venueDrag, setVenueDrag] = useState(null);
   const [venueResize, setVenueResize] = useState(null);
   const [venueRotate, setVenueRotate] = useState(null);
   const [editingVenueId, setEditingVenueId] = useState(null);
   const [venueLabelDraft, setVenueLabelDraft] = useState('');
+  const [selectedVenueElementIds, setSelectedVenueElementIds] = useState(() => new Set());
+  const [draggedLayerIndex, setDraggedLayerIndex] = useState(null);
+  const [dragOverLayerIndex, setDragOverLayerIndex] = useState(null);
 
   // Resolve position: use stored or compute default
   const getPos = useCallback((table, index) => {
@@ -95,13 +113,21 @@ export default function FloorPlan({
   const {
     selectedTableIds,
     selectionRect,
-    selectTableFromPointer,
+    clearSelectedTables,
+    selectTableFromPointer: selectTableFromPointerBase,
     handleTableWrapperPointerDown,
     handleTableWrapperClickCapture,
     handleCanvasPointerDown,
     handleCanvasPointerMove,
     handleCanvasPointerUp,
   } = useFloorPlanSelection({ viewportRef });
+
+  const selectTableFromPointer = useCallback((event, tableId) => {
+    if (!isAdditiveSelectionEvent(event)) {
+      setSelectedVenueElementIds(new Set());
+    }
+    selectTableFromPointerBase(event, tableId);
+  }, [selectTableFromPointerBase]);
 
 
   const {
@@ -151,9 +177,36 @@ export default function FloorPlan({
     }));
   }, [gridSize, onFloorPlanSettingsChange]);
 
+  const selectVenueElementFromPointer = useCallback((event, elementId) => {
+    const additive = isAdditiveSelectionEvent(event);
+    if (!additive) {
+      clearSelectedTables();
+    }
+
+    setSelectedVenueElementIds(prev => {
+      if (!additive) return new Set([elementId]);
+
+      const next = new Set(prev);
+      next.has(elementId) ? next.delete(elementId) : next.add(elementId);
+      return next;
+    });
+  }, [clearSelectedTables]);
+
+  const handleFloorPlanCanvasPointerDown = useCallback((event) => {
+    if (
+      event.button === 0 &&
+      !isAdditiveSelectionEvent(event) &&
+      !event.target.closest('.floor-plan__table-wrapper, .floor-plan__venue-element')
+    ) {
+      setSelectedVenueElementIds(new Set());
+    }
+    handleCanvasPointerDown(event);
+  }, [handleCanvasPointerDown]);
+
 
   const handleVenuePointerDown = useCallback((event, element) => {
     if (element.locked) return;
+    selectVenueElementFromPointer(event, element.id);
     event.stopPropagation();
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -167,7 +220,7 @@ export default function FloorPlan({
       width: element.width ?? 160,
       height: element.height ?? 64,
     });
-  }, []);
+  }, [selectVenueElementFromPointer]);
 
   const handleVenuePointerMove = useCallback((event) => {
     if (!venueDrag || venueDrag.pointerId !== event.pointerId) return;
@@ -364,29 +417,104 @@ export default function FloorPlan({
     (count, table) => count + (selectedTableIds.has(table.id) ? 1 : 0),
     0,
   );
-  const canAlignSelectedTables = selectedTableCount >= 2 && !tablesLocked;
+  const selectedVenueElementCount = venueElements.reduce(
+    (count, element) => count + (selectedVenueElementIds.has(element.id) ? 1 : 0),
+    0,
+  );
+  const selectedAlignmentItemCount = tables.reduce(
+    (count, table) => count + (!tablesLocked && selectedTableIds.has(table.id) ? 1 : 0),
+    0,
+  ) + venueElements.reduce(
+    (count, element) => count + (!element.locked && selectedVenueElementIds.has(element.id) ? 1 : 0),
+    0,
+  );
+  const canAlignSelectedItems = selectedAlignmentItemCount >= 2;
+  const canCenterSelectedItems = selectedAlignmentItemCount >= 1;
 
-  const alignSelectedTables = useCallback((axis) => {
-    if (tablesLocked) return;
+  const layerItems = useMemo(
+    () => buildFloorPlanLayerItems({ tables, venueElements, canvasLayerOrder }),
+    [canvasLayerOrder, tables, venueElements]
+  );
+  const layerIndexByKey = useMemo(
+    () => new Map(layerItems.map((item, index) => [canvasLayerKey(item.ref), index])),
+    [layerItems]
+  );
+  const getLayerZIndex = useCallback((kind, id, { active = false } = {}) => {
+    const orderIndex = layerIndexByKey.get(canvasLayerKey({ kind, id })) ?? 0;
+    const baseZIndex = orderIndex + 1;
+    return active ? 1000 + baseZIndex : baseZIndex;
+  }, [layerIndexByKey]);
 
-    const selectedTables = tables
+  const getSelectedAlignmentItems = useCallback(() => {
+    const tableItems = tables
       .map((table, index) => ({ table, position: getPos(table, index) }))
-      .filter(({ table }) => selectedTableIds.has(table.id));
+      .filter(({ table }) => !tablesLocked && selectedTableIds.has(table.id))
+      .map(({ table, position }) => ({
+        type: 'table',
+        id: table.id,
+        position,
+        width: TABLE_BOUNDS_WIDTH,
+        alignX: x => onUpdatePosition(table.id, {
+          ...position,
+          x: clampTableX(x, canvasWidth),
+        }),
+        alignY: y => onUpdatePosition(table.id, {
+          ...position,
+          y: Math.max(0, Math.round(y)),
+        }),
+      }));
 
-    if (selectedTables.length < 2) return;
+    const venueItems = venueElements
+      .filter(element => !element.locked && selectedVenueElementIds.has(element.id))
+      .map(element => {
+        const position = { x: element.x ?? 0, y: element.y ?? 0 };
+        return {
+          type: 'venue',
+          id: element.id,
+          position,
+          width: element.width ?? 160,
+          alignX: x => onUpdateVenueElement?.(element.id, {
+            x: clampVenueElementX(element, x, canvasWidth),
+          }),
+          alignY: y => onUpdateVenueElement?.(element.id, {
+            y: clampVenueElementY(element, y, canvasHeight),
+          }),
+        };
+      });
+
+    return [...tableItems, ...venueItems];
+  }, [canvasHeight, canvasWidth, getPos, onUpdatePosition, onUpdateVenueElement, selectedTableIds, selectedVenueElementIds, tables, tablesLocked, venueElements]);
+
+  const alignSelectedItems = useCallback((axis) => {
+    const selectedItems = getSelectedAlignmentItems();
+    if (selectedItems.length < 2) return;
 
     const targetCoordinate = Math.round(
-      selectedTables.reduce((sum, { position }) => sum + position[axis], 0)
-        / selectedTables.length,
+      selectedItems.reduce((sum, { position }) => sum + position[axis], 0)
+        / selectedItems.length,
     );
 
-    selectedTables.forEach(({ table, position }) => {
-      onUpdatePosition(table.id, {
-        ...position,
-        [axis]: targetCoordinate,
-      });
+    selectedItems.forEach(item => {
+      if (axis === 'x') item.alignX(targetCoordinate);
+      else item.alignY(targetCoordinate);
     });
-  }, [getPos, onUpdatePosition, selectedTableIds, tables, tablesLocked]);
+  }, [getSelectedAlignmentItems]);
+
+  const centerSelectedItems = useCallback(() => {
+    const selectedItems = getSelectedAlignmentItems();
+    if (selectedItems.length === 0) return;
+
+    const bounds = selectedItems.reduce(
+      (acc, item) => ({
+        minX: Math.min(acc.minX, item.position.x),
+        maxX: Math.max(acc.maxX, item.position.x + item.width),
+      }),
+      { minX: Infinity, maxX: -Infinity },
+    );
+    const offsetX = canvasWidth / 2 - (bounds.minX + bounds.maxX) / 2;
+
+    selectedItems.forEach(item => item.alignX(item.position.x + offsetX));
+  }, [canvasWidth, getSelectedAlignmentItems]);
 
   // ── Rename helpers ────────────────────────────────────────────
   const startRename = useCallback((e, table) => {
@@ -471,18 +599,25 @@ export default function FloorPlan({
           <span className="floor-plan__control-label">對齊</span>
           <button
             className="floor-plan__ctrl-btn floor-plan__ctrl-btn--wide"
-            onClick={() => alignSelectedTables('y')}
-            disabled={!canAlignSelectedTables}
-            title={canAlignSelectedTables ? '水平對齊 — 選取的桌子排成一橫排' : '請先選取至少兩張未鎖定桌子'}
-            aria-label="水平對齊選取桌子"
+            onClick={() => alignSelectedItems('y')}
+            disabled={!canAlignSelectedItems}
+            title={canAlignSelectedItems ? '水平對齊 — 選取的桌子或物件排成一橫排' : '請先選取至少兩個未鎖定桌子或物件'}
+            aria-label="水平對齊選取桌子或物件"
           >水平</button>
           <button
             className="floor-plan__ctrl-btn floor-plan__ctrl-btn--wide"
-            onClick={() => alignSelectedTables('x')}
-            disabled={!canAlignSelectedTables}
-            title={canAlignSelectedTables ? '垂直對齊 — 選取的桌子排成一直排' : '請先選取至少兩張未鎖定桌子'}
-            aria-label="垂直對齊選取桌子"
+            onClick={() => alignSelectedItems('x')}
+            disabled={!canAlignSelectedItems}
+            title={canAlignSelectedItems ? '垂直對齊 — 選取的桌子或物件排成一直排' : '請先選取至少兩個未鎖定桌子或物件'}
+            aria-label="垂直對齊選取桌子或物件"
           >垂直</button>
+          <button
+            className="floor-plan__ctrl-btn floor-plan__ctrl-btn--wide"
+            onClick={centerSelectedItems}
+            disabled={!canCenterSelectedItems}
+            title={canCenterSelectedItems ? '置中 — 將選取桌子或物件左右置中到畫布中央' : '請先選取至少一個未鎖定桌子或物件'}
+            aria-label="左右置中選取桌子或物件到畫布中央"
+          >置中</button>
         </div>
 
         <div className="floor-plan__control-group" aria-label="桌子鎖定">
@@ -496,7 +631,7 @@ export default function FloorPlan({
           >鎖定</button>
         </div>
         {/* Precise position — single selected table */}
-        {selectedTableCount === 1 && !tablesLocked && (() => {
+        {selectedTableCount === 1 && selectedVenueElementCount === 0 && !tablesLocked && (() => {
           const selectedId = [...selectedTableIds][0];
           const selectedTable = tables.find(t => t.id === selectedId);
           const selectedIndex = tables.findIndex(t => t.id === selectedId);
@@ -552,6 +687,15 @@ export default function FloorPlan({
             aria-controls="floor-plan-help-panel"
           >
             {helpOpen ? '收合操作說明' : '操作說明'}
+          </button>
+          <button
+            className="floor-plan__layer-trigger"
+            type="button"
+            onClick={() => setLayerOpen(open => !open)}
+            aria-expanded={layerOpen}
+            aria-controls="floor-plan-layer-panel"
+          >
+            {layerOpen ? '收合圖層' : '圖層'}
           </button>
           <div className="floor-plan__history-actions" aria-label="編輯操作">
             <button
@@ -621,13 +765,110 @@ export default function FloorPlan({
             </dl>
           </div>
         )}
+        {layerOpen && (
+          <div className="floor-plan__layer-panel" id="floor-plan-layer-panel" aria-label="圖層順序">
+            <div className="floor-plan__layer-header">
+              <strong>圖層</strong>
+              <span>上方顯示最上層</span>
+            </div>
+            <ol className="floor-plan__layer-list">
+              {[...layerItems].reverse().map((item, displayIndex) => {
+                const orderIndex = layerItems.length - 1 - displayIndex;
+                const isTop = orderIndex === layerItems.length - 1;
+                const isBottom = orderIndex === 0;
+                const isDragging = draggedLayerIndex === orderIndex;
+                const isDragOver = dragOverLayerIndex === orderIndex;
+                return (
+                  <li
+                    key={canvasLayerKey(item.ref)}
+                    className={`floor-plan__layer-item${isDragging ? ' floor-plan__layer-item--dragging' : ''}${isDragOver ? ' floor-plan__layer-item--drag-over' : ''}`}
+                    data-layer-kind={item.ref.kind}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', canvasLayerKey(item.ref));
+                      setDraggedLayerIndex(orderIndex);
+                    }}
+                    onDragEnter={(e) => {
+                      e.preventDefault();
+                      setDragOverLayerIndex(orderIndex);
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault(); // Necessary to allow dropping
+                      e.dataTransfer.dropEffect = 'move';
+                    }}
+                    onDragLeave={(e) => {
+                      // Only clear if we are leaving the item itself
+                      if (!e.currentTarget.contains(e.relatedTarget)) {
+                         if (dragOverLayerIndex === orderIndex) {
+                           setDragOverLayerIndex(null);
+                         }
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (draggedLayerIndex !== null && draggedLayerIndex !== orderIndex) {
+                        onReorderCanvasLayerToIndex(item.ref, draggedLayerIndex);
+                      }
+                      setDraggedLayerIndex(null);
+                      setDragOverLayerIndex(null);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedLayerIndex(null);
+                      setDragOverLayerIndex(null);
+                    }}
+                  >
+                    <span className={`floor-plan__layer-kind floor-plan__layer-kind--${item.ref.kind}`} aria-hidden="true">
+                      {item.ref.kind === CANVAS_LAYER_TABLE ? '桌' : '物'}
+                    </span>
+                    <span className="floor-plan__layer-name" title={item.label}>{item.label}</span>
+                    <div className="floor-plan__layer-actions" aria-label={`${item.label} 圖層操作`}>
+                      <button
+                        type="button"
+                        className="floor-plan__layer-btn"
+                        onClick={() => onReorderCanvasLayer(item.ref, 'top')}
+                        disabled={isTop}
+                        title="移到最上層"
+                        aria-label={`將 ${item.label} 移到最上層`}
+                      >⇧</button>
+                      <button
+                        type="button"
+                        className="floor-plan__layer-btn"
+                        onClick={() => onReorderCanvasLayer(item.ref, 'up')}
+                        disabled={isTop}
+                        title="上移一層"
+                        aria-label={`將 ${item.label} 上移一層`}
+                      >↑</button>
+                      <button
+                        type="button"
+                        className="floor-plan__layer-btn"
+                        onClick={() => onReorderCanvasLayer(item.ref, 'down')}
+                        disabled={isBottom}
+                        title="下移一層"
+                        aria-label={`將 ${item.label} 下移一層`}
+                      >↓</button>
+                      <button
+                        type="button"
+                        className="floor-plan__layer-btn"
+                        onClick={() => onReorderCanvasLayer(item.ref, 'bottom')}
+                        disabled={isBottom}
+                        title="移到最下層"
+                        aria-label={`將 ${item.label} 移到最下層`}
+                      >⇩</button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        )}
       </div>
 
       {/* ── Scrollable viewport ───────────────────────── */}
       <div
         className="floor-plan__viewport"
         ref={viewportRef}
-        onPointerDown={handleCanvasPointerDown}
+        onPointerDown={handleFloorPlanCanvasPointerDown}
         onPointerMove={handleCanvasPointerMove}
         onPointerUp={handleCanvasPointerUp}
         onPointerCancel={handleCanvasPointerUp}
@@ -653,10 +894,6 @@ export default function FloorPlan({
           {/* ── Room label ── */}
           <div className="floor-plan__room-label">婚宴廳</div>
 
-          {/* ── Stage / Head table indicator ── */}
-          <div className="floor-plan__stage">
-            <span>舞台</span>
-          </div>
 
           {/* ── Venue elements ── */}
           {venueElements.map(element => {
@@ -677,10 +914,13 @@ export default function FloorPlan({
             const displayRotation = liveRotation ?? element.rotation ?? 0;
             const isResizing = venueResize?.id === element.id;
             const isRotating = venueRotate?.id === element.id;
+            const isVenueSelected = selectedVenueElementIds.has(element.id);
+            const isVenueActive = venueDrag?.id === element.id || isResizing || isRotating;
 
             return (
               <div
                 key={element.id}
+                data-venue-element-id={element.id}
                 className={[
                   'floor-plan__venue-element',
                   'floor-plan__venue-element--' + (element.type ?? 'custom'),
@@ -688,6 +928,7 @@ export default function FloorPlan({
                   venueDrag?.id === element.id ? 'floor-plan__venue-element--dragging' : '',
                   isResizing ? 'floor-plan__venue-element--resizing' : '',
                   isRotating ? 'floor-plan__venue-element--rotating' : '',
+                  isVenueSelected ? 'floor-plan__venue-element--selected' : '',
                 ].filter(Boolean).join(' ')}
                 style={{
                   left: displayX,
@@ -696,6 +937,7 @@ export default function FloorPlan({
                   height: displayH,
                   transform: displayRotation ? `rotate(${displayRotation}deg)` : undefined,
                   transformOrigin: 'center center',
+                  zIndex: getLayerZIndex(CANVAS_LAYER_VENUE, element.id, { active: isVenueActive }),
                 }}
                 onPointerDown={event => handleVenuePointerDown(event, element)}
                 onPointerMove={handleVenuePointerMove}
@@ -816,9 +1058,9 @@ export default function FloorPlan({
           )}
 
           {/* ── Multi-select tip ── */}
-          {selectedTableIds.size > 0 && (
+          {(selectedTableCount > 0 || selectedVenueElementCount > 0) && (
             <div className="floor-plan__select-tip">
-              已選 {selectedTableIds.size} 桌｜可一起移動或使用對齊功能
+              已選 {selectedTableCount + selectedVenueElementCount} 個項目｜可使用對齊功能
             </div>
           )}
 
@@ -843,7 +1085,7 @@ export default function FloorPlan({
                   left: pos.x,
                   top: pos.y,
                   position: 'absolute',
-                  zIndex: isDragging ? 100 : isSelected ? 10 : 1,
+                  zIndex: getLayerZIndex(CANVAS_LAYER_TABLE, table.id, { active: isDragging }),
                 }}
                 onPointerDownCapture={(event) => handleTableWrapperPointerDown(event, table.id)}
                 onClickCapture={handleTableWrapperClickCapture}
@@ -934,6 +1176,31 @@ export default function FloorPlan({
 
 
 
+function buildFloorPlanLayerItems({ tables, venueElements, canvasLayerOrder }) {
+  const tableById = new Map((tables ?? []).map((table, index) => [table.id, { table, index }]));
+  const venueElementById = new Map((venueElements ?? []).map((element, index) => [element.id, { element, index }]));
+
+  return normalizeCanvasLayerOrder(canvasLayerOrder, tables, venueElements)
+    .map(ref => {
+      if (ref.kind === CANVAS_LAYER_TABLE) {
+        const record = tableById.get(ref.id);
+        if (!record) return null;
+        return {
+          ref,
+          label: String(record.table.label ?? '').trim() || `桌次 ${record.index + 1}`,
+        };
+      }
+
+      const record = venueElementById.get(ref.id);
+      if (!record) return null;
+      return {
+        ref,
+        label: String(record.element.label ?? '').trim() || `場地物件 ${record.index + 1}`,
+      };
+    })
+    .filter(Boolean);
+}
+
 function clampVenueElementPosition(element, canvasWidth, canvasHeight) {
   const maxX = Math.max(0, canvasWidth - (element.width ?? 160));
   const maxY = Math.max(0, canvasHeight - (element.height ?? 64));
@@ -941,4 +1208,21 @@ function clampVenueElementPosition(element, canvasWidth, canvasHeight) {
     x: Math.min(maxX, Math.max(0, Math.round(element.x ?? 0))),
     y: Math.min(maxY, Math.max(0, Math.round(element.y ?? 0))),
   };
+}
+
+function clampVenueElementX(element, x, canvasWidth) {
+  const maxX = Math.max(0, canvasWidth - (element.width ?? 160));
+  return Math.min(maxX, Math.max(0, Math.round(x ?? 0)));
+}
+
+function clampVenueElementY(element, y, canvasHeight) {
+  const maxY = Math.max(0, canvasHeight - (element.height ?? 64));
+  return Math.min(maxY, Math.max(0, Math.round(y ?? 0)));
+}
+
+function clampTableX(x, canvasWidth) {
+  return Math.min(
+    Math.max(0, canvasWidth - TABLE_BOUNDS_WIDTH),
+    Math.max(0, Math.round(x ?? 0)),
+  );
 }

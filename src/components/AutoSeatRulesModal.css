@@ -190,7 +190,7 @@
   background-size: 24px 24px;
 }
 
-.auto-seat-preview__empty-canvas > span:not(.auto-seat-preview__empty-stage) {
+.auto-seat-preview__empty-canvas > span {
   position: absolute;
   width: 52px;
   height: 52px;
@@ -199,24 +199,12 @@
   background: var(--color-bg-surface);
 }
 
-.auto-seat-preview__empty-canvas > span:nth-child(2) { left: 18%; top: 38%; }
-.auto-seat-preview__empty-canvas > span:nth-child(3) { left: 42%; top: 38%; }
-.auto-seat-preview__empty-canvas > span:nth-child(4) { left: 66%; top: 38%; }
-.auto-seat-preview__empty-canvas > span:nth-child(5) { left: 18%; top: 68%; }
-.auto-seat-preview__empty-canvas > span:nth-child(6) { left: 42%; top: 68%; }
-.auto-seat-preview__empty-canvas > span:nth-child(7) { left: 66%; top: 68%; }
-
-.auto-seat-preview__empty-stage {
-  position: absolute;
-  top: var(--space-4);
-  left: 50%;
-  width: 116px;
-  height: 24px;
-  transform: translateX(-50%);
-  border: 1px dashed color-mix(in oklch, var(--color-gold), white 26%);
-  border-radius: var(--radius-sm);
-  background: var(--color-gold-dim);
-}
+.auto-seat-preview__empty-canvas > span:nth-child(1) { left: 18%; top: 38%; }
+.auto-seat-preview__empty-canvas > span:nth-child(2) { left: 42%; top: 38%; }
+.auto-seat-preview__empty-canvas > span:nth-child(3) { left: 66%; top: 38%; }
+.auto-seat-preview__empty-canvas > span:nth-child(4) { left: 18%; top: 68%; }
+.auto-seat-preview__empty-canvas > span:nth-child(5) { left: 42%; top: 68%; }
+.auto-seat-preview__empty-canvas > span:nth-child(6) { left: 66%; top: 68%; }
 
 .auto-seat-preview__summary {
   display: grid;
@@ -387,20 +375,6 @@
   opacity: 0.56;
 }
 
-.auto-seat-canvas__stage rect {
-  fill: var(--color-gold-dim);
-  stroke: var(--color-gold);
-  stroke-width: 2;
-  stroke-dasharray: 8 6;
-}
-
-.auto-seat-canvas__stage text {
-  fill: var(--color-gold);
-  font-family: var(--font-display);
-  font-size: 24px;
-  font-weight: 700;
-  text-anchor: middle;
-}
 
 .auto-seat-canvas__orbit {
   fill: none;
@@ -423,8 +397,7 @@
 }
 
 .auto-seat-canvas__table--type-long .auto-seat-canvas__surface,
-.auto-seat-canvas__table--type-square .auto-seat-canvas__surface,
-.auto-seat-canvas__table--type-table-only .auto-seat-canvas__surface {
+.auto-seat-canvas__table--type-square .auto-seat-canvas__surface {
   fill: color-mix(in oklch, var(--color-bg-surface), var(--color-gold-dim) 28%);
 }
 
@@ -434,13 +407,11 @@
   stroke-width: 4;
 }
 
-.auto-seat-canvas__table--type-custom .auto-seat-canvas__surface,
-.auto-seat-canvas__table--type-table-only .auto-seat-canvas__surface {
+.auto-seat-canvas__table--type-custom .auto-seat-canvas__surface {
   stroke-dasharray: 8 6;
 }
 
-.auto-seat-canvas__table--type-custom .auto-seat-canvas__orbit,
-.auto-seat-canvas__table--type-table-only .auto-seat-canvas__orbit {
+.auto-seat-canvas__table--type-custom .auto-seat-canvas__orbit {
   opacity: 0.45;
 }
 

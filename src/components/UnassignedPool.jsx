@@ -28,7 +28,7 @@ export default function UnassignedPool({
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [selectMode, setSelectMode] = useState(false);
   const [batchTarget, setBatchTarget] = useState('');
-  const [quickAssignTarget, setQuickAssignTarget] = useState('');
+
 
   // This zone is always droppable (moving guests back to unassigned)
   const { setNodeRef, isOver } = useDroppable({
@@ -48,9 +48,7 @@ export default function UnassignedPool({
   }, [guests, unassignedIds, search, filterCat]);
 
   const categoryOptions = useMemo(() => buildCategoryOptions(guests), [guests]);
-  const visiblePartyCount = useMemo(() => {
-    return new Set(unassignedGuests.map(g => g.partyId).filter(Boolean)).size;
-  }, [unassignedGuests]);
+
 
   // Available tables for batch assignment (not full)
   const availableTables = useMemo(() => {
@@ -111,7 +109,7 @@ export default function UnassignedPool({
 
   const selectedCount = selectedIds.size;
 
-  // Keyboard: assign focused guest via Enter
+  // Keyboard navigation within the list
   const handleGuestKeyDown = useCallback((e, guestId) => {
     if (selectMode) {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -120,16 +118,6 @@ export default function UnassignedPool({
       }
       return;
     }
-    if (e.key === 'Enter' && quickAssignTarget && onBatchMove) {
-      e.preventDefault();
-      const result = onBatchMove([guestId], quickAssignTarget);
-      if (result.moved > 0) {
-        toast?.success(`已將賓客分配到桌次`);
-      } else {
-        toast?.error(result.reason ?? '桌次已滿');
-      }
-    }
-    // Arrow key navigation within the list
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       const next = e.currentTarget.nextElementSibling;
@@ -140,7 +128,7 @@ export default function UnassignedPool({
       const prev = e.currentTarget.previousElementSibling;
       if (prev) prev.focus();
     }
-  }, [selectMode, quickAssignTarget, onBatchMove, toast, toggleSelect]);
+  }, [selectMode, toggleSelect]);
 
   return (
     <aside className="unassigned-pool">
@@ -148,10 +136,7 @@ export default function UnassignedPool({
       <div className="unassigned-pool__header">
         <div>
           <h2 className="unassigned-pool__title">未分配座位</h2>
-          <p className="unassigned-pool__subtitle">
-            可拖曳到空座，也可拖回此區取消安排
-            {visiblePartyCount > 0 ? ` · 目前顯示 ${visiblePartyCount} 組同行` : ''}
-          </p>
+
         </div>
         <span className="unassigned-pool__count" aria-label={`${unassignedIds.length} 位未分配`}>
           {unassignedIds.length} 位
@@ -215,29 +200,7 @@ export default function UnassignedPool({
         )}
       </div>
 
-      {/* Quick-assign target (always visible, for keyboard workflow) */}
-      {!selectMode && unassignedGuests.length > 0 && (
-        <div className="unassigned-pool__quick-assign">
-          <label className="unassigned-pool__quick-label">Enter 鍵快速分配到</label>
-          <select
-            className="unassigned-pool__quick-target"
-            value={quickAssignTarget}
-            onChange={e => setQuickAssignTarget(e.target.value)}
-            aria-label="快速分配目標桌次"
-          >
-            <option value="">（未選擇）</option>
-            {availableTables.map(t => {
-              const filled = t.guestIds.filter(Boolean).length;
-              const available = normalizeTableCapacity(t.seats) - filled;
-              return (
-                <option key={t.id} value={t.id}>
-                  {t.label}（空 {available} 位）
-                </option>
-              );
-            })}
-          </select>
-        </div>
-      )}
+
 
       {/* Batch assignment controls — visible when in select mode and items selected */}
       {selectMode && selectedCount > 0 && (

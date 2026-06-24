@@ -18,7 +18,8 @@ const sampleState = {
   guestGroups: [{ id: 'grp1', guestIds: ['g1'], preference: 'same-table' }],
   seatingRules: { keepGroupsTogether: true },
   lockedAssignments: { g1: true },
-  venueElements: [{ id: 'stage-1', type: 'stage', label: '舞台', x: 20, y: 30 }],
+  venueElements: [{ id: 'rect-1', type: 'rectangle', label: '方形', x: 20, y: 30 }],
+  canvasLayerOrder: [{ kind: 'venue', id: 'rect-1' }, { kind: 'table', id: 't1' }],
   lastSaved: '2026-06-23T00:00:00.000Z',
 };
 const floorPlanSettings = {
@@ -42,9 +43,11 @@ assert.deepEqual(Object.keys(snapshot.appState).sort(), [
   'tables',
   'unassignedGuestIds',
   'venueElements',
+  'canvasLayerOrder',
 ].sort(), 'undo snapshot must include all restore-grade canvas/seating state fields');
 assert.deepEqual(snapshot.appState.tablePositions, sampleState.tablePositions);
 assert.deepEqual(snapshot.appState.venueElements, sampleState.venueElements);
+assert.deepEqual(snapshot.appState.canvasLayerOrder, sampleState.canvasLayerOrder);
 assert.deepEqual(snapshot.floorPlanSettings, floorPlanSettings);
 
 const appSource = read('src/App.jsx');

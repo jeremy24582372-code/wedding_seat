@@ -28,11 +28,10 @@ export const TABLE_TYPES = [
   { id: 'oval', label: '橢圓桌' },
   { id: 'head', label: '主桌' },
   { id: 'custom', label: '自訂桌' },
-  { id: 'table-only', label: '只排桌號' },
 ];
 
 export const VENUE_ELEMENT_TYPES = [
-  { id: 'stage', label: '方形' },
+  { id: 'rectangle', label: '方形' },
   { id: 'pillar', label: '圓形' },
 ];
 

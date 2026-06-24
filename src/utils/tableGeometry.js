@@ -7,7 +7,6 @@ export const TABLE_GEOMETRY_TYPES = [
   'oval',
   'head',
   'custom',
-  'table-only',
 ];
 
 export const TABLE_GEOMETRY_DEFAULTS = {
@@ -57,12 +56,6 @@ const GEOMETRY_BY_TYPE = {
     orbit: { kind: 'polygon', sides: 6, rx: 112, ry: 100, rotation: Math.PI / 6 },
     seats: { kind: 'polygon', sides: 6, rx: 112, ry: 100, rotation: Math.PI / 6 },
     labelBox: { width: 146, height: 116 },
-  },
-  'table-only': {
-    surface: { kind: 'rect', width: 154, height: 66, rx: 12 },
-    orbit: { kind: 'rect', width: 206, height: 116, rx: 20 },
-    seats: { kind: 'rect', width: 206, height: 116 },
-    labelBox: { width: 144, height: 66 },
   },
 };
 

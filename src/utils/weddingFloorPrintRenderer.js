@@ -171,14 +171,6 @@ function renderHeader(model, compact = false) {
     </header>`;
 }
 
-function renderStageRibbon() {
-  return `
-    <div class="wfp-stage-ribbon" aria-label="舞台">
-      <span class="wfp-stage-ribbon__tail wfp-stage-ribbon__tail--left"></span>
-      <span>舞台</span>
-      <span class="wfp-stage-ribbon__tail wfp-stage-ribbon__tail--right"></span>
-    </div>`;
-}
 
 function renderMainTable(mainTable) {
   if (!mainTable) {
@@ -367,7 +359,6 @@ function renderChartPage(model, page, index) {
       ${renderFloralDecorations()}
       <div class="wfp-content">
         ${isFirst ? renderHeader(model) : renderHeader(model, page.pageNumber)}
-        ${isFirst ? renderStageRibbon() : ''}
         ${isFirst ? renderMainTable(model.mainTable) : ''}
         ${!isFirst ? `<p class="wfp-continuation-label">一般桌次續頁 ${index + 1}</p>` : ''}
         ${renderRegularGrid(page)}
@@ -503,7 +494,6 @@ function renderStyles() {
       --wfp-gold-hairline: oklch(74% 0.07 78 / 0.72);
       --wfp-gold-soft: oklch(89% 0.052 78 / 0.46);
       --wfp-gold-ink: oklch(47% 0.095 74);
-      --wfp-ribbon-fill: oklch(96.6% 0.032 78 / 0.9);
       --wfp-brown-ink: oklch(30% 0.045 58);
       --wfp-muted-ink: oklch(52% 0.035 58);
       --wfp-rose-petal: oklch(83% 0.075 20);
@@ -609,63 +599,6 @@ function renderStyles() {
       line-height: 1.25;
     }
 
-    .wfp-stage-ribbon {
-      position: absolute;
-      left: 50mm;
-      top: 49mm;
-      width: 84mm;
-      height: 9.4mm;
-      display: grid;
-      place-items: center;
-      color: var(--wfp-brown-ink);
-      font-family: var(--wfp-font-zh);
-      font-size: 12pt;
-      font-weight: 600;
-      letter-spacing: 0.18em;
-      text-indent: 0.18em;
-      isolation: isolate;
-      background:
-        linear-gradient(180deg, oklch(99% 0.012 82 / 0.86), transparent 48%),
-        linear-gradient(90deg, var(--wfp-gold-soft), var(--wfp-ribbon-fill) 21%, oklch(98% 0.022 78 / 0.96) 50%, var(--wfp-ribbon-fill) 79%, var(--wfp-gold-soft));
-      border: 1px solid var(--wfp-gold-line);
-      border-radius: 1.1mm;
-      box-shadow: 0 0.8mm 2mm oklch(45% 0.03 60 / 0.06);
-    }
-    .wfp-stage-ribbon::before,
-    .wfp-stage-ribbon::after {
-      content: '';
-      position: absolute;
-      left: 5mm;
-      right: 5mm;
-      height: 1px;
-      background: var(--wfp-gold-hairline);
-      opacity: 0.7;
-      z-index: 1;
-    }
-    .wfp-stage-ribbon::before { top: 1.5mm; }
-    .wfp-stage-ribbon::after { bottom: 1.5mm; }
-    .wfp-stage-ribbon > span:not(.wfp-stage-ribbon__tail) {
-      position: relative;
-      z-index: 2;
-    }
-    .wfp-stage-ribbon__tail {
-      position: absolute;
-      top: 1.1mm;
-      width: 12.5mm;
-      height: 7.2mm;
-      background: linear-gradient(90deg, oklch(91% 0.044 78 / 0.72), var(--wfp-gold-soft));
-      border: 1px solid var(--wfp-gold-line);
-      z-index: 0;
-    }
-    .wfp-stage-ribbon__tail--left {
-      left: -9.4mm;
-      clip-path: polygon(0 0, 100% 0, 78% 50%, 100% 100%, 0 100%, 22% 50%);
-    }
-    .wfp-stage-ribbon__tail--right {
-      right: -9.4mm;
-      clip-path: polygon(0 0, 100% 0, 78% 50%, 100% 100%, 0 100%, 22% 50%);
-      transform: scaleX(-1);
-    }
 
     .wfp-main-section {
       position: absolute;

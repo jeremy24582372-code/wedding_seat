@@ -14,6 +14,7 @@ import {
   normalizeLockedAssignmentsForGuests,
 } from './guestGroups.js';
 import { deriveGuestTableState, emptySeats, normalizeSeatArray } from './seatingHelpers.js';
+import { normalizeCanvasLayerOrder } from './canvasLayerOrder.js';
 
 export function normalizeImportedTableLabel(value) {
   const raw = String(value ?? '').trim();
@@ -290,6 +291,7 @@ export function applyGuestImport(prev, guestList, options = {}) {
       ...prev,
       guests:             derived.guests,
       tables,
+      canvasLayerOrder: normalizeCanvasLayerOrder(prev.canvasLayerOrder, tables, prev.venueElements),
       unassignedGuestIds: derived.unassignedGuestIds,
       partyRows:          normalizedPartyRows,
       guestGroups:        ensurePartyGuestGroups(prev.guestGroups, normalizedPartyRows, validGuestIds, lockedAssignments),

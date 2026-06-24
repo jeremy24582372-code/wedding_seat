@@ -144,8 +144,7 @@
 }
 
 .table-zone--type-long .table-zone__surface,
-.table-zone--type-square .table-zone__surface,
-.table-zone--type-table-only .table-zone__surface {
+.table-zone--type-square .table-zone__surface {
   fill: color-mix(in oklch, var(--color-bg-card), var(--color-gold-dim) 26%);
 }
 
@@ -169,13 +168,8 @@
   stroke-dasharray: 8 5;
 }
 
-.table-zone--type-custom .table-zone__orbit,
-.table-zone--type-table-only .table-zone__orbit {
+.table-zone--type-custom .table-zone__orbit {
   opacity: 0.3;
-}
-
-.table-zone--type-table-only .table-zone__surface {
-  stroke-dasharray: 5 4;
 }
 
 .table-zone--drop-active .table-zone__surface {

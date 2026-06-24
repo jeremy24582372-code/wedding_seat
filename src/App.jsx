@@ -85,6 +85,8 @@ export default function App() {
     updateVenueElement,
     duplicateVenueElement,
     removeVenueElement,
+    reorderCanvasLayer,
+    reorderCanvasLayerToIndex,
     restoreState,
     resetAll,
     saveFailure,
@@ -118,6 +120,7 @@ export default function App() {
     state.seatingRules,
     state.lockedAssignments,
     state.venueElements,
+    state.canvasLayerOrder,
     workspaceSettings.floorPlan,
     capture,
     storageReady,
@@ -760,6 +763,7 @@ export default function App() {
                       guests={state.guests}
                       positions={state.tablePositions ?? {}}
                       venueElements={state.venueElements ?? []}
+                      canvasLayerOrder={state.canvasLayerOrder ?? []}
                       onUpdatePosition={updateTablePosition}
                       onMoveOut={(guestId) => moveGuestWithLockPrompt(guestId, null)}
                       onRename={renameTable}
@@ -771,6 +775,8 @@ export default function App() {
                       onUpdateVenueElement={updateVenueElement}
                       onDuplicateVenueElement={duplicateVenueElement}
                       onRemoveVenueElement={removeVenueElement}
+                      onReorderCanvasLayer={reorderCanvasLayer}
+                      onReorderCanvasLayerToIndex={reorderCanvasLayerToIndex}
                       onUndo={handleUndo}
                       onRedo={handleRedo}
                       canUndo={canUndo}
@@ -831,7 +837,7 @@ function buildTemplateEventInput(templateId) {
       tableCount: 20,
       defaultTableCapacity: 12,
       defaultTableType: 'round',
-      seatingMode: 'table-only',
+      seatingMode: 'seat-level',
     },
     family: {
       name: '家族聚餐範本',

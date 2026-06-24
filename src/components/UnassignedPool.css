@@ -23,12 +23,7 @@
   letter-spacing: 0.04em;
 }
 
-.unassigned-pool__subtitle {
-  margin-top: 2px;
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  line-height: 1.45;
-}
+
 
 .unassigned-pool__count {
   font-size: var(--text-sm);
@@ -259,35 +254,7 @@
   color: var(--color-accent);
 }
 
-/* ── Quick-assign bar (keyboard workflow) ── */
-.unassigned-pool__quick-assign {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--color-border);
-  flex-shrink: 0;
-  background: color-mix(in oklch, var(--color-bg-surface), var(--color-gold-dim) 30%);
-}
 
-.unassigned-pool__quick-label {
-  font-size: 10px;
-  color: var(--color-text-muted);
-  font-weight: 600;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.unassigned-pool__quick-target {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--text-xs);
-  padding: 2px var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-input);
-  color: var(--color-text-primary);
-}
 
 /* ── Focus styles for keyboard navigation ── */
 .unassigned-pool__item:focus {

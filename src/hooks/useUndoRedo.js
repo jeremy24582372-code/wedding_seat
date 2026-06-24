@@ -120,6 +120,7 @@ export function createUndoSnapshot(state, { floorPlanSettings = null } = {}) {
       seatingRules: state.seatingRules ?? {},
       lockedAssignments: state.lockedAssignments ?? {},
       venueElements: state.venueElements ?? [],
+      canvasLayerOrder: state.canvasLayerOrder ?? [],
     },
     floorPlanSettings: floorPlanSettings ?? null,
   };

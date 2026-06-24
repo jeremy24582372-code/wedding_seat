@@ -97,7 +97,7 @@ export default function DashboardHome({
           </button>
           <button className="dashboard-home__template" type="button" onClick={() => onCreateTemplateEvent?.('company')}>
             <strong>公司宴會</strong>
-            <span>20 桌 · 每桌 12 位 · 只排桌號</span>
+            <span>20 桌 · 每桌 12 位 · 排到座位</span>
           </button>
           <button className="dashboard-home__template" type="button" onClick={() => onCreateTemplateEvent?.('family')}>
             <strong>家族聚餐</strong>

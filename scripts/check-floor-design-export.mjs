@@ -197,7 +197,7 @@ function checkSvgExportContract() {
     layoutModel.tables.every(tableLayout => tableLayout.positionSource === 'stored'),
     'Stored tablePositions must be the SVG export source of truth'
   );
-  assert.equal(layoutModel.contentFrame.y, 78, 'Design content frame must start below the stage ribbon');
+  assert.equal(layoutModel.contentFrame.y, 78, 'Design content frame must start below the compact header area');
   assert.equal(
     layoutModel.contentFrame.y + layoutModel.contentFrame.height,
     266,
@@ -218,14 +218,14 @@ function checkSvgExportContract() {
   assert.match(svg, /Jeremy &amp; Yuri/);
   assert.match(svg, /&#9829;/);
   assertNoUnknownSvgNamedEntities(svg);
-  assert.match(svg, /aria-label="舞台"/, 'Stage ribbon accessibility label must use 舞台 only');
-  assert.match(svg, />舞台</, 'Stage ribbon visible text must use 舞台 only');
-  assert.doesNotMatch(svg, /主桌\s*\/\s*舞台/, 'Stage ribbon must not include legacy stage copy');
+  assert.doesNotMatch(svg, /aria-label="舞台"/, 'SVG export must not render a stage accessibility label');
+  assert.doesNotMatch(svg, />舞台</, 'SVG export must not render visible stage text');
+  assert.doesNotMatch(svg, /主桌\s*\/\s*舞台/, 'SVG export must not include legacy stage copy');
   assert.match(svg, /\.wfp-design-couple\s*\{[\s\S]*?font-size: 15\.6px;/, 'Couple heading must stay compact');
   assert.match(svg, /\.wfp-design-title\s*\{[\s\S]*?font-size: 7\.52px;/, 'Chinese title must stay compact');
   assert.match(svg, /\.wfp-design-meta\s*\{[\s\S]*?font-size: 4\.6px;/, 'Export metadata must stay compact');
   assert.doesNotMatch(svg, /WEDDING SEATING CHART/, 'Removed English subtitle must not return');
-  assert.match(svg, /\.wfp-design-stage-text\s*\{[\s\S]*?font-size: 6\.2px;/, 'Stage label must stay compact');
+  assert.doesNotMatch(svg, /wfp-design-stage/, 'SVG export must not include stage CSS selectors');
   assert.match(svg, /font-size: 3\.2px;/, 'Regular table labels must stay compact');
   assert.match(svg, /\.wfp-design-legend-title\s*\{[\s\S]*?font-size: 5px;/, 'Legend title must stay compact');
   assert.match(svg, /\.wfp-design-legend-text\s*\{[\s\S]*?font-size: 3\.8px;/, 'Legend item text must stay compact');
@@ -403,6 +403,7 @@ function checkPromptContract(svgArtifact) {
   assert.match(prompt, /自訂貴賓<&">/);
   assert.match(prompt, /Unassigned guests must remain in the exported guest list only/);
   assert.doesNotMatch(prompt, /完整座位標註見第/);
+  assert.doesNotMatch(prompt, /stage ribbon|主桌\s*\/\s*舞台|舞台/, 'AI prompt export must not ask for a stage or stage ribbon');
 }
 
 function checkCustomCoupleNamesPropagate() {
