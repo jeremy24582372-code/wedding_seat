@@ -33,6 +33,7 @@ import {
 import { deriveGuestTableState, emptySeats, normalizeSeatArray } from '../utils/seatingHelpers.js';
 import { usePersistedSeatingStore } from './usePersistedSeatingStore.js';
 import { buildInitialState, computeGuestMove, isValidSeatIndex, validateTableCapacity } from '../utils/seatingStateCore.js';
+import { normalizeTableCustomShape } from '../utils/tableCustomShape.js';
 
 /**
  * Core seating state management backed by the Local-first persistence adapter.
@@ -298,11 +299,17 @@ export function useSeatingState() {
         const nextCapacity = patch.seats !== undefined
           ? Math.max(occupied, normalizeTableCapacity(patch.seats, table.seats))
           : normalizeTableCapacity(table.seats);
+        const hasCustomShapePatch = Object.prototype.hasOwnProperty.call(patch, 'customShape');
+        const customShape = normalizeTableCustomShape(
+          hasCustomShapePatch ? patch.customShape : table.customShape
+        );
+
         return {
           ...table,
           type: patch.type !== undefined ? normalizeTableType(patch.type) : normalizeTableType(table.type),
           seats: nextCapacity,
           guestIds: normalizeSeatArray(table.guestIds, nextCapacity),
+          customShape: customShape ?? undefined,
         };
       }),
       lastSaved: new Date().toISOString(),

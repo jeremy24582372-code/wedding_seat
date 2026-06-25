@@ -10,6 +10,7 @@ import { CANVAS_LAYER_TABLE, makeCanvasLayerRef, normalizeCanvasLayerOrder, remo
 import { normalizeGuestGroups, normalizeLockedAssignmentsForGuests } from './guestGroups.js';
 import { normalizePartyRole, normalizePartyRows } from './partyRows.js';
 import { emptySeats } from './seatingHelpers.js';
+import { normalizeTableCustomShape } from './tableCustomShape.js';
 
 function normalizeId(value) {
   return String(value ?? '').trim();
@@ -105,6 +106,8 @@ function normalizeTableRecords(tables, validGuestIds) {
         releasedGuestIds.push(guestId);
       });
 
+      const customShape = normalizeTableCustomShape(table?.customShape);
+
       return {
         ...table,
         id,
@@ -112,6 +115,7 @@ function normalizeTableRecords(tables, validGuestIds) {
         type: normalizeTableType(table?.type),
         seats: capacity,
         guestIds: seats,
+        customShape: customShape ?? undefined,
       };
     })
     .filter(Boolean);

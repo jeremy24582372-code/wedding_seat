@@ -1,4 +1,8 @@
 import { normalizeTableCapacity, normalizeTableType } from './constants.js';
+import {
+  TABLE_CUSTOM_SHAPE_CENTER,
+  normalizeTableCustomShape,
+} from './tableCustomShape.js';
 
 export const TABLE_GEOMETRY_TYPES = [
   'round',
@@ -61,12 +65,15 @@ const GEOMETRY_BY_TYPE = {
 
 export function buildTableGeometry(tableType, capacity, options = {}) {
   const type = normalizeTableType(tableType);
-  const config = GEOMETRY_BY_TYPE[type] ?? GEOMETRY_BY_TYPE.round;
   const seatCount = normalizeTableCapacity(capacity);
   const centerX = numberOr(options.centerX, TABLE_GEOMETRY_DEFAULTS.centerX);
   const centerY = numberOr(options.centerY, TABLE_GEOMETRY_DEFAULTS.centerY);
   const seatRadius = numberOr(options.seatRadius, TABLE_GEOMETRY_DEFAULTS.seatRadius);
   const labelOffset = numberOr(options.labelOffset, TABLE_GEOMETRY_DEFAULTS.labelOffset);
+  const customShape = type === 'custom' ? normalizeTableCustomShape(options.customShape) : null;
+  const config = customShape
+    ? buildCustomGeometryConfig(customShape, centerX, centerY)
+    : GEOMETRY_BY_TYPE[type] ?? GEOMETRY_BY_TYPE.round;
 
   const surface = resolveShape(config.surface, centerX, centerY);
   const orbit = resolveShape(config.orbit, centerX, centerY);
@@ -130,7 +137,9 @@ function resolveShape(shape, centerX, centerY) {
 
   return {
     kind: 'polygon',
-    points: regularPolygonPoints(centerX, centerY, shape.sides, shape.rx, shape.ry, shape.rotation ?? 0),
+    points: Array.isArray(shape.points)
+      ? clonePoints(shape.points)
+      : regularPolygonPoints(centerX, centerY, shape.sides, shape.rx, shape.ry, shape.rotation ?? 0),
   };
 }
 
@@ -139,7 +148,9 @@ function resolveSeatPositions(seatShape, count, centerX, centerY, labelOffset) {
     ? pointsOnRectPerimeter(centerX, centerY, seatShape.width, seatShape.height, count)
     : seatShape.kind === 'polygon'
       ? pointsOnPolygonPerimeter(
-        regularPolygonPoints(centerX, centerY, seatShape.sides, seatShape.rx, seatShape.ry, seatShape.rotation ?? 0),
+        Array.isArray(seatShape.points)
+          ? clonePoints(seatShape.points)
+          : regularPolygonPoints(centerX, centerY, seatShape.sides, seatShape.rx, seatShape.ry, seatShape.rotation ?? 0),
         count
       )
       : pointsOnEllipse(centerX, centerY, seatShape.rx, seatShape.ry, count);
@@ -160,6 +171,63 @@ function resolveSeatPositions(seatShape, count, centerX, centerY, labelOffset) {
       textAnchor: unitX > 0.28 ? 'start' : unitX < -0.28 ? 'end' : 'middle',
     };
   });
+}
+
+function buildCustomGeometryConfig(customShape, centerX, centerY) {
+  const surfacePoints = translateCustomPoints(customShape.surface.points, centerX, centerY);
+  const seatPathPoints = translateCustomPoints(
+    expandPointsFromCentroid(customShape.seatPath.points, customShape.seatOffset),
+    centerX,
+    centerY
+  );
+  const labelBox = buildCustomLabelBox(customShape.surface.points);
+
+  return {
+    surface: { kind: 'polygon', points: surfacePoints },
+    orbit: { kind: 'polygon', points: seatPathPoints },
+    seats: { kind: 'polygon', points: seatPathPoints },
+    labelBox,
+  };
+}
+
+function translateCustomPoints(points, centerX, centerY) {
+  return points.map(point => ({
+    x: centerX + point.x - TABLE_CUSTOM_SHAPE_CENTER.x,
+    y: centerY + point.y - TABLE_CUSTOM_SHAPE_CENTER.y,
+  }));
+}
+
+function expandPointsFromCentroid(points, offset) {
+  const centroid = polygonCentroid(points);
+  return points.map(point => {
+    const vectorX = point.x - centroid.x;
+    const vectorY = point.y - centroid.y;
+    const length = Math.hypot(vectorX, vectorY) || 1;
+    return {
+      x: point.x + (vectorX / length) * offset,
+      y: point.y + (vectorY / length) * offset,
+    };
+  });
+}
+
+function polygonCentroid(points) {
+  const average = points.reduce(
+    (sum, point) => ({ x: sum.x + point.x, y: sum.y + point.y }),
+    { x: 0, y: 0 }
+  );
+  return {
+    x: average.x / points.length,
+    y: average.y / points.length,
+  };
+}
+
+function buildCustomLabelBox(points) {
+  const xs = points.map(point => point.x);
+  const ys = points.map(point => point.y);
+  const width = clamp(Math.max(...xs) - Math.min(...xs) - 20, 96, 158);
+  const height = clamp(Math.max(...ys) - Math.min(...ys) - 20, 66, 136);
+
+  return { width, height };
 }
 
 function pointsOnEllipse(centerX, centerY, radiusX, radiusY, count) {
@@ -259,6 +327,14 @@ function buildGeometryBounds({ centerX, centerY, surface, orbit, accents, seats,
     right: Math.max(...xs),
     bottom: Math.max(...ys),
   };
+}
+
+function clonePoints(points) {
+  return points.map(point => ({ x: point.x, y: point.y }));
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
 }
 
 function shapeBoundsPoints(shape) {

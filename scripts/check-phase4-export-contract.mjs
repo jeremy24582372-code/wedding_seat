@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { buildCsvExportRows } from '../src/utils/csvExportBuilder.js';
 import { buildFloorDesignSvgExport } from '../src/utils/floorDesignImageExport.js';
-import { buildFloorDesignPromptExport } from '../src/utils/floorDesignPromptBuilder.js';
 import { buildFloorDesignLayoutModel } from '../src/utils/floorDesignLayoutModel.js';
 import {
   buildFloorPrintHTML,
@@ -448,7 +448,7 @@ function checkFloorPrintHtmlContract() {
   assert.doesNotMatch(html, /主桌\s*\/\s*舞台/, 'Official floor export must not include legacy stage copy');
   assert.match(html, /class="wfp-design-svg"/);
   assert.doesNotMatch(html, /class="wfp-design-stage"/, 'Official floor export must not include a stage group');
-  assert.match(html, /class="wfp-design-table wfp-design-table--main"/);
+  assert.match(html, /class="wfp-design-table wfp-design-table--main\b[^"]*"/);
   assert.ok(
     html.includes(`data-layout-signature="${floorDesignModel.layoutSignature}"`),
     'Official floor export must embed the source-position layout signature'
@@ -534,19 +534,10 @@ function checkFloorDesignExportContract() {
   const svgArtifact = buildFloorDesignSvgExport(floorSeatLabelState, {
     date: new Date(2026, 5, 8),
   });
-  const promptArtifact = buildFloorDesignPromptExport(floorSeatLabelState, {
-    date: new Date(2026, 5, 8),
-  });
   const model = svgArtifact.layoutModel;
 
   assert.equal(svgArtifact.fileNames.png, '婚禮桌次設計圖_2026-06-08.png');
   assert.equal(svgArtifact.fileNames.svg, '婚禮桌次設計圖_2026-06-08.svg');
-  assert.equal(promptArtifact.fileName, '婚禮桌次AI生成提示詞_2026-06-08.txt');
-  assert.equal(
-    promptArtifact.layoutSignature,
-    svgArtifact.layoutSignature,
-    'AI prompt must use the same source-position layout signature as image export'
-  );
   assert.ok(
     svgArtifact.svg.includes(`data-layout-signature="${model.layoutSignature}"`),
     'Design SVG export must embed the source-position layout signature'
@@ -558,20 +549,13 @@ function checkFloorDesignExportContract() {
   assert.doesNotMatch(svgArtifact.svg, /viewBox="0 0 1850 2400"/);
   assert.doesNotMatch(svgArtifact.svg, /wfp-detail-reference/);
   assert.doesNotMatch(svgArtifact.svg, /完整座位標註見第/);
-  assert.match(promptArtifact.prompt, /preserve exact table layout and relative positions from the attached reference image/);
-  assert.match(promptArtifact.prompt, /keep all names close to their corresponding seat dots/);
-  assert.match(promptArtifact.prompt, /do not invent, remove, or rename guests/);
-  assert.doesNotMatch(promptArtifact.prompt, /stage ribbon|主桌\s*\/\s*舞台|舞台/, 'AI prompt contract must not ask for a stage or stage ribbon');
+  assert.doesNotMatch(svgArtifact.svg, /stage ribbon|主桌\s*\/\s*舞台|舞台/, 'Visual floor export must not include a stage or stage ribbon');
 
   const coupleNames = {
     groomName: 'Alex',
     brideName: 'Mina',
   };
   const customSvgArtifact = buildFloorDesignSvgExport(floorSeatLabelState, {
-    date: new Date(2026, 5, 8),
-    coupleNames,
-  });
-  const customPromptArtifact = buildFloorDesignPromptExport(floorSeatLabelState, {
     date: new Date(2026, 5, 8),
     coupleNames,
   });
@@ -583,10 +567,8 @@ function checkFloorDesignExportContract() {
 
   assert.match(customSvgArtifact.svg, /Alex &amp; Mina/);
   assert.match(customPrintHtml, /Alex &amp; Mina/);
-  assert.match(customPromptArtifact.prompt, /Alex & Mina/);
   assert.doesNotMatch(customSvgArtifact.svg, /Jeremy &amp; Yuri/);
   assert.doesNotMatch(customPrintHtml, /Jeremy &amp; Yuri/);
-  assert.doesNotMatch(customPromptArtifact.prompt, /Jeremy & Yuri/);
 
   const spaciousOptions = {
     date: new Date(2026, 5, 8),
@@ -596,7 +578,6 @@ function checkFloorDesignExportContract() {
     },
   };
   const spaciousSvgArtifact = buildFloorDesignSvgExport(floorSeatLabelState, spaciousOptions);
-  const spaciousPromptArtifact = buildFloorDesignPromptExport(floorSeatLabelState, spaciousOptions);
   const spaciousPrintHtml = buildWeddingFloorPrintHTML(floorSeatLabelState, spaciousOptions);
 
   assert.equal(spaciousSvgArtifact.layoutModel.minHorizontalTableGapMm, 12);
@@ -605,17 +586,35 @@ function checkFloorDesignExportContract() {
     spaciousPrintHtml.includes(`data-layout-signature="${spaciousSvgArtifact.layoutSignature}"`),
     'Official PDF export must propagate the selected minimum table gap into its layout model'
   );
-  assert.equal(
-    spaciousPromptArtifact.layoutSignature,
-    spaciousSvgArtifact.layoutSignature,
-    'SVG, PDF, PNG source SVG, and prompt export must share the selected spacing layout'
-  );
   assert.deepEqual(
     spaciousSvgArtifact.layoutModel.tables.map(table => table.sourcePosition),
     model.tables.map(table => table.sourcePosition),
     'Export spacing options must never change interactive canvas source positions'
   );
 }
+
+function checkRemovedPromptExportContract() {
+  const promptBuilderPath = new URL('../src/utils/floorDesignPromptBuilder.js', import.meta.url);
+  assert.equal(
+    existsSync(promptBuilderPath),
+    false,
+    'Removed AI prompt builder must not remain in src/utils'
+  );
+
+  const publicExportSources = [
+    '../src/App.jsx',
+    '../src/components/Toolbar.jsx',
+    '../src/components/DashboardHome.jsx',
+    '../src/hooks/useExport.js',
+  ].map(sourcePath => readFileSync(new URL(sourcePath, import.meta.url), 'utf8')).join('\n');
+
+  assert.doesNotMatch(
+    publicExportSources,
+    /exportFloorDesignPrompt|onExportFloorDesignPrompt|btn-export-floor-design-prompt|AI 生圖提示詞|buildFloorDesignPromptExport|copyTextToClipboard|floorDesignPromptBuilder/,
+    'Public export sources must not retain the removed AI prompt export feature'
+  );
+}
+
 
 function checkPrintWindowOneShotGuard() {
   const originalWindow = globalThis.window;
@@ -679,6 +678,7 @@ checkPortableSnapshotContract();
 checkPrintHtmlContract();
 checkFloorPrintHtmlContract();
 checkFloorDesignExportContract();
+checkRemovedPromptExportContract();
 checkPrintWindowOneShotGuard();
 
 console.log('Phase 4 export contract checks passed');

@@ -9,24 +9,10 @@ export const GROUP_PREFERENCES = [
 const GROUP_PREFERENCE_IDS = new Set(GROUP_PREFERENCES.map(item => item.id));
 const DEFAULT_GROUP_PREFERENCE = 'same-table';
 
-export const GROUP_COLORS = ['#6b5ce7', '#d9567a', '#3aaa6e', '#c49a2a', '#1f7a8c', '#7b3f98'];
-export const GROUP_ICONS = ['family', 'friends', 'work', 'vip', 'meal', 'custom'];
-
-function normalizeGroupColor(value, index = 0) {
-  const color = String(value ?? '').trim();
-  if (/^#[0-9a-f]{6}$/i.test(color)) return color;
-  return GROUP_COLORS[index % GROUP_COLORS.length];
-}
-
-function normalizeGroupIcon(value) {
-  const icon = String(value ?? '').trim();
-  return GROUP_ICONS.includes(icon) ? icon : 'custom';
-}
-
-function normalizeGroupPriority(value) {
+export function normalizeGroupPriority(value) {
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) return 50;
-  return Math.min(99, Math.max(1, Math.floor(parsed)));
+  return Math.min(100, Math.max(0, Math.floor(parsed)));
 }
 
 function normalizeMinSplit(value) {
@@ -48,12 +34,28 @@ function uniqueValidGuestIds(guestIds, validGuestIds) {
     });
 }
 
+function normalizeAvoidSameTableGuestIds(guestIds, validGuestIds, memberGuestIds = []) {
+  const memberIds = new Set(memberGuestIds);
+  return uniqueValidGuestIds(guestIds, validGuestIds)
+    .filter(guestId => !memberIds.has(guestId));
+}
+
 export function normalizeGroupPreference(value) {
   return GROUP_PREFERENCE_IDS.has(value) ? value : DEFAULT_GROUP_PREFERENCE;
 }
 
 export function getGroupPreferenceLabel(value) {
   return GROUP_PREFERENCES.find(item => item.id === value)?.label ?? '同桌優先';
+}
+
+export function compareGuestGroupsByPriority(left = {}, right = {}) {
+  const priorityDiff = normalizeGroupPriority(right?.priority) - normalizeGroupPriority(left?.priority);
+  if (priorityDiff !== 0) return priorityDiff;
+
+  const nameDiff = String(left?.name ?? '').localeCompare(String(right?.name ?? ''), 'zh-Hant');
+  if (nameDiff !== 0) return nameDiff;
+
+  return String(left?.id ?? '').localeCompare(String(right?.id ?? ''), 'zh-Hant');
 }
 
 export function findGuestGroupConflicts(groups = [], guests = []) {
@@ -120,7 +122,7 @@ export function normalizeGuestGroups(value = [], validGuestIds = null, lockedAss
   if (!Array.isArray(value)) return [];
 
   const groups = value
-    .map((group, index) => {
+    .map(group => {
       const guestIds = uniqueValidGuestIds(group?.guestIds, validGuestIds);
       if (guestIds.length === 0) return null;
 
@@ -134,13 +136,14 @@ export function normalizeGuestGroups(value = [], validGuestIds = null, lockedAss
         guestIds,
         sourcePartyId,
         preference: normalizeGroupPreference(group?.preference),
-        color: normalizeGroupColor(group?.color, index),
-        icon: normalizeGroupIcon(group?.icon),
         priority: normalizeGroupPriority(group?.priority),
         allowSplit: group?.allowSplit !== false,
         minPerSplitTable: normalizeMinSplit(group?.minPerSplitTable),
-        preferredZone: String(group?.preferredZone ?? '').trim().slice(0, 80),
-        avoidedZone: String(group?.avoidedZone ?? '').trim().slice(0, 80),
+        avoidSameTableGuestIds: normalizeAvoidSameTableGuestIds(
+          group?.avoidSameTableGuestIds,
+          validGuestIds,
+          guestIds
+        ),
         locked: group?.locked === true,
         notes,
       };
@@ -197,13 +200,10 @@ export function ensurePartyGuestGroups(existingGroups, partyRows, validGuestIds,
         guestIds: mergedGuestIds,
         sourcePartyId: row.id,
         preference: existing?.preference ?? DEFAULT_GROUP_PREFERENCE,
-        color: existing?.color,
-        icon: existing?.icon,
         priority: existing?.priority,
         allowSplit: existing?.allowSplit,
         minPerSplitTable: existing?.minPerSplitTable,
-        preferredZone: existing?.preferredZone,
-        avoidedZone: existing?.avoidedZone,
+        avoidSameTableGuestIds: existing?.avoidSameTableGuestIds,
         locked: existing?.locked === true,
         notes: existing?.notes ?? '',
       };
@@ -213,15 +213,28 @@ export function ensurePartyGuestGroups(existingGroups, partyRows, validGuestIds,
   return normalizeGuestGroups([...manualGroups, ...partyGroups], valid, lockedAssignments);
 }
 
-
 export function buildGuestGroupStats(group, state = {}) {
   const guests = Array.isArray(state.guests) ? state.guests : [];
   const guestById = new Map(guests.map(guest => [guest.id, guest]));
+  const tableIdByGuestId = new Map(guests.map(guest => [guest.id, guest.tableId ?? null]));
   const memberIds = (group?.guestIds ?? []).filter(guestId => guestById.has(guestId));
+  const memberIdSet = new Set(memberIds);
   const assignedMembers = memberIds
     .map(guestId => guestById.get(guestId))
     .filter(guest => guest?.tableId);
   const assignedTableIds = Array.from(new Set(assignedMembers.map(guest => guest.tableId)));
+  const assignedTableIdSet = new Set(assignedTableIds);
+  const avoidSameTableGuestIds = uniqueValidGuestIds(group?.avoidSameTableGuestIds, guestById.keys())
+    .filter(guestId => !memberIdSet.has(guestId));
+  const avoidSameTableCollisions = avoidSameTableGuestIds
+    .map(guestId => ({
+      guestId,
+      tableId: tableIdByGuestId.get(guestId) ?? null,
+    }))
+    .filter(item => item.tableId && assignedTableIdSet.has(item.tableId));
+  const avoidSameTableTableIds = Array.from(new Set(
+    avoidSameTableCollisions.map(item => item.tableId)
+  ));
   const isSplit = assignedTableIds.length > 1;
   const allowSplit = group?.allowSplit !== false;
   const mustSameTable = normalizeGroupPreference(group?.preference) === 'same-table' || allowSplit === false;
@@ -231,7 +244,8 @@ export function buildGuestGroupStats(group, state = {}) {
     return acc;
   }, {});
   const violatesMinSplit = isSplit && allowSplit && Object.values(countsByTable).some(count => count < minPerSplitTable);
-  const violatesRule = (mustSameTable && isSplit) || violatesMinSplit;
+  const violatesAvoidSameTable = avoidSameTableCollisions.length > 0;
+  const violatesRule = (mustSameTable && isSplit) || violatesMinSplit || violatesAvoidSameTable;
 
   return {
     groupId: group?.id ?? null,
@@ -243,6 +257,10 @@ export function buildGuestGroupStats(group, state = {}) {
     isSplit,
     violatesRule,
     violatesMinSplit,
+    violatesAvoidSameTable,
+    avoidSameTableGuestIds,
+    avoidSameTableCollisions,
+    avoidSameTableTableIds,
     status: violatesRule ? 'violation' : isSplit ? 'split' : assignedMembers.length === memberIds.length ? 'complete' : 'partial',
   };
 }

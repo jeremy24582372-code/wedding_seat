@@ -246,6 +246,7 @@ function buildPreviewCanvasModel(preview, canvasW = DEFAULT_CANVAS_WIDTH, canvas
       centerX: cx,
       centerY: cy,
       seatRadius: SEAT_RADIUS,
+      customShape: table.customShape,
     });
 
     return {

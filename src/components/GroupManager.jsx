@@ -2,7 +2,12 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import GroupCard from './GroupCard';
 import MetricRail from './MetricRail';
 import PageHeader from './PageHeader';
-import { GROUP_PREFERENCES, buildGuestGroupStatsList, findGuestGroupConflicts } from '../utils/guestGroups';
+import {
+  GROUP_PREFERENCES,
+  buildGuestGroupStatsList,
+  compareGuestGroupsByPriority,
+  findGuestGroupConflicts,
+} from '../utils/guestGroups';
 import './GroupManager.css';
 
 export default function GroupManager({
@@ -26,6 +31,10 @@ export default function GroupManager({
 
   const guestById = useMemo(() => new Map(state.guests.map(guest => [guest.id, guest])), [state.guests]);
   const tableById = useMemo(() => new Map(state.tables.map(table => [table.id, table])), [state.tables]);
+  const sortedGroups = useMemo(
+    () => [...(state.guestGroups ?? [])].sort(compareGuestGroupsByPriority),
+    [state.guestGroups]
+  );
   const visibleGuests = useMemo(() => {
     const query = deferredSearch.trim().toLowerCase();
     return state.guests.filter(guest => {
@@ -97,7 +106,7 @@ export default function GroupManager({
           { label: '群組數', value: (state.guestGroups ?? []).length, note: `${autoGroupCount} 組由人數自動建立` },
           { label: '鎖定座位', value: lockedCount, note: '自動排座不會移動', tone: lockedCount > 0 ? 'accent' : undefined },
           { label: '拆桌群組', value: splitGroupCount, note: '已分散到多桌', tone: splitGroupCount > 0 ? 'accent' : undefined },
-          { label: '規則違反', value: ruleViolationCount, note: '同桌或拆桌下限待修正', tone: ruleViolationCount > 0 ? 'warning' : undefined },
+          { label: '規則違反', value: ruleViolationCount, note: '同桌、拆桌或避免同桌待修正', tone: ruleViolationCount > 0 ? 'warning' : undefined },
           { label: '群組衝突', value: groupConflicts.length, note: '同一賓客多重歸屬', tone: groupConflicts.length > 0 ? 'warning' : undefined },
         ]}
       />
@@ -181,10 +190,10 @@ export default function GroupManager({
       )}
 
       <section className="group-manager__list" aria-label="現有群組">
-        {(state.guestGroups ?? []).length === 0 ? (
+        {sortedGroups.length === 0 ? (
           <div className="group-manager__empty">目前沒有群組；匯入人數大於 1 的來源列後會自動建立同行群組。</div>
         ) : (
-          state.guestGroups.map(group => (
+          sortedGroups.map(group => (
             <GroupCard
               key={group.id}
               group={group}

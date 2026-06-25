@@ -15,12 +15,13 @@ function guest(id, name, category, tableId = null) {
   };
 }
 
-function table(id, label, guestIds = []) {
+function table(id, label, guestIds = [], type = 'round') {
   return {
     id,
     label,
     seats: 10,
     guestIds,
+    type,
   };
 }
 
@@ -129,15 +130,15 @@ assert.doesNotMatch(html, /--wfp-label-font-size:[^;"']+pt/, 'Seat labels must n
 assert.match(html, /--wfp-label-font-size:2\.\d+px/, 'Seat labels must render at compact SVG user-unit size');
 assert.match(html, /font-size="2\.\d+"/, 'Seat label text must include a compact presentation fallback');
 assert.doesNotMatch(html, /class="wfp-design-stage"/, 'Rendered PDF first page must not include a stage group');
-assert.match(html, /class="wfp-design-table wfp-design-table--main"/);
+assert.match(html, /class="wfp-design-table wfp-design-table--main\b[^"]*"/);
 assert.equal(
-  countMatches(html, /class="wfp-design-table wfp-design-table--main"/g),
+  countMatches(html, /class="wfp-design-table wfp-design-table--main\b[^"]*"/g),
   1,
   'Only the explicit main table should use main table styling'
 );
 assert.match(
   html,
-  /class="wfp-design-table wfp-design-table--regular"[\s\S]*?data-table-id="t1"[\s\S]*?data-table-label="1桌"/,
+  /class="wfp-design-table wfp-design-table--regular\b[^"]*"[\s\S]*?data-table-id="t1"[\s\S]*?data-table-label="1桌"/,
   '1桌 must use regular styling when an explicit 主桌 exists'
 );
 assert.match(html, /class="wfp-design-main-medallion"/);
@@ -166,5 +167,42 @@ assert.equal(countMatches(html, /class="wfp-seat-connector\b/g), expectedRendere
 assert.equal(countMatches(html, /class="wfp-seat-dot\b/g), expectedSeatDotCount, 'Rendered seat-dot count must equal rendered table instance seats');
 assert.equal(countMatches(html, /class="wfp-page wfp-page--detail"/g), 0, 'Renderer must not output detail pages');
 assert.equal(countMatches(html, /data-guest-id="g9"/g), 0, 'Unassigned guests must not render seat labels or connectors');
+
+const pdfGeometryState = {
+  guests: [],
+  tables: [
+    table('long', '長桌', [], 'long'),
+    table('oval', '橢圓桌', [], 'oval'),
+    table('custom', '自訂桌', [], 'custom'),
+  ],
+  tablePositions: {
+    long: { x: 420, y: 560 },
+    oval: { x: 780, y: 560 },
+    custom: { x: 600, y: 960 },
+  },
+  venueElements: [
+    { id: 'entry', type: 'rectangle', label: '入口', x: 360, y: 360, width: 180, height: 72 },
+    { id: 'pillar-a', type: 'pillar', label: '圓柱', x: 1120, y: 820, width: 96, height: 96 },
+  ],
+  unassignedGuestIds: [],
+  partyRows: [],
+  guestGroups: [],
+  seatingRules: {},
+  lockedAssignments: {},
+};
+const pdfGeometryHtml = buildWeddingFloorPrintHTML(pdfGeometryState, {
+  floorDesign: {
+    layoutMode: 'aligned-grid',
+    minHorizontalTableGapMm: 16,
+    minVerticalTableGapMm: 10,
+  },
+});
+
+assert.match(pdfGeometryHtml, /class="wfp-design-venue-element wfp-design-venue-element--rectangle"/);
+assert.match(pdfGeometryHtml, /class="wfp-design-venue-element wfp-design-venue-element--pillar"/);
+assert.match(pdfGeometryHtml, /data-venue-id="entry"/);
+assert.match(pdfGeometryHtml, /data-table-id="long"[\s\S]*?data-table-type="long"[\s\S]*?<rect class="wfp-design-table-center"/);
+assert.match(pdfGeometryHtml, /data-table-id="oval"[\s\S]*?data-table-type="oval"[\s\S]*?<ellipse class="wfp-design-table-center"/);
+assert.match(pdfGeometryHtml, /data-table-id="custom"[\s\S]*?data-table-type="custom"[\s\S]*?<polygon class="wfp-design-table-center"/);
 
 console.log('Wedding floor print renderer checks passed');

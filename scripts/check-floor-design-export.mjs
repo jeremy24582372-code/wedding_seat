@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { buildFloorDesignSvgExport } from '../src/utils/floorDesignImageExport.js';
-import {
-  FLOOR_DESIGN_PROMPT_REQUIRED_PHRASES,
-  buildFloorDesignPromptExport,
-} from '../src/utils/floorDesignPromptBuilder.js';
 import { buildWeddingFloorPrintHTML } from '../src/utils/floorPrintHTMLBuilder.js';
 
 const SVG_ALLOWED_NAMED_ENTITIES = new Set(['amp', 'lt', 'gt', 'quot', 'apos']);
@@ -22,12 +18,13 @@ function guest(id, name, category, tableId = null) {
   };
 }
 
-function table(id, label, guestIds = []) {
+function table(id, label, guestIds = [], type = 'round') {
   return {
     id,
     label,
     seats: 10,
     guestIds,
+    type,
   };
 }
 
@@ -258,13 +255,13 @@ function checkSvgExportContract() {
   assert.match(svg, /font-size="2\.\d+"/, 'Seat label text must include a compact presentation fallback');
   assert.match(svg, /座位圖例/);
   assert.equal(
-    countMatches(svg, /class="wfp-design-table wfp-design-table--main"/g),
+    countMatches(svg, /class="wfp-design-table wfp-design-table--main\b[^"]*"/g),
     1,
     'Only the explicit main table should use main table styling'
   );
   assert.match(
     svg,
-    /class="wfp-design-table wfp-design-table--regular"[\s\S]*?data-table-id="t1"[\s\S]*?data-table-label="1桌"/,
+    /class="wfp-design-table wfp-design-table--regular\b[^"]*"[\s\S]*?data-table-id="t1"[\s\S]*?data-table-label="1桌"/,
     '1桌 must use regular styling when an explicit 主桌 exists'
   );
   assert.match(svg, /長輩貴賓/);
@@ -349,13 +346,13 @@ function checkOneTableSvgUsesRegularStyleWithoutMain() {
   });
 
   assert.equal(
-    countMatches(artifact.svg, /class="wfp-design-table wfp-design-table--main"/g),
+    countMatches(artifact.svg, /class="wfp-design-table wfp-design-table--main\b[^"]*"/g),
     0,
     '1桌 must not use main table styling when there is no explicit 主桌'
   );
   assert.match(
     artifact.svg,
-    /class="wfp-design-table wfp-design-table--regular"[\s\S]*?data-table-id="t1"[\s\S]*?data-table-label="1桌"/,
+    /class="wfp-design-table wfp-design-table--regular\b[^"]*"[\s\S]*?data-table-id="t1"[\s\S]*?data-table-label="1桌"/,
     '1桌 must keep the same SVG table style as other regular tables'
   );
 }
@@ -382,29 +379,28 @@ function checkCornerPhotoBaseUrlOverride() {
   );
 }
 
-function checkPromptContract(svgArtifact) {
-  const promptArtifact = buildFloorDesignPromptExport(exportState, {
-    date: new Date(2026, 5, 10),
-  });
-  const prompt = promptArtifact.prompt;
-
-  assert.equal(promptArtifact.fileName, '婚禮桌次AI生成提示詞_2026-06-10.txt');
+function checkPromptExportRemoved() {
+  const promptBuilderPath = new URL('../src/utils/floorDesignPromptBuilder.js', import.meta.url);
   assert.equal(
-    promptArtifact.layoutSignature,
-    svgArtifact.layoutSignature,
-    'Prompt and SVG export must be built from the same layout model signature'
+    existsSync(promptBuilderPath),
+    false,
+    'Removed AI prompt builder must not remain in src/utils'
   );
-  FLOOR_DESIGN_PROMPT_REQUIRED_PHRASES.forEach(phrase => {
-    assert.ok(prompt.includes(phrase), `Prompt must include required phrase: ${phrase}`);
-  });
-  assert.match(prompt, /10桌/);
-  assert.match(prompt, /主桌/);
-  assert.match(prompt, /2桌/);
-  assert.match(prompt, /自訂貴賓<&">/);
-  assert.match(prompt, /Unassigned guests must remain in the exported guest list only/);
-  assert.doesNotMatch(prompt, /完整座位標註見第/);
-  assert.doesNotMatch(prompt, /stage ribbon|主桌\s*\/\s*舞台|舞台/, 'AI prompt export must not ask for a stage or stage ribbon');
+
+  const publicExportSources = [
+    '../src/App.jsx',
+    '../src/components/Toolbar.jsx',
+    '../src/components/DashboardHome.jsx',
+    '../src/hooks/useExport.js',
+  ].map(sourcePath => readFileSync(new URL(sourcePath, import.meta.url), 'utf8')).join('\n');
+
+  assert.doesNotMatch(
+    publicExportSources,
+    /exportFloorDesignPrompt|onExportFloorDesignPrompt|btn-export-floor-design-prompt|AI 生圖提示詞|buildFloorDesignPromptExport|copyTextToClipboard|floorDesignPromptBuilder/,
+    'Public export sources must not retain the removed AI prompt export feature'
+  );
 }
+
 
 function checkCustomCoupleNamesPropagate() {
   const coupleNames = {
@@ -412,10 +408,6 @@ function checkCustomCoupleNamesPropagate() {
     brideName: 'Mina',
   };
   const svgArtifact = buildFloorDesignSvgExport(exportState, {
-    date: new Date(2026, 5, 10),
-    coupleNames,
-  });
-  const promptArtifact = buildFloorDesignPromptExport(exportState, {
     date: new Date(2026, 5, 10),
     coupleNames,
   });
@@ -431,10 +423,8 @@ function checkCustomCoupleNamesPropagate() {
   assert.match(pdfHtml, /Alex &amp; Mina/);
   assert.match(pdfHtml, /<title>Alex &amp; Mina 婚禮桌次位置圖 - 2026-06-10<\/title>/);
   assert.doesNotMatch(pdfHtml, /Jeremy &amp; Yuri/);
-  assert.match(promptArtifact.prompt, /Create an A4 portrait wedding seating chart for Alex & Mina\./);
-  assert.match(promptArtifact.prompt, /Couple name "Alex & Mina"/);
-  assert.doesNotMatch(promptArtifact.prompt, /Jeremy & Yuri/);
 }
+
 
 function checkDynamicExportSpacingContract() {
   const spacingGuests = Array.from({ length: 16 }, (_, index) =>
@@ -455,6 +445,9 @@ function checkDynamicExportSpacingContract() {
       a: { x: 700, y: 900 },
       b: { x: 900, y: 900 },
     },
+    venueElements: [
+      { id: 'entry', type: 'rectangle', label: '入口', x: 440, y: 780, width: 120, height: 64 },
+    ],
   };
   const tight = buildFloorDesignSvgExport(spacingState, {
     floorDesign: {
@@ -481,6 +474,12 @@ function checkDynamicExportSpacingContract() {
     tight.layoutModel.tables.map(item => item.id),
     'Changing export spacing must preserve interactive canvas table order'
   );
+  assert.deepEqual(
+    spacious.layoutModel.venueElements.map(item => item.printBox),
+    tight.layoutModel.venueElements.map(item => item.printBox),
+    'Changing export spacing must not move fixed venue objects in the SVG/PNG source layout'
+  );
+  assert.match(spacious.svg, /data-venue-id="entry"/, 'SVG source used by PNG export must include venue objects');
   assert.ok(
     spacious.layoutModel.spacingMetrics.minimumHorizontalTableGapMm >= 16,
     'SVG export must satisfy the selected horizontal table gap when A4 has enough room'
@@ -505,6 +504,56 @@ function checkDynamicExportSpacingContract() {
     tight.layoutSignature,
     'Dynamic spacing must produce a distinct export layout signature'
   );
+}
+
+function checkVenueElementsAndTableTypesInVisualSvgExport() {
+  const shapeState = {
+    guests: [],
+    tables: [
+      table('long', '長桌', [], 'long'),
+      table('square', '方桌', [], 'square'),
+      table('oval', '橢圓桌', [], 'oval'),
+      table('custom', '自訂桌', [], 'custom'),
+    ],
+    tablePositions: {
+      long: { x: 420, y: 540 },
+      square: { x: 760, y: 540 },
+      oval: { x: 420, y: 940 },
+      custom: { x: 760, y: 940 },
+    },
+    venueElements: [
+      { id: 'entry', type: 'rectangle', label: '入口', x: 360, y: 360, width: 180, height: 72 },
+      { id: 'pillar-a', type: 'pillar', label: '圓柱', x: 1120, y: 820, width: 96, height: 96 },
+    ],
+    unassignedGuestIds: [],
+    partyRows: [],
+    guestGroups: [],
+    seatingRules: {},
+    lockedAssignments: {},
+  };
+  const artifact = buildFloorDesignSvgExport(shapeState, {
+    floorDesign: {
+      layoutMode: 'aligned-grid',
+      minHorizontalTableGapMm: 14,
+      minVerticalTableGapMm: 10,
+    },
+  });
+  const { svg, layoutModel } = artifact;
+
+  assert.equal(layoutModel.venueElements.length, 2);
+  assert.match(svg, /class="wfp-design-venue-element wfp-design-venue-element--rectangle"/);
+  assert.match(svg, /class="wfp-design-venue-element wfp-design-venue-element--pillar"/);
+  assert.match(svg, /data-venue-id="entry"/);
+  assert.match(svg, /data-source-x="360"/);
+  assert.match(svg, />入口<\/text>/);
+  assert.match(svg, /data-table-id="long"[\s\S]*?data-table-type="long"[\s\S]*?<rect class="wfp-design-table-center"/);
+  assert.match(svg, /data-table-id="square"[\s\S]*?data-table-type="square"[\s\S]*?<rect class="wfp-design-table-center"/);
+  assert.match(svg, /data-table-id="oval"[\s\S]*?data-table-type="oval"[\s\S]*?<ellipse class="wfp-design-table-center"/);
+  assert.match(svg, /data-table-id="custom"[\s\S]*?data-table-type="custom"[\s\S]*?<polygon class="wfp-design-table-center"/);
+  assert.equal(countMatches(svg, /data-table-type="long"/g), 1);
+  assert.equal(countMatches(svg, /data-table-type="square"/g), 1);
+  assert.equal(countMatches(svg, /data-table-type="oval"/g), 1);
+  assert.equal(countMatches(svg, /data-table-type="custom"/g), 1);
 }
 
 function checkWarningGeometryParityAndExportGuard() {
@@ -536,7 +585,6 @@ function checkWarningGeometryParityAndExportGuard() {
     },
   };
   const svgArtifact = buildFloorDesignSvgExport(warningState, warningOptions);
-  const promptArtifact = buildFloorDesignPromptExport(warningState, warningOptions);
   const pdfHtml = buildWeddingFloorPrintHTML(warningState, warningOptions);
 
   assert.ok(
@@ -548,19 +596,9 @@ function checkWarningGeometryParityAndExportGuard() {
       svgArtifact.layoutModel.minHorizontalTableGapMm,
     'Warning fixture must include measurable unsatisfied spacing evidence'
   );
-  assert.equal(
-    promptArtifact.layoutSignature,
-    svgArtifact.layoutSignature,
-    'Prompt and SVG must preserve the same warning geometry signature'
-  );
-  assert.deepEqual(
-    promptArtifact.layoutModel.warnings,
-    svgArtifact.layoutModel.warnings,
-    'Prompt and SVG artifacts must preserve the same warning result'
-  );
   assert.ok(
     pdfHtml.includes(`data-layout-signature="${svgArtifact.layoutSignature}"`),
-    'PDF must preserve the same warning geometry signature as SVG, PNG source SVG, and prompt'
+    'PDF must preserve the same warning geometry signature as SVG and PNG source layout'
   );
 
   const useExportSource = readFileSync(
@@ -593,29 +631,16 @@ function checkWarningGeometryParityAndExportGuard() {
     [],
     'Every official visual floor export entry must inspect or propagate layout warnings before printing/downloading'
   );
-
-  const promptCallback = useExportSource.match(
-    /const exportFloorDesignPrompt = useCallback\([\s\S]*?\n  \}, \[[^\]]*\]\);/
-  )?.[0] ?? '';
-  assert.ok(promptCallback, 'exportFloorDesignPrompt callback must be found before checking copy behavior');
-  assert.match(
-    promptCallback,
-    /buildFloorDesignPromptExport\(state,[\s\S]*?copyTextToClipboard\(artifact\.prompt\)/,
-    'AI prompt action must build the full prompt text and copy it directly'
-  );
-  assert.doesNotMatch(
-    promptCallback,
-    /confirmFloorDesignWarnings|requestConfirm|warn/i,
-    'AI prompt action is pure text output and must not show visual export warning confirmation'
-  );
 }
 
-const svgArtifact = checkSvgExportContract();
+checkSvgExportContract();
+checkSvgExportContract();
 checkOneTableSvgUsesRegularStyleWithoutMain();
 checkCornerPhotoBaseUrlOverride();
-checkPromptContract(svgArtifact);
+checkPromptExportRemoved();
 checkCustomCoupleNamesPropagate();
 checkDynamicExportSpacingContract();
+checkVenueElementsAndTableTypesInVisualSvgExport();
 checkWarningGeometryParityAndExportGuard();
 
-console.log('Floor design image and prompt export checks passed');
+console.log('Floor design image export checks passed');

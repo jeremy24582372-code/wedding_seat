@@ -6,7 +6,6 @@ import {
   createFloorDesignSvgBlob,
   renderFloorDesignPngBlob,
 } from '../utils/floorDesignImageExport';
-import { buildFloorDesignPromptExport } from '../utils/floorDesignPromptBuilder';
 import { buildWeddingFloorPrintHTML } from '../utils/floorPrintHTMLBuilder';
 import { buildJsonBackup } from '../utils/jsonExportBuilder';
 import {
@@ -15,6 +14,7 @@ import {
 } from '../utils/portableSnapshot';
 import { buildPrintHTML } from '../utils/printHTMLBuilder';
 import { formatExportDate } from '../utils/exportShared';
+import { normalizeFloorDesignExportSettings } from '../utils/workspaceSettings';
 import { buildEncryptedPortableSnapshotFileName, encryptPortableSnapshot } from '../utils/encryptedPortableSnapshot';
 import { openPrintDocument } from '../utils/printWindow';
 
@@ -23,7 +23,6 @@ import { openPrintDocument } from '../utils/printWindow';
  * JSON is a restore-grade AppState backup. CSV/Excel and PDFs are handoff formats.
  */
 export function useExport(state, options = {}) {
-  const floorDesignMinTableGapMm = options.floorDesignMinTableGapMm ?? 4;
   const workspaceSettings = options.workspaceSettings;
   const coupleNames = workspaceSettings?.coupleNames;
   const requestConfirm = options.requestConfirm;
@@ -31,14 +30,23 @@ export function useExport(state, options = {}) {
   const onPortableSnapshotExported = options.onPortableSnapshotExported;
   const currentEvent = options.currentEvent;
   const floorPlanSettings = workspaceSettings?.floorPlan;
-  const floorDesignOptions = useMemo(
-    () => ({
-      minTableGapMm: floorDesignMinTableGapMm,
+  const floorDesignOptions = useMemo(() => {
+    const settings = normalizeFloorDesignExportSettings(workspaceSettings?.floorDesignExport);
+
+    return {
+      layoutMode: settings.layoutMode,
+      minHorizontalTableGapMm: settings.horizontal,
+      minVerticalTableGapMm: settings.vertical,
+      guestNameFontScale: settings.guestNameFontScale,
+      showTableOccupancy: settings.showTableOccupancy,
       canvasWidth: floorPlanSettings?.canvasWidth,
       canvasHeight: floorPlanSettings?.canvasHeight,
-    }),
-    [floorDesignMinTableGapMm, floorPlanSettings?.canvasWidth, floorPlanSettings?.canvasHeight]
-  );
+    };
+  }, [
+    workspaceSettings?.floorDesignExport,
+    floorPlanSettings?.canvasWidth,
+    floorPlanSettings?.canvasHeight,
+  ]);
   const exportJSON = useCallback(() => {
     if (!state) return;
 
@@ -168,25 +176,6 @@ export function useExport(state, options = {}) {
     }
   }, [state, floorDesignOptions, coupleNames, requestConfirm]);
 
-  const exportFloorDesignPrompt = useCallback(async () => {
-    if (!state) return;
-
-    try {
-      const artifact = buildFloorDesignPromptExport(state, {
-        floorDesign: floorDesignOptions,
-        coupleNames,
-      });
-      await copyTextToClipboard(artifact.prompt);
-      toast?.success?.('AI 生圖提示詞已複製到剪貼簿');
-    } catch (err) {
-      console.error('[useExport] Floor design prompt copy failed:', err);
-      if (typeof toast?.error === 'function') {
-        toast.error('AI 生圖提示詞複製失敗，請稍後再試');
-      } else {
-        alert('AI 生圖提示詞複製失敗，請稍後再試');
-      }
-    }
-  }, [state, floorDesignOptions, coupleNames, toast]);
 
   return {
     exportJSON,
@@ -196,7 +185,6 @@ export function useExport(state, options = {}) {
     exportFloorPDF,
     exportFloorDesignSVG,
     exportFloorDesignPNG,
-    exportFloorDesignPrompt,
   };
 }
 
@@ -307,29 +295,4 @@ function triggerDownload(url, filename) {
   document.body.removeChild(a);
 }
 
-async function copyTextToClipboard(text) {
-  if (navigator.clipboard?.writeText && window.isSecureContext) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return;
-    } catch {
-      // Fall back to the textarea path below when browser permissions block Clipboard API.
-    }
-  }
 
-  const textarea = document.createElement('textarea');
-  textarea.value = text;
-  textarea.setAttribute('readonly', '');
-  textarea.style.position = 'fixed';
-  textarea.style.top = '-9999px';
-  textarea.style.opacity = '0';
-  document.body.appendChild(textarea);
-  textarea.select();
-  textarea.setSelectionRange(0, text.length);
-  const copied = document.execCommand('copy');
-  document.body.removeChild(textarea);
-
-  if (!copied) {
-    throw new Error('Clipboard copy command failed');
-  }
-}

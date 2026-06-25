@@ -206,7 +206,6 @@ export default function App() {
     exportPortableSnapshot,
     exportCSV,
     exportPDF,
-    exportFloorDesignPrompt,
   } = useExport(state, {
     requestConfirm,
     toast,
@@ -311,6 +310,18 @@ export default function App() {
       throw error;
     }
   }, [clearHistory, currentEvent, deleteEvent, events, requestConfirm, toast]);
+
+  const handleRemoveTableRequest = useCallback(async (tableId) => {
+    if (tablesLocked) return;
+
+    const targetTable = state.tables.find(table => table.id === tableId);
+    if (!targetTable) return;
+
+    const confirmed = await requestConfirm(buildTableDeleteConfirmConfig(targetTable));
+    if (!confirmed) return;
+
+    removeTable(tableId);
+  }, [removeTable, requestConfirm, state.tables, tablesLocked]);
 
   useEffect(() => {
     if (!previousTablesLockedRef.current && tablesLocked) {
@@ -666,7 +677,6 @@ export default function App() {
               onExportPDF={exportPDF}
               onExportFloorPDF={() => setFloorExportMode('pdf')}
               onExportFloorDesignPNG={() => setFloorExportMode('png')}
-              onExportFloorDesignPrompt={exportFloorDesignPrompt}
             />
           ) : activeTab === 'guests' ? (
             <GuestDashboard
@@ -714,8 +724,7 @@ export default function App() {
                 onExportFloorPDF={() => setFloorExportMode('pdf')}
                 onExportFloorDesignSVG={() => setFloorExportMode('svg')}
                 onExportFloorDesignPNG={() => setFloorExportMode('png')}
-                onExportFloorDesignPrompt={exportFloorDesignPrompt}
-                importLoading={importLoading}
+                  importLoading={importLoading}
               />
 
               <section className="seating-workspace__statusbar" aria-label="座位圖操作提示">
@@ -767,7 +776,7 @@ export default function App() {
                       onUpdatePosition={updateTablePosition}
                       onMoveOut={(guestId) => moveGuestWithLockPrompt(guestId, null)}
                       onRename={renameTable}
-                      onRemove={removeTable}
+                      onRemove={handleRemoveTableRequest}
                       onEdit={handleOpenEdit}
                       onDelete={removeGuest}
                       onUpdateTableSettings={updateTableSettings}
@@ -951,6 +960,40 @@ function buildClearAllLocalDataConfirmConfig(events) {
     confirmTone: 'warning',
   };
 }
+function buildTableDeleteConfirmConfig(table) {
+  const tableLabel = String(table?.label ?? '未命名桌次').trim() || '未命名桌次';
+  const guestCount = (table?.guestIds ?? []).filter(Boolean).length;
+  const capacity = table?.seats ?? (table?.guestIds ?? []).length ?? 10;
+  const hasGuests = guestCount > 0;
+
+  return {
+    kicker: '刪除桌次',
+    title: `確定要刪除「${tableLabel}」嗎？`,
+    description: hasGuests
+      ? '此桌目前已有賓客。刪除桌次後，賓客會移回未分配名單，不會刪除賓客資料。'
+      : '此桌目前沒有賓客，但刪除桌次仍需要確認。',
+    tone: 'warning',
+    metrics: [
+      { label: '桌次', value: tableLabel },
+      { label: '已安排', value: `${guestCount} 位` },
+      { label: '容量', value: `${capacity} 位` },
+    ],
+    items: hasGuests
+      ? [
+        `這 ${guestCount} 位賓客會回到未分配名單。`,
+        '賓客資料、同行資料與備註都會保留。',
+        '桌次位置與此桌座位安排會從目前活動移除。',
+      ]
+      : [
+        '空桌會從目前活動移除。',
+        '此操作不會影響其他桌次或賓客資料。',
+      ],
+    cancelLabel: '取消刪除',
+    confirmLabel: '刪除此桌',
+    confirmTone: 'warning',
+  };
+}
+
 function buildEventDeleteConfirmConfig(event, eventCount) {
   const eventName = event?.name ?? '未命名活動';
   return {

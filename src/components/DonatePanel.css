@@ -54,7 +54,9 @@
 }
 
 .donate-panel__copy,
-.donate-panel__message {
+.donate-panel__message,
+.donate-panel__qr-copy,
+.donate-panel__contact {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
@@ -76,7 +78,7 @@
 
 .donate-panel__presets {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-2);
 }
 
@@ -120,7 +122,6 @@
   font-weight: 700;
 }
 
-.donate-panel__field input,
 .donate-panel__field select {
   min-width: 0;
   width: 100%;
@@ -139,9 +140,70 @@
     box-shadow var(--transition-fast);
 }
 
-.donate-panel__field input:focus,
 .donate-panel__field select:focus {
   border-color: var(--color-accent);
   background: var(--color-bg-surface);
   box-shadow: var(--focus-ring);
+}
+
+.donate-panel__qr {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-card);
+}
+
+.donate-panel__qr-frame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 152px;
+  height: 152px;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-sm);
+  background: white;
+  box-shadow: var(--shadow-card);
+}
+
+.donate-panel__qr-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.donate-panel__qr-placeholder {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.donate-panel__contact {
+  display: block;
+  padding-top: var(--space-1);
+}
+
+.donate-panel > .btn {
+  width: 100%;
+}
+
+@media (max-width: 460px) {
+  .donate-panel__presets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .donate-panel__qr {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .donate-panel__qr-copy {
+    text-align: center;
+  }
 }

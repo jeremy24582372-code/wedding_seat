@@ -10,7 +10,7 @@
 - Google Sheets Web App URL 匯入；公開版不提供寫回或同步到試算表。
 - 拖拉排座、群組、鎖定座位、自動排座 preview-first。
 - JSON 完整備份 / 匯入還原。
-- CSV、PDF、PNG、SVG、AI prompt 匯出。
+- CSV、PDF、PNG、SVG 匯出。
 - Cloudflare Pages production URL：`https://wedding-seat.pages.dev/`。
 
 手機、平板、多裝置同步、雲端協作與會員制不在目前公開版範圍。

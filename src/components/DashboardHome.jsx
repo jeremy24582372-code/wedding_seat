@@ -23,7 +23,6 @@ export default function DashboardHome({
   onExportPDF,
   onExportFloorPDF,
   onExportFloorDesignPNG,
-  onExportFloorDesignPrompt,
   onExportPortableSnapshot,
   onImportPortableSnapshot,
   onClearCurrentEvent,
@@ -165,10 +164,6 @@ export default function DashboardHome({
             <button className="dashboard-home__action" type="button" onClick={onExportFloorDesignPNG}>
               <span>匯出設計圖</span>
               <small>產出可分享的婚禮桌次圖</small>
-            </button>
-            <button className="dashboard-home__action" type="button" onClick={onExportFloorDesignPrompt}>
-              <span>AI 生圖提示詞</span>
-              <small>搭配設計圖做視覺美化</small>
             </button>
             <button className="dashboard-home__action" type="button" onClick={onExportPortableSnapshot}>
               <span>匯出完整快照</span>

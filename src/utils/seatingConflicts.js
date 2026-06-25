@@ -157,22 +157,49 @@ function addGroupRuleIssues(issues, state, guestById) {
     const group = groupById.get(stats.groupId);
     if (!group) continue;
     const validGuestIds = (group.guestIds ?? []).filter(guestId => guestById.has(guestId));
-    if (validGuestIds.length <= 1) continue;
+    if (validGuestIds.length === 0) continue;
 
-    if (stats.violatesRule) {
-      const mustSameTable = group.preference === 'same-table' || group.allowSplit === false;
+    if (stats.violatesAvoidSameTable) {
+      const avoidCollisions = Array.isArray(stats.avoidSameTableCollisions)
+        ? stats.avoidSameTableCollisions
+        : [];
+      const avoidedGuestNames = avoidCollisions
+        .map(item => guestById.get(item.guestId)?.name)
+        .filter(Boolean);
+      const collisionGuestIds = avoidCollisions
+        .map(item => item.guestId)
+        .filter(guestId => guestById.has(guestId));
+
+      addIssue(issues, {
+        id: `group-avoid-same-table:${group.id}`,
+        type: 'avoid-same-table-group',
+        severity: CONFLICT_SEVERITY.warning,
+        title: `群組「${group.name}」與避免同桌賓客同桌`,
+        detail: avoidedGuestNames.length > 0
+          ? `已與 ${avoidedGuestNames.join('、')} 安排在同桌。`
+          : '此群組已與避免同桌賓客安排在同桌。',
+        guestIds: [...new Set([...validGuestIds, ...collisionGuestIds])],
+        tableIds: Array.isArray(stats.avoidSameTableTableIds) ? stats.avoidSameTableTableIds : [],
+      });
+    }
+
+    const violatesSameTable = validGuestIds.length > 1
+      && (group.preference === 'same-table' || group.allowSplit === false)
+      && stats.isSplit;
+    const violatesMinSplit = validGuestIds.length > 1 && stats.violatesMinSplit;
+
+    if (violatesSameTable || violatesMinSplit) {
       addIssue(issues, {
         id: `group-rule:${group.id}`,
-        type: mustSameTable ? 'same-table-group' : 'group-rule',
+        type: violatesSameTable ? 'same-table-group' : 'group-rule',
         severity: CONFLICT_SEVERITY.warning,
         title: `群組「${group.name}」違反排座規則`,
-        detail: mustSameTable
+        detail: violatesSameTable
           ? '此群組設定為同桌或不可拆桌，但成員已分散到不同桌。'
           : `此群組拆桌後有桌次低於每桌至少 ${group.minPerSplitTable ?? 1} 位的設定。`,
         guestIds: validGuestIds,
         tableIds: stats.assignedTableIds,
       });
-      continue;
     }
 
     if (stats.assigned > 0 && stats.unassigned > 0) {

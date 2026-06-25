@@ -17,7 +17,6 @@ export default function Toolbar({
   onExportFloorPDF,
   onExportFloorDesignSVG,
   onExportFloorDesignPNG,
-  onExportFloorDesignPrompt,
   onExportPortableSnapshot,
   onImportPortableSnapshot,
   importLoading,
@@ -196,7 +195,6 @@ export default function Toolbar({
                 <ExportItem id="btn-export-floor-pdf" onClick={() => handleExportClick(onExportFloorPDF)}>桌次圖 PDF</ExportItem>
                 <ExportItem id="btn-export-floor-design-png" onClick={() => handleExportClick(onExportFloorDesignPNG)}>座位圖設計圖 PNG</ExportItem>
                 <ExportItem id="btn-export-floor-design-svg" onClick={() => handleExportClick(onExportFloorDesignSVG)}>座位圖設計圖 SVG</ExportItem>
-                <ExportItem id="btn-export-floor-design-prompt" onClick={() => handleExportClick(onExportFloorDesignPrompt)}>AI 生圖提示詞</ExportItem>
                 <ExportItem id="btn-export-portable-snapshot" onClick={() => handleExportClick(onExportPortableSnapshot)}>匯出完整快照</ExportItem>
               </div>
             ) : null}

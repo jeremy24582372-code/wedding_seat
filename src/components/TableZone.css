@@ -92,7 +92,7 @@
   content: '滿桌，只能交換座位';
   position: absolute;
   top: -10px;
-  right: var(--space-3);
+  right: 42px;
   padding: 2px var(--space-2);
   border-radius: var(--radius-full);
   background: color-mix(in oklch, var(--color-danger), white 88%);
@@ -100,6 +100,58 @@
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0;
+}
+
+.table-zone__remove-icon {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: 90;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid color-mix(in oklch, var(--color-danger), white 66%);
+  border-radius: var(--radius-full);
+  background: color-mix(in oklch, var(--color-bg-card), white 8%);
+  color: var(--color-danger);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.82),
+    0 8px 18px oklch(32% 0.035 58 / 0.12);
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.table-zone__remove-icon:hover {
+  border-color: var(--color-danger);
+  background: color-mix(in oklch, var(--color-danger), white 90%);
+  color: var(--color-danger);
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.86),
+    0 10px 22px color-mix(in oklch, var(--color-danger), transparent 76%);
+}
+
+.table-zone__remove-icon:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.table-zone__remove-icon:disabled,
+.table-zone__remove-icon:disabled:hover {
+  border-color: var(--color-border);
+  background: color-mix(in oklch, var(--color-bg-surface), white 4%);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+  opacity: 0.62;
+  box-shadow: none;
 }
 
 /* ── SVG diagram container ── */
@@ -611,70 +663,157 @@
   outline: none;
 }
 
-/* ── Footer controls ── */
-.table-zone__footer {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+/* ── Custom table shape editor ── */
+.table-zone--editing-custom {
+  border-color: color-mix(in oklch, var(--color-accent), white 42%);
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.9),
+    0 0 0 2px color-mix(in oklch, var(--color-accent), white 72%),
+    var(--shadow-card-hover);
+  outline: none;
+}
+
+.table-zone--editing-custom:focus-visible {
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.9),
+    var(--focus-ring),
+    var(--shadow-card-hover);
+}
+
+.table-zone--editing-custom .table-zone__svg {
+  z-index: 30;
+}
+
+.table-zone--editing-custom .table-zone__surface {
+  fill: color-mix(in oklch, var(--color-bg-card), transparent 12%);
+  stroke: var(--color-accent);
+  stroke-width: 2;
+}
+
+.table-zone--editing-custom .table-zone__orbit {
+  opacity: 0.18;
+}
+
+.table-zone__custom-editor-seat-path {
+  fill: none;
+  stroke: color-mix(in oklch, var(--color-accent), white 34%);
+  stroke-width: 1.2;
+  stroke-dasharray: 5 5;
+  pointer-events: none;
+}
+
+.table-zone__custom-editor-path {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 2;
+  stroke-dasharray: 8 5;
+  cursor: copy;
+  pointer-events: stroke;
+  vector-effect: non-scaling-stroke;
+}
+
+.table-zone__custom-editor-point {
+  fill: var(--color-bg-card);
+  stroke: var(--color-accent);
+  stroke-width: 2.5;
+  cursor: grab;
+  pointer-events: all;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 4px 10px color-mix(in oklch, var(--color-accent), transparent 68%));
+  transition:
+    fill var(--transition-fast),
+    stroke var(--transition-fast),
+    r var(--transition-fast),
+    filter var(--transition-fast);
+}
+
+.table-zone__custom-editor-point:hover,
+.table-zone__custom-editor-point--selected {
+  fill: var(--color-accent-dim);
+  stroke: color-mix(in oklch, var(--color-accent), black 12%);
+  filter: drop-shadow(0 7px 16px var(--color-accent-glow));
+}
+
+.table-zone__custom-editor-point:active {
+  cursor: grabbing;
+}
+
+.table-zone--editing-custom .table-zone__seat {
+  opacity: 0.34;
+  pointer-events: none;
+  transform: none !important;
+  box-shadow: none;
+  z-index: 10;
+}
+
+.table-zone--editing-custom .table-zone__center-label {
+  z-index: 40;
+}
+
+.table-zone__seat--disabled,
+.table-zone__seat--disabled:hover,
+.table-zone__seat--disabled:active {
+  cursor: default;
+  transform: none;
+}
+
+.table-zone__settings--custom {
+  grid-template-columns: minmax(0, 1fr) 76px 84px;
+  max-width: 264px;
+}
+
+.table-zone__custom-edit-btn {
+  align-self: end;
+  width: 100%;
   min-height: 28px;
-}
-
-.table-zone__remove-btn {
-  background: transparent;
-  border: 1px solid transparent;
+  border: 1px solid color-mix(in oklch, var(--color-accent), white 46%);
   border-radius: var(--radius-sm);
-  color: var(--color-text-muted);
+  background: var(--color-accent-dim);
+  color: var(--color-accent);
   font-size: var(--text-xs);
-  padding: var(--space-1) var(--space-2);
+  font-weight: 800;
+  line-height: 1;
+  padding: 0 var(--space-2);
   cursor: pointer;
-  transition: color var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    color var(--transition-fast);
 }
 
-.table-zone__remove-btn:hover {
-  color: var(--color-danger);
-  border-color: var(--color-danger);
-  background: color-mix(in oklch, var(--color-danger), white 90%);
+.table-zone__custom-edit-btn:hover {
+  border-color: var(--color-accent);
+  background: color-mix(in oklch, var(--color-accent-dim), white 20%);
+  box-shadow: 0 6px 14px var(--color-accent-glow);
 }
 
-.table-zone__remove-btn:disabled,
-.table-zone__remove-btn:disabled:hover {
-  color: var(--color-text-muted);
+.table-zone__custom-edit-btn[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-text-inverse);
+}
+
+.table-zone__custom-edit-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.table-zone__custom-edit-btn:disabled,
+.table-zone__custom-edit-btn:disabled:hover {
   border-color: var(--color-border);
   background: color-mix(in oklch, var(--color-bg-surface), white 4%);
+  color: var(--color-text-muted);
+  box-shadow: none;
   cursor: not-allowed;
   opacity: 0.68;
 }
 
-.table-zone__remove-btn--confirm {
-  color: var(--color-text-inverse);
-  border-color: var(--color-danger);
-  background: var(--color-danger);
+.table-zone__custom-editor-help {
+  grid-column: 1 / -1;
+  color: var(--color-text-muted);
+  font-size: 10px;
   font-weight: 700;
-}
-
-.table-zone__remove-btn--confirm:hover {
-  color: var(--color-text-inverse);
-  border-color: var(--color-danger);
-  background: color-mix(in oklch, var(--color-danger), black 10%);
-}
-
-.table-zone__full-badge {
-  font-size: var(--text-xs);
-  font-weight: 600;
-  color: var(--color-danger);
-  padding: 2px var(--space-2);
-  background: color-mix(in oklch, var(--color-danger), white 90%);
-  border: 1px solid color-mix(in oklch, var(--color-danger), white 64%);
-  border-radius: var(--radius-full);
-  letter-spacing: 0.03em;
-}
-
-.table-zone__almost-full-badge {
-  font-size: var(--text-xs);
-  font-weight: 600;
-  color: color-mix(in oklch, var(--color-warning), black 18%);
-  padding: 2px var(--space-2);
-  background: color-mix(in oklch, var(--color-warning), white 88%);
-  border: 1px solid color-mix(in oklch, var(--color-warning), white 58%);
-  border-radius: var(--radius-full);
+  line-height: 1.35;
+  padding: 2px var(--space-1) 0;
 }

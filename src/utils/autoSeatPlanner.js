@@ -8,7 +8,7 @@ import {
   normalizeTableCapacity,
   normalizeTableType,
 } from './constants.js';
-import { findGuestGroupConflicts, normalizeGuestGroups } from './guestGroups.js';
+import { findGuestGroupConflicts, normalizeGroupPriority, normalizeGuestGroups } from './guestGroups.js';
 import { deriveGuestTableState, emptySeats, normalizeSeatArray } from './seatingHelpers.js';
 import { normalizeCanvasLayerOrder } from './canvasLayerOrder.js';
 
@@ -107,6 +107,8 @@ export function buildAutoSeatFingerprint(state, rulesArg = state?.seatingRules) 
       id: group.id,
       guestIds: group.guestIds,
       preference: group.preference,
+      priority: group.priority,
+      avoidSameTableGuestIds: group.avoidSameTableGuestIds,
       locked: group.locked,
     })),
   });
@@ -337,6 +339,14 @@ function buildCandidateGroups({ state, guests, guestById, candidateIds, rules, o
   let groupContextByGuestId = new Map();
 
   if (rules.keepGroupsTogether) {
+    groupContextByGuestId = buildIndividualGroupContexts({
+      groups: normalizedGroups,
+      candidateIds,
+      guestById,
+      originalTableByGuestId,
+      state,
+    });
+
     normalizedGroups
       .filter(group => group.preference === 'same-table')
       .forEach(group => {
@@ -356,16 +366,14 @@ function buildCandidateGroups({ state, guests, guestById, candidateIds, rules, o
             state,
             originalTableByGuestId
           ),
+          separateFromGuestIds: buildSeparateFromGuestIdsForGuestIds(
+            fullGroupIds,
+            groupContextByGuestId,
+            group.avoidSameTableGuestIds
+          ),
+          priority: group.priority,
         }));
       });
-
-    groupContextByGuestId = buildIndividualGroupContexts({
-      groups: normalizedGroups,
-      candidateIds,
-      guestById,
-      originalTableByGuestId,
-      state,
-    });
 
     (state?.partyRows ?? []).forEach(row => {
       const groupIds = (row.guestIds ?? []).filter(guestId => candidateIds.has(guestId));
@@ -385,6 +393,8 @@ function buildCandidateGroups({ state, guests, guestById, candidateIds, rules, o
           state,
           originalTableByGuestId
         ),
+        separateFromGuestIds: buildSeparateFromGuestIdsForGuestIds(groupIds, groupContextByGuestId),
+        priority: buildPriorityFromGuestIds(groupIds, groupContextByGuestId),
       }));
     });
   }
@@ -400,13 +410,11 @@ function buildCandidateGroups({ state, guests, guestById, candidateIds, rules, o
       preferredTableIds: groupContext?.preferredTableIds ?? [],
       anchorTableIds: [],
       separateFromGuestIds: groupContext?.separateFromGuestIds ?? [],
+      priority: groupContext?.priority ?? 50,
     }));
   });
 
-  return groups.sort((a, b) => {
-    if (b.guestIds.length !== a.guestIds.length) return b.guestIds.length - a.guestIds.length;
-    return a.sourceName.localeCompare(b.sourceName, 'zh-Hant');
-  });
+  return groups.sort(compareCandidateGroups);
 }
 
 function buildGroup({
@@ -417,7 +425,9 @@ function buildGroup({
   preferredTableIds,
   anchorTableIds = [],
   separateFromGuestIds = [],
+  priority = 50,
 }) {
+  const guestIdSet = new Set(guestIds);
   const categories = guestIds.map(guestId => normalizeCategory(guestById.get(guestId)?.category));
   return {
     id,
@@ -427,11 +437,37 @@ function buildGroup({
     primaryCategory: categories[0] ?? CATEGORIES[0].id,
     preferredTableIds,
     anchorTableIds,
-    separateFromGuestIds,
+    separateFromGuestIds: Array.from(new Set(separateFromGuestIds)).filter(guestId => !guestIdSet.has(guestId)),
+    priority: normalizeGroupPriority(priority),
   };
 }
 
+function compareCandidateGroups(a, b) {
+  if (b.priority !== a.priority) return b.priority - a.priority;
+  if (b.guestIds.length !== a.guestIds.length) return b.guestIds.length - a.guestIds.length;
+  return a.sourceName.localeCompare(b.sourceName, 'zh-Hant');
+}
+
+function buildSeparateFromGuestIdsForGuestIds(guestIds, contextByGuestId, extraGuestIds = []) {
+  const ownGuestIds = new Set(guestIds);
+  return Array.from(new Set([
+    ...(extraGuestIds ?? []),
+    ...guestIds.flatMap(guestId => contextByGuestId.get(guestId)?.separateFromGuestIds ?? []),
+  ])).filter(guestId => !ownGuestIds.has(guestId));
+}
+
+function buildPriorityFromGuestIds(guestIds, contextByGuestId) {
+  const priorities = guestIds
+    .map(guestId => contextByGuestId.get(guestId)?.priority)
+    .filter(priority => priority !== undefined);
+  if (priorities.length === 0) return 50;
+  return Math.max(...priorities.map(normalizeGroupPriority));
+}
+
 function mergeGroupContext(current = {}, patch = {}) {
+  const currentPriority = current.priority === undefined ? -1 : normalizeGroupPriority(current.priority);
+  const patchPriority = patch.priority === undefined ? -1 : normalizeGroupPriority(patch.priority);
+
   return {
     preferredTableIds: Array.from(new Set([
       ...(current.preferredTableIds ?? []),
@@ -445,6 +481,7 @@ function mergeGroupContext(current = {}, patch = {}) {
       ...(current.sourceNames ?? []),
       ...(patch.sourceNames ?? []),
     ])),
+    priority: Math.max(currentPriority, patchPriority, 0),
   };
 }
 
@@ -468,14 +505,43 @@ function buildIndividualGroupContexts({ groups, candidateIds, guestById, origina
             ? fullGroupIds.filter(id => id !== guestId)
             : [],
           sourceNames: [group.name],
+          priority: group.priority,
         };
         contexts.set(guestId, mergeGroupContext(contexts.get(guestId), context));
       });
     });
 
+  groups.forEach(group => {
+    const fullGroupIds = group.guestIds.filter(guestId => guestById.has(guestId));
+    const fullGroupIdSet = new Set(fullGroupIds);
+    const avoidSameTableGuestIds = (group.avoidSameTableGuestIds ?? [])
+      .filter(guestId => guestById.has(guestId))
+      .filter(guestId => !fullGroupIdSet.has(guestId));
+    if (fullGroupIds.length === 0 || avoidSameTableGuestIds.length === 0) return;
+
+    fullGroupIds
+      .filter(guestId => candidateIds.has(guestId))
+      .forEach(guestId => {
+        contexts.set(guestId, mergeGroupContext(contexts.get(guestId), {
+          separateFromGuestIds: avoidSameTableGuestIds,
+          sourceNames: [group.name],
+          priority: group.priority,
+        }));
+      });
+
+    avoidSameTableGuestIds
+      .filter(guestId => candidateIds.has(guestId))
+      .forEach(guestId => {
+        contexts.set(guestId, mergeGroupContext(contexts.get(guestId), {
+          separateFromGuestIds: fullGroupIds,
+          sourceNames: [group.name],
+          priority: group.priority,
+        }));
+      });
+  });
+
   return contexts;
 }
-
 function formatIndividualGroupSourceName(guestName, context) {
   if (!context?.sourceNames?.length) return guestName;
   return `${guestName}（${context.sourceNames.join('、')}）`;
@@ -567,7 +633,7 @@ function canPlaceGroupOnTable(table, group, rules) {
   }
 
   if ((group.separateFromGuestIds ?? []).some(guestId => table.guestIds.includes(guestId))) {
-    return { ok: false, reason: `${table.label} 已有同一群組中標記為分開安排的成員。` };
+    return { ok: false, reason: `${table.label} 已有此群組需避免同桌的賓客。` };
   }
 
   const categoryLimits = rules.maxPerCategoryPerTable ?? {};

@@ -2,10 +2,12 @@ import {
   DEFAULT_CANVAS_HEIGHT,
   DEFAULT_CANVAS_WIDTH,
   normalizeTableCapacity,
+  normalizeTableType,
   defaultTablePosition,
   getCategoryVisual,
   normalizeCategory,
 } from './constants.js';
+import { buildTableGeometry } from './tableGeometry.js';
 import {
   LABEL_DISTANCE_LIMITS,
   SEAT_LOCAL_SECTORS,
@@ -33,7 +35,7 @@ export const FLOOR_DESIGN_SOURCE_TABLE_GEOMETRY = {
   seatRadius: 26,
 };
 
-const SIGNATURE_VERSION = 'floor-design-layout-v8';
+const SIGNATURE_VERSION = 'floor-design-layout-v9';
 const MIN_FIT_EXTENT = 1;
 const DEFAULT_MIN_TABLE_GAP_MM = 4;
 const DEFAULT_GUEST_NAME_FONT_SCALE = 1;
@@ -99,6 +101,176 @@ function buildLabelOverrideSignature(labelOverrides) {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([guestId, point]) => `${guestId}:${round(point.x)},${round(point.y)}`)
     .join('|');
+}
+
+function listVenueElementValues(value) {
+  if (Array.isArray(value)) return value;
+  if (!value || typeof value !== 'object') return [];
+  return Object.values(value);
+}
+
+function normalizeVenueElementType(value) {
+  const normalized = String(value ?? 'custom').trim() || 'custom';
+  return normalized === 'stage' ? 'rectangle' : normalized;
+}
+
+function normalizeVenueElementRecord(element, index) {
+  const id = String(element?.id ?? '').trim() || 'venue-' + (index + 1);
+  const label = String(element?.label ?? '').trim() || '場地元素';
+  if (label === '舞台') return null;
+
+  const x = Number(element?.x);
+  const y = Number(element?.y);
+  const width = Number(element?.width);
+  const height = Number(element?.height);
+  const rotation = Number(element?.rotation);
+
+  return {
+    id,
+    type: normalizeVenueElementType(element?.type),
+    label,
+    x: isFiniteNumber(x) ? x : 120,
+    y: isFiniteNumber(y) ? y : 120,
+    width: normalizePositiveNumber(width, 160),
+    height: normalizePositiveNumber(height, 64),
+    rotation: isFiniteNumber(rotation) ? round(((rotation % 360) + 360) % 360) : 0,
+  };
+}
+
+function resolveVenueElementEntries(state) {
+  return listVenueElementValues(state?.venueElements)
+    .map((element, index) => normalizeVenueElementRecord(element, index))
+    .filter(Boolean);
+}
+
+function buildVenueElementLayouts(entries, transform) {
+  return entries.map(element => {
+    const sourceBox = {
+      x: round(element.x),
+      y: round(element.y),
+      width: round(element.width),
+      height: round(element.height),
+      centerX: round(element.x + element.width / 2),
+      centerY: round(element.y + element.height / 2),
+    };
+    const printTopLeft = transformPoint({ x: element.x, y: element.y }, transform);
+    const printCenter = transformPoint({ x: sourceBox.centerX, y: sourceBox.centerY }, transform);
+    const printBox = {
+      x: round(printTopLeft.x),
+      y: round(printTopLeft.y),
+      width: round(element.width * transform.scalePxToMm),
+      height: round(element.height * transform.scalePxToMm),
+      centerX: round(printCenter.x),
+      centerY: round(printCenter.y),
+    };
+
+    return {
+      id: element.id,
+      type: element.type,
+      label: element.label,
+      rotation: element.rotation,
+      sourceBox,
+      printBox,
+    };
+  });
+}
+
+function buildVenueElementSignature(venueElements = []) {
+  if (venueElements.length === 0) return 'none';
+
+  return venueElements
+    .map(element => [
+      element.id,
+      element.type,
+      element.label,
+      element.rotation,
+      element.sourceBox.x + ',' + element.sourceBox.y + ',' + element.sourceBox.width + ',' + element.sourceBox.height,
+      element.printBox.x + ',' + element.printBox.y + ',' + element.printBox.width + ',' + element.printBox.height,
+    ].join('@'))
+    .join('|');
+}
+
+function buildSourceTableGeometry(table, tableGeometry) {
+  return buildTableGeometry(table.type, table.capacity, {
+    centerX: tableGeometry.centerOffset.x,
+    centerY: tableGeometry.centerOffset.y,
+    seatRadius: tableGeometry.seatRadius,
+  });
+}
+
+function transformGeometryPoint(point, geometry, printCenter, scale) {
+  return {
+    x: round(printCenter.x + (point.x - geometry.centerX) * scale),
+    y: round(printCenter.y + (point.y - geometry.centerY) * scale),
+  };
+}
+
+function transformGeometryBox(box, geometry, printCenter, scale) {
+  const topLeft = transformGeometryPoint({ x: box.left ?? box.x, y: box.top ?? box.y }, geometry, printCenter, scale);
+  return {
+    x: topLeft.x,
+    y: topLeft.y,
+    width: round(box.width * scale),
+    height: round(box.height * scale),
+  };
+}
+
+function transformGeometryBounds(bounds, geometry, printCenter, scale) {
+  const topLeft = transformGeometryPoint({ x: bounds.left, y: bounds.top }, geometry, printCenter, scale);
+  const bottomRight = transformGeometryPoint({ x: bounds.right, y: bounds.bottom }, geometry, printCenter, scale);
+  return {
+    left: topLeft.x,
+    top: topLeft.y,
+    right: bottomRight.x,
+    bottom: bottomRight.y,
+    width: round(bottomRight.x - topLeft.x),
+    height: round(bottomRight.y - topLeft.y),
+  };
+}
+
+function transformGeometryShape(shape, geometry, printCenter, scale) {
+  if (shape.kind === 'circle') {
+    const center = transformGeometryPoint({ x: shape.cx, y: shape.cy }, geometry, printCenter, scale);
+    return { kind: 'circle', cx: center.x, cy: center.y, r: round(shape.r * scale) };
+  }
+
+  if (shape.kind === 'ellipse') {
+    const center = transformGeometryPoint({ x: shape.cx, y: shape.cy }, geometry, printCenter, scale);
+    return { kind: 'ellipse', cx: center.x, cy: center.y, rx: round(shape.rx * scale), ry: round(shape.ry * scale) };
+  }
+
+  if (shape.kind === 'rect') {
+    const topLeft = transformGeometryPoint({ x: shape.x, y: shape.y }, geometry, printCenter, scale);
+    return {
+      kind: 'rect',
+      x: topLeft.x,
+      y: topLeft.y,
+      width: round(shape.width * scale),
+      height: round(shape.height * scale),
+      rx: round((shape.rx ?? 0) * scale),
+    };
+  }
+
+  return {
+    kind: 'polygon',
+    points: shape.points.map(point => transformGeometryPoint(point, geometry, printCenter, scale)),
+  };
+}
+
+function buildPrintTableGeometry(geometry, printCenter, transform) {
+  const scale = transform.scalePxToMm;
+  return {
+    type: geometry.type,
+    surface: transformGeometryShape(geometry.surface, geometry, printCenter, scale),
+    orbit: transformGeometryShape(geometry.orbit, geometry, printCenter, scale),
+    accents: (geometry.accents ?? []).map(shape => transformGeometryShape(shape, geometry, printCenter, scale)),
+    labelBox: transformGeometryBox(geometry.labelBox, geometry, printCenter, scale),
+    bounds: transformGeometryBounds(geometry.bounds, geometry, printCenter, scale),
+  };
+}
+
+function geometrySeatPoint(geometry, seatIndex) {
+  return geometry.seats[seatIndex] ?? geometry.seats[0] ?? { x: geometry.centerX, y: geometry.centerY };
 }
 
 function normalizePoint(value) {
@@ -174,6 +346,7 @@ function resolveTableEntries(state, tableGeometry) {
       label: String(table?.label ?? '').trim(),
       originalIndex,
       table,
+      type: normalizeTableType(table?.type),
       sourceTopLeft: resolved.topLeft,
       sourceCenter: center,
       positionSource: resolved.positionSource,
@@ -607,13 +780,6 @@ function solveTableCenters(
   };
 }
 
-function seatPointForIndex(center, radius, seatIndex, totalSeats = 10) {
-  const angle = -Math.PI / 2 + (2 * Math.PI * seatIndex) / Math.max(1, totalSeats);
-  return {
-    x: center.x + radius * Math.cos(angle),
-    y: center.y + radius * Math.sin(angle),
-  };
-}
 
 function splitNameLines(name, maxCharsPerLine) {
   const chars = Array.from(String(name ?? '').trim());
@@ -1085,18 +1251,21 @@ function buildCompactAwareSeatLabels(
     : labels;
 }
 
-function buildSeatDots(table, printCenter, transform, tableGeometry) {
-  const printSeatOrbitRadius = tableGeometry.seatOrbitRadius * transform.scalePxToMm;
+function buildSeatDots(table, printCenter, transform, tableGeometry, sourceGeometry) {
   const printSeatRadius = tableGeometry.seatRadius * transform.scalePxToMm;
 
   return table.seats.map(seat => {
-    const sourceSeatPoint = seatPointForIndex(
-      table.sourceCenter,
-      tableGeometry.seatOrbitRadius,
-      seat.seatIndex,
-      table.capacity
+    const sourceGeometrySeatPoint = geometrySeatPoint(sourceGeometry, seat.seatIndex);
+    const sourceSeatPoint = {
+      x: table.sourceTopLeft.x + sourceGeometrySeatPoint.x,
+      y: table.sourceTopLeft.y + sourceGeometrySeatPoint.y,
+    };
+    const printSeatPoint = transformGeometryPoint(
+      sourceGeometrySeatPoint,
+      sourceGeometry,
+      printCenter,
+      transform.scalePxToMm
     );
-    const printSeatPoint = seatPointForIndex(printCenter, printSeatOrbitRadius, seat.seatIndex, table.capacity);
 
     return {
       seatIndex: seat.seatIndex,
@@ -1142,16 +1311,19 @@ function buildLayoutSignature({
   showTableOccupancy,
   labelOverrideSignature = 'none',
   tables,
+  venueElements = [],
 }) {
   const tableSignature = tables
     .map(table => [
       table.id,
+      table.type,
       table.positionSource,
       `${table.sourcePosition.centerX},${table.sourcePosition.centerY}`,
       `${table.printPosition.centerX},${table.printPosition.centerY}`,
       `seats:${(table.seats ?? []).map(seat => seat.guestId ?? '-').join(',')}`,
     ].join('@'))
     .join('|');
+  const venueSignature = buildVenueElementSignature(venueElements);
 
   return [
     SIGNATURE_VERSION,
@@ -1164,6 +1336,7 @@ function buildLayoutSignature({
     `nameScale:${guestNameFontScale}`,
     `showCount:${showTableOccupancy}`,
     `labelOverrides:${labelOverrideSignature}`,
+    `venues:${venueSignature}`,
     tableSignature,
   ].join('::');
 }
@@ -1211,6 +1384,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     height: canvasH,
   };
   const tableEntries = resolveTableEntries(state, tableGeometry);
+  const venueEntries = resolveVenueElementEntries(state);
   const sourceCenters = tableEntries.map(table => table.sourceCenter);
   const sourceCentroid = buildCentroid(sourceCenters, canvasW, canvasH);
   const {
@@ -1249,6 +1423,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
   const printCenters = spacingSolution.centers;
   const hasExplicitMainTable = tableEntries.some(table => isExplicitMainTableLabel(table.label));
   const printCentroid = buildCentroid(printCenters);
+  const venueElements = buildVenueElementLayouts(venueEntries, transform);
 
   const tables = tableEntries.map((table, index) => {
     const printCenterPoint = printCenters[index];
@@ -1257,7 +1432,9 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
       y: round(printCenterPoint.y),
     };
     const printRadius = round(printTableRadius);
-    const seatDots = buildSeatDots(table, printCenter, transform, tableGeometry);
+    const sourceGeometry = buildSourceTableGeometry(table, tableGeometry);
+    const printGeometry = buildPrintTableGeometry(sourceGeometry, printCenter, transform);
+    const seatDots = buildSeatDots(table, printCenter, transform, tableGeometry, sourceGeometry);
     const seatLabels = buildCompactAwareSeatLabels(
       table,
       seatDots,
@@ -1270,6 +1447,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     return {
       id: table.id,
       label: table.label,
+      type: table.type,
       originalIndex: table.originalIndex,
       positionSource: table.positionSource,
       usedDefaultPosition: table.usedDefaultPosition,
@@ -1288,6 +1466,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
         seatOrbitRadius: round(printSpacingRadius),
         diameter: round(printRadius * 2),
       },
+      printGeometry,
       relativePositionSignature: buildRelativePositionSignature(
         table.sourceCenter,
         printCenter,
@@ -1337,6 +1516,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
       y: round(printCentroid.y),
     },
     tables,
+    venueElements,
     warnings: [],
   };
 

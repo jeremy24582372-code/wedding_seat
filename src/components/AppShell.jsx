@@ -107,7 +107,7 @@ export default function AppShell({
                 className="app-shell__donate-popover"
                 role="dialog"
                 aria-modal="false"
-                aria-label="自願贊助"
+                aria-label="支持開發者"
               >
                 <DonatePanel onRequestClose={() => {
                   setDonateOpen(false);

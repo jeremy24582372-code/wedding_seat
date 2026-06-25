@@ -122,6 +122,73 @@ function renderHeader(meta) {
 }
 
 
+function shapePoints(points = []) {
+  return points.map(point => formatNumber(point.x) + ',' + formatNumber(point.y)).join(' ');
+}
+
+function renderShape(shape, className, extraAttrs = '') {
+  if (!shape) return '';
+  const attrs = extraAttrs ? ' ' + extraAttrs : '';
+
+  if (shape.kind === 'circle') {
+    return '<circle class="' + className + '" cx="' + formatNumber(shape.cx) + '" cy="' + formatNumber(shape.cy) + '" r="' + formatNumber(shape.r) + '"' + attrs + '/>';
+  }
+
+  if (shape.kind === 'ellipse') {
+    return '<ellipse class="' + className + '" cx="' + formatNumber(shape.cx) + '" cy="' + formatNumber(shape.cy) + '" rx="' + formatNumber(shape.rx) + '" ry="' + formatNumber(shape.ry) + '"' + attrs + '/>';
+  }
+
+  if (shape.kind === 'rect') {
+    return '<rect class="' + className + '" x="' + formatNumber(shape.x) + '" y="' + formatNumber(shape.y) + '" width="' + formatNumber(shape.width) + '" height="' + formatNumber(shape.height) + '" rx="' + formatNumber(shape.rx ?? 0) + '" ry="' + formatNumber(shape.rx ?? 0) + '"' + attrs + '/>';
+  }
+
+  return '<polygon class="' + className + '" points="' + attr(shapePoints(shape.points)) + '"' + attrs + '/>';
+}
+
+function displayVenueLabel(label) {
+  const normalized = String(label ?? '').trim() || '場地元素';
+  return normalized.length > 8 ? normalized.slice(0, 8) + '...' : normalized;
+}
+
+function renderVenueElement(element) {
+  const box = element.printBox;
+  if (!box) return '';
+
+  const isPillar = element.type === 'pillar';
+  const rotation = Number(element.rotation ?? 0);
+  const transform = rotation
+    ? ' transform="rotate(' + formatNumber(rotation) + ' ' + formatNumber(box.centerX) + ' ' + formatNumber(box.centerY) + ')"'
+    : '';
+  const shape = isPillar
+    ? {
+      kind: 'ellipse',
+      cx: box.centerX,
+      cy: box.centerY,
+      rx: box.width / 2,
+      ry: box.height / 2,
+    }
+    : {
+      kind: 'rect',
+      x: box.x,
+      y: box.y,
+      width: box.width,
+      height: box.height,
+      rx: Math.min(3.4, Math.max(1.1, Math.min(box.width, box.height) * 0.16)),
+    };
+
+  return [
+    '',
+    '    <g class="wfp-design-venue-element wfp-design-venue-element--' + attr(element.type) + '"',
+    '      data-venue-id="' + attr(element.id) + '"',
+    '      data-venue-type="' + attr(element.type) + '"',
+    '      data-source-x="' + formatNumber(element.sourceBox?.x) + '"',
+    '      data-source-y="' + formatNumber(element.sourceBox?.y) + '"' + transform + '>',
+    '      ' + renderShape(shape, 'wfp-design-venue-shape'),
+    '      <text class="wfp-design-venue-label" x="' + formatNumber(box.centerX) + '" y="' + formatNumber(box.centerY) + '">' + attr(displayVenueLabel(element.label)) + '</text>',
+    '    </g>',
+  ].join('\n');
+}
+
 function renderSeatDot(dot) {
   const visual = dot.categoryVisual ?? {};
   const className = dot.isEmpty
@@ -274,17 +341,26 @@ function renderTableCore(table, variant, showTableOccupancy) {
   const { centerX, centerY, radius } = table.printPosition;
   const coreRadius = Math.max(3.2, radius * 0.48);
   const labelY = showTableOccupancy ? centerY - coreRadius * 0.33 : centerY;
+  const geometry = table.printGeometry ?? {};
+  const orbitShape = geometry.orbit ?? { kind: 'circle', cx: centerX, cy: centerY, r: radius * 0.72 };
+  const surfaceShape = geometry.surface ?? { kind: 'circle', cx: centerX, cy: centerY, r: coreRadius };
+  const accents = (geometry.accents ?? [])
+    .map(shape => renderShape(shape, 'wfp-design-table-accent', 'aria-hidden="true"'))
+    .join('');
   const count = showTableOccupancy
-    ? `<text class="wfp-design-table-count" x="${formatNumber(centerX)}" y="${formatNumber(centerY + coreRadius * 0.44)}">${table.occupancy} / ${table.capacity}</text>`
+    ? '<text class="wfp-design-table-count" x="' + formatNumber(centerX) + '" y="' + formatNumber(centerY + coreRadius * 0.44) + '">' + table.occupancy + ' / ' + table.capacity + '</text>'
     : '';
 
-  return `
-    <g class="wfp-design-table-core wfp-design-table-core--${variant}">
-      <circle class="wfp-design-table-orbit" cx="${formatNumber(centerX)}" cy="${formatNumber(centerY)}" r="${formatNumber(radius * 0.72)}"/>
-      <circle class="wfp-design-table-center" cx="${formatNumber(centerX)}" cy="${formatNumber(centerY)}" r="${formatNumber(coreRadius)}"/>
-      <text class="wfp-design-table-label" x="${formatNumber(centerX)}" y="${formatNumber(labelY)}">${attr(displayTableLabel(table.label))}</text>
-      ${count}
-    </g>`;
+  return [
+    '',
+    '    <g class="wfp-design-table-core wfp-design-table-core--' + variant + '">',
+    '      ' + renderShape(orbitShape, 'wfp-design-table-orbit', 'aria-hidden="true"'),
+    '      ' + renderShape(surfaceShape, 'wfp-design-table-center'),
+    '      ' + accents,
+    '      <text class="wfp-design-table-label" x="' + formatNumber(centerX) + '" y="' + formatNumber(labelY) + '">' + attr(displayTableLabel(table.label)) + '</text>',
+    '      ' + count,
+    '    </g>',
+  ].join('\n');
 }
 
 function renderTable(table, hasExplicitMainTable, showTableOccupancy) {
@@ -293,9 +369,10 @@ function renderTable(table, hasExplicitMainTable, showTableOccupancy) {
   const dots = table.seatDots.map(renderSeatDot).join('');
   const labels = table.seatLabels.map(label => renderSeatLabel(label, variant)).join('');
   return `
-    <g class="wfp-design-table wfp-design-table--${variant}"
+    <g class="wfp-design-table wfp-design-table--${variant} wfp-design-table--type-${attr(table.type)}"
       data-table-id="${attr(table.id)}"
       data-table-label="${attr(table.label)}"
+      data-table-type="${attr(table.type)}"
       data-position-source="${attr(table.positionSource)}">
       ${dots}
       ${connectors}
@@ -398,6 +475,27 @@ function renderStyles() {
         stroke-dasharray: 1.2 2.4;
         opacity: 0.08;
       }
+      .wfp-design-venue-element {
+        opacity: 0.86;
+      }
+      .wfp-design-venue-shape {
+        fill: oklch(96.5% 0.018 82 / 0.64);
+        stroke: var(--wfp-gold-hairline);
+        stroke-width: 0.38;
+        filter: url(#wfp-design-soft-shadow);
+      }
+      .wfp-design-venue-element--pillar .wfp-design-venue-shape {
+        fill: oklch(94.5% 0.006 82 / 0.72);
+        stroke-dasharray: 0.9 0.75;
+      }
+      .wfp-design-venue-label {
+        fill: var(--wfp-muted-ink);
+        font-family: var(--wfp-font-zh);
+        font-size: 2.8px;
+        font-weight: 700;
+        text-anchor: middle;
+        dominant-baseline: central;
+      }
       .wfp-design-table-orbit {
         fill: none;
         stroke: var(--wfp-gold-hairline);
@@ -414,6 +512,18 @@ function renderStyles() {
       .wfp-design-table--regular .wfp-design-table-center {
         fill: oklch(99% 0.008 82 / 0.86);
         stroke-width: 0.48;
+      }
+      .wfp-design-table-accent {
+        fill: none;
+        stroke: var(--wfp-gold-hairline);
+        stroke-width: 0.28;
+        opacity: 0.58;
+      }
+      .wfp-design-table--type-long .wfp-design-table-center,
+      .wfp-design-table--type-square .wfp-design-table-center,
+      .wfp-design-table--type-oval .wfp-design-table-center,
+      .wfp-design-table--type-custom .wfp-design-table-center {
+        fill: oklch(99% 0.01 82 / 0.9);
       }
       .wfp-design-table-label {
         fill: var(--wfp-brown-ink);
@@ -604,6 +714,7 @@ export function buildWeddingFloorDesignSvg(model, options = {}) {
       width="${formatNumber(contentFrame.width)}"
       height="${formatNumber(contentFrame.height)}"/>
     <g class="wfp-design-floor" data-layout-signature="${attr(model.layoutSignature)}">
+      ${(model.venueElements ?? []).map(renderVenueElement).join('')}
       ${model.tables.map(table => renderTable(table, hasExplicitMainTable, showTableOccupancy)).join('')}
     </g>
     ${renderLegend(legendItems)}

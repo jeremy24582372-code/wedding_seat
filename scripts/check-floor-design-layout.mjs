@@ -17,12 +17,13 @@ function makeGuest(id, name, category, tableId = null) {
   };
 }
 
-function makeTable(id, label, guestIds = []) {
+function makeTable(id, label, guestIds = [], type = 'round') {
   return {
     id,
     label,
     seats: 10,
     guestIds,
+    type,
   };
 }
 
@@ -30,6 +31,13 @@ function distance(a, b, prefix) {
   return Math.hypot(
     a[`${prefix}Position`].centerX - b[`${prefix}Position`].centerX,
     a[`${prefix}Position`].centerY - b[`${prefix}Position`].centerY
+  );
+}
+
+function assertAlmostEqual(actual, expected, message) {
+  assert.ok(
+    Math.abs(actual - expected) <= 0.001,
+    message + ': expected ' + expected + ', got ' + actual
   );
 }
 
@@ -174,9 +182,9 @@ function checkStoredPositionsRemainSourceOfTruth() {
   assertAllPairScaleFactorsMatch(model, 'stored position model');
   assertAllPairVectorsUseUniformTransform(model, 'stored position model');
   assertTablesInsideContentFrame(model);
-  assert.match(model.layoutSignature, /floor-design-layout-v8/);
+  assert.match(model.layoutSignature, /floor-design-layout-v9/);
   assert.match(model.layoutSignature, /mode:source-position/);
-  assert.match(model.layoutSignature, /t10@stored/);
+  assert.match(model.layoutSignature, /t10@round@stored/);
 }
 
 function checkDefaultSourcePositionPreservesIrregularVectors() {
@@ -623,6 +631,96 @@ function checkAutoSpacingPreservesCanvasTopology() {
   assertTablesInsideContentFrame(spacious);
 }
 
+function checkVenueElementsStayCanvasAnchoredDuringAlignedSpacing() {
+  const state = {
+    guests: [],
+    tables: [
+      makeTable('left', '2桌'),
+      makeTable('right', '3桌'),
+    ],
+    tablePositions: {
+      left: { x: 700, y: 900 },
+      right: { x: 900, y: 900 },
+    },
+    venueElements: [
+      { id: 'entry', type: 'rectangle', label: '入口', x: 500, y: 760, width: 140, height: 70 },
+      { id: 'pillar-a', type: 'pillar', label: '圓柱', x: 1160, y: 1040, width: 90, height: 90 },
+    ],
+    unassignedGuestIds: [],
+    partyRows: [],
+  };
+  const tight = buildFloorDesignLayoutModel(state, {
+    layoutMode: 'aligned-grid',
+    minHorizontalTableGapMm: 0,
+    minVerticalTableGapMm: 0,
+  });
+  const spacious = buildFloorDesignLayoutModel(state, {
+    layoutMode: 'aligned-grid',
+    minHorizontalTableGapMm: 18,
+    minVerticalTableGapMm: 0,
+  });
+
+  assert.equal(tight.venueElements.length, 2);
+  assert.deepEqual(
+    spacious.venueElements.map(element => element.sourceBox),
+    tight.venueElements.map(element => element.sourceBox),
+    'Export spacing must not rewrite venue object source canvas boxes'
+  );
+  assert.deepEqual(
+    spacious.venueElements.map(element => element.printBox),
+    tight.venueElements.map(element => element.printBox),
+    'According-to-settings spacing must not move venue objects with table gap expansion'
+  );
+  assert.notDeepEqual(
+    spacious.tables.map(table => table.printPosition),
+    tight.tables.map(table => table.printPosition),
+    'The fixture must still prove table centers move when export spacing changes'
+  );
+  assert.notEqual(
+    spacious.layoutSignature,
+    tight.layoutSignature,
+    'Venue-stable aligned spacing must still produce a distinct layout signature for the moved tables'
+  );
+}
+
+function checkTableTypesProduceDistinctGeometry() {
+  const types = ['round', 'long', 'square', 'oval', 'head', 'custom'];
+  const model = buildFloorDesignLayoutModel({
+    guests: [],
+    tables: types.map((type, index) => makeTable('t-' + type, String(index + 1) + '桌', [], type)),
+    tablePositions: Object.fromEntries(types.map((type, index) => [
+      't-' + type,
+      { x: 180 + index * 250, y: 820 + (index % 2) * 320 },
+    ])),
+    unassignedGuestIds: [],
+    partyRows: [],
+  }, { autoSpacing: false });
+  const byType = Object.fromEntries(model.tables.map(table => [table.type, table]));
+
+  assert.equal(byType.round.printGeometry.surface.kind, 'circle');
+  assert.equal(byType.long.printGeometry.surface.kind, 'rect');
+  assert.ok(
+    byType.long.printGeometry.surface.width > byType.long.printGeometry.surface.height,
+    'Long tables must export a wide rectangular center instead of a circle'
+  );
+  assert.equal(byType.square.printGeometry.surface.kind, 'rect');
+  assertAlmostEqual(
+    byType.square.printGeometry.surface.width,
+    byType.square.printGeometry.surface.height,
+    'Square tables must export a square center'
+  );
+  assert.equal(byType.oval.printGeometry.surface.kind, 'ellipse');
+  assert.ok(
+    byType.oval.printGeometry.surface.rx > byType.oval.printGeometry.surface.ry,
+    'Oval tables must export a horizontally stretched ellipse'
+  );
+  assert.equal(byType.head.printGeometry.surface.kind, 'ellipse');
+  assert.equal(byType.head.printGeometry.accents.length, 1, 'Head table geometry must keep its accent layer');
+  assert.equal(byType.custom.printGeometry.surface.kind, 'polygon');
+  assert.equal(byType.custom.printGeometry.surface.points.length, 6, 'Custom tables must export their polygon geometry');
+  assert.ok(model.layoutSignature.includes('t-long@long@'), 'Layout signature must include table type changes');
+}
+
 function checkEmptyStateDoesNotCrash() {
   const model = buildFloorDesignLayoutModel({
     guests: [],
@@ -648,6 +746,8 @@ checkOneTableUsesRegularLabelsWithoutExplicitMain();
 checkAxisSpacingPreservesRowsAndColumns();
 checkCenterAisleStaysEightMmWider();
 checkAutoSpacingPreservesCanvasTopology();
+checkVenueElementsStayCanvasAnchoredDuringAlignedSpacing();
+checkTableTypesProduceDistinctGeometry();
 checkEmptyStateDoesNotCrash();
 
 console.log('Floor design source-position layout checks passed');

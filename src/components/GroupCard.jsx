@@ -1,22 +1,11 @@
 import { useMemo, useState } from 'react';
 import { getCategoryVisual } from '../utils/constants';
 import {
-  GROUP_COLORS,
-  GROUP_ICONS,
   GROUP_PREFERENCES,
   getGroupPreferenceLabel,
 } from '../utils/guestGroups';
 import GroupMemberPicker from './GroupMemberPicker';
 import LockBadge from './LockBadge';
-
-const ICON_LABELS = {
-  family: '家人',
-  friends: '朋友',
-  work: '同事',
-  vip: '貴賓',
-  meal: '餐飲',
-  custom: '自訂',
-};
 
 const STATUS_LABELS = {
   complete: '已完整安排',
@@ -24,6 +13,142 @@ const STATUS_LABELS = {
   split: '已拆桌',
   violation: '規則待修正',
 };
+
+function formatGuestTableLabel(guest, tableById) {
+  return guest.tableId ? tableById.get(guest.tableId)?.label ?? '未知桌次' : '未分配';
+}
+
+function AvoidSameTableGuestPicker({
+  allGuests,
+  currentGuestIds,
+  selectedGuestIds,
+  tableById,
+  onChange,
+}) {
+  const [search, setSearch] = useState('');
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+
+  const eligibleGuests = useMemo(() => {
+    const currentIds = new Set(currentGuestIds ?? []);
+    return (allGuests ?? []).filter(guest => !currentIds.has(guest.id));
+  }, [allGuests, currentGuestIds]);
+
+  const availableGuests = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return eligibleGuests
+      .filter(guest => {
+        if (!query) return true;
+        const tableLabel = formatGuestTableLabel(guest, tableById);
+        return `${guest.name} ${guest.category} ${guest.diet ?? ''} ${tableLabel}`.toLowerCase().includes(query);
+      })
+      .slice(0, 40);
+  }, [eligibleGuests, search, tableById]);
+
+  const eligibleGuestIds = useMemo(
+    () => new Set(eligibleGuests.map(guest => guest.id)),
+    [eligibleGuests]
+  );
+  const selectedValues = (selectedGuestIds ?? []).filter(guestId => eligibleGuestIds.has(guestId));
+  const selectedValueSet = new Set(selectedValues);
+  const hasEligibleGuests = eligibleGuests.length > 0;
+
+  const commitSelection = (nextGuestIds) => {
+    onChange(Array.from(new Set(
+      nextGuestIds.filter(guestId => eligibleGuestIds.has(guestId))
+    )));
+  };
+
+  const toggleGuest = (guestId, checked) => {
+    if (!checked) {
+      commitSelection(selectedValues.filter(id => id !== guestId));
+      return;
+    }
+    commitSelection([...selectedValues, guestId]);
+  };
+
+  const selectVisibleGuests = () => {
+    commitSelection([
+      ...selectedValues,
+      ...availableGuests.map(guest => guest.id),
+    ]);
+  };
+
+  const closeOnOutsideBlur = (event) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+      setDropdownOpen(false);
+    }
+  };
+
+  return (
+    <div className="group-card__avoid-picker" aria-label="避免同桌賓客">
+      <div className="group-card__add-member-fields">
+        <label>
+          <span>搜尋避免同桌賓客</span>
+          <input
+            type="search"
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+            placeholder="姓名、分類、桌次或飲食"
+          />
+        </label>
+        <div className="group-card__member-menu-field">
+          <span>避免同桌賓客</span>
+          <div className="group-card__member-menu" onBlur={closeOnOutsideBlur}>
+            <button
+              type="button"
+              className="group-card__member-menu-trigger"
+              onClick={() => setDropdownOpen(open => !open)}
+              disabled={!hasEligibleGuests}
+              aria-expanded={dropdownOpen}
+              aria-haspopup="true"
+            >
+              <span>{selectedValues.length > 0 ? `已選 ${selectedValues.length} 位` : '選擇要避免同桌的賓客'}</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+            {dropdownOpen ? (
+              <div className="group-card__member-menu-popover">
+                <div className="group-card__member-menu-actions">
+                  <button type="button" onClick={selectVisibleGuests} disabled={availableGuests.length === 0}>
+                    全選顯示
+                  </button>
+                  <button type="button" onClick={() => commitSelection([])} disabled={selectedValues.length === 0}>
+                    清除
+                  </button>
+                </div>
+                <div className="group-card__member-checklist">
+                  {availableGuests.length > 0 ? availableGuests.map(guest => (
+                    <label className="group-card__member-check-option" key={guest.id}>
+                      <input
+                        type="checkbox"
+                        checked={selectedValueSet.has(guest.id)}
+                        onChange={event => toggleGuest(guest.id, event.target.checked)}
+                      />
+                      <span className="group-card__member-check-text">
+                        <strong>{guest.name}</strong>
+                        <small>
+                          {guest.category} · {formatGuestTableLabel(guest, tableById)}
+                        </small>
+                      </span>
+                    </label>
+                  )) : (
+                    <small className="group-card__member-menu-empty">
+                      {hasEligibleGuests ? '沒有符合搜尋的賓客。' : '目前沒有其他可設定的賓客。'}
+                    </small>
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+      <small className="group-card__avoid-summary">
+        {selectedValues.length > 0
+          ? `已設定 ${selectedValues.length} 位；自動排座會避免與本群組同桌。`
+          : '未設定避免同桌賓客。'}
+      </small>
+    </div>
+  );
+}
 
 export default function GroupCard({
   group,
@@ -47,12 +172,11 @@ export default function GroupCard({
   );
   const lockedCount = members.filter(guest => lockedAssignments?.[guest.id]).length;
   const tableLabels = Array.from(new Set(
-    members.map(guest => guest.tableId ? tableById.get(guest.tableId)?.label : '未分配')
+    members.map(guest => formatGuestTableLabel(guest, tableById))
   )).filter(Boolean);
-  const groupColor = group.color ?? GROUP_COLORS[0];
-  const groupIcon = group.icon ?? 'custom';
   const allowSplit = group.allowSplit !== false;
   const status = stats?.status ?? 'partial';
+  const priority = group.priority ?? 50;
 
   const commitName = (value) => {
     const trimmed = value.trim();
@@ -61,11 +185,6 @@ export default function GroupCard({
 
   const commitNotes = (value) => {
     if (value !== (group.notes ?? '')) onUpdateGroup(group.id, { notes: value });
-  };
-
-  const commitZone = (field, value) => {
-    const nextValue = value.trim();
-    if (nextValue !== (group[field] ?? '')) onUpdateGroup(group.id, { [field]: nextValue });
   };
 
   const updateNumber = (field, value, fallback) => {
@@ -91,12 +210,10 @@ export default function GroupCard({
         group.locked ? 'group-card--locked' : '',
         stats?.violatesRule ? 'group-card--violation' : '',
       ].filter(Boolean).join(' ')}
-      style={{ '--group-color': groupColor }}
     >
       <header className="group-card__header">
         <div className="group-card__title-block">
           <div className="group-card__title-row">
-            <span className="group-card__icon" aria-hidden="true">{ICON_LABELS[groupIcon]?.slice(0, 1) ?? '群'}</span>
             <input
               key={group.id + ':name:' + group.name}
               className="group-card__name"
@@ -112,7 +229,10 @@ export default function GroupCard({
               aria-label="群組名稱"
             />
           </div>
-          <span>{members.length} 位 · {getGroupPreferenceLabel(group.preference)} · 優先權 {group.priority ?? 50}</span>
+          <div className="group-card__title-meta">
+            <span>{members.length} 位 · {getGroupPreferenceLabel(group.preference)}</span>
+            <span className="group-card__priority-hint">優先權 {priority}，數值越大越先處理</span>
+          </div>
         </div>
         <div className="group-card__header-actions">
           <LockBadge locked={group.locked} />
@@ -161,23 +281,12 @@ export default function GroupCard({
           </select>
         </label>
         <label>
-          <span>圖示</span>
-          <select
-            value={groupIcon}
-            onChange={event => onUpdateGroup(group.id, { icon: event.target.value })}
-          >
-            {GROUP_ICONS.map(icon => (
-              <option key={icon} value={icon}>{ICON_LABELS[icon] ?? icon}</option>
-            ))}
-          </select>
-        </label>
-        <label>
           <span>優先權</span>
           <input
             type="number"
-            min="1"
-            max="99"
-            value={group.priority ?? 50}
+            min="0"
+            max="100"
+            value={priority}
             onChange={event => updateNumber('priority', event.target.value, 50)}
           />
         </label>
@@ -205,43 +314,19 @@ export default function GroupCard({
           <span>目前桌次</span>
           <strong>{tableLabels.length > 0 ? tableLabels.join('、') : '未分配'}</strong>
         </div>
-        <label>
-          <span>偏好區域</span>
-          <input
-            key={group.id + ':preferred:' + (group.preferredZone ?? '')}
-            defaultValue={group.preferredZone ?? ''}
-            onBlur={event => commitZone('preferredZone', event.currentTarget.value)}
-            placeholder="例如靠入口左側、靠近長輩桌"
-          />
-        </label>
-        <label>
-          <span>避免區域</span>
-          <input
-            key={group.id + ':avoided:' + (group.avoidedZone ?? '')}
-            defaultValue={group.avoidedZone ?? ''}
-            onBlur={event => commitZone('avoidedZone', event.currentTarget.value)}
-            placeholder="例如音響旁、出入口"
-          />
-        </label>
         <div className="group-card__table-state">
           <span>鎖定</span>
           <strong>{lockedCount}/{members.length}</strong>
         </div>
       </div>
 
-      <div className="group-card__swatches" aria-label="群組顏色">
-        {GROUP_COLORS.map(color => (
-          <button
-            key={color}
-            type="button"
-            className={color === groupColor ? 'group-card__swatch group-card__swatch--active' : 'group-card__swatch'}
-            style={{ '--swatch-color': color }}
-            onClick={() => onUpdateGroup(group.id, { color })}
-            aria-label={'設定群組顏色 ' + color}
-            aria-pressed={color === groupColor}
-          />
-        ))}
-      </div>
+      <AvoidSameTableGuestPicker
+        allGuests={allGuests}
+        currentGuestIds={group.guestIds}
+        selectedGuestIds={group.avoidSameTableGuestIds ?? []}
+        tableById={tableById}
+        onChange={avoidSameTableGuestIds => onUpdateGroup(group.id, { avoidSameTableGuestIds })}
+      />
 
       <div className="group-card__members">
         {members.map(guest => {
@@ -256,7 +341,7 @@ export default function GroupCard({
               />
               <div>
                 <strong>{guest.name}</strong>
-                <small>{visual.label} · {guest.tableId ? tableById.get(guest.tableId)?.label : '未分配'}</small>
+                <small>{visual.label} · {formatGuestTableLabel(guest, tableById)}</small>
               </div>
               <LockBadge locked={locked} compact />
               <button type="button" onClick={() => onToggleGuestLock(guest.id, !locked)}>

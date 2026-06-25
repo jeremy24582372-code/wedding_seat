@@ -120,6 +120,7 @@
 .group-manager__create input,
 .group-manager__create select,
 .group-card__add-member input,
+.group-card__avoid-picker input,
 .group-card__add-member select,
 .group-card__meta input,
 .group-card__meta select,
@@ -219,28 +220,28 @@
 
 .group-card__title-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   align-items: center;
   min-width: 0;
-}
-
-.group-card__icon {
-  width: 34px;
-  height: 34px;
-  display: inline-grid;
-  place-items: center;
-  border-radius: var(--radius-sm);
-  background: color-mix(in oklch, var(--group-color), white 72%);
-  color: color-mix(in oklch, var(--group-color), black 18%);
-  font-size: var(--text-sm);
-  font-weight: 850;
 }
 
 .group-card__title-block span {
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   font-weight: 650;
+}
+
+.group-card__title-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.group-card__title-block .group-card__priority-hint {
+  color: var(--color-accent);
 }
 
 .group-card__name {
@@ -291,9 +292,9 @@
   gap: var(--space-2);
   margin-bottom: var(--space-4);
   padding: var(--space-3);
-  border: 1px solid color-mix(in oklch, var(--group-color), var(--color-border) 68%);
+  border: 1px solid color-mix(in oklch, var(--color-accent), var(--color-border) 68%);
   border-radius: var(--radius-sm);
-  background: color-mix(in oklch, var(--group-color), var(--color-bg-card) 88%);
+  background: color-mix(in oklch, var(--color-accent), var(--color-bg-card) 88%);
 }
 
 .group-card__rule-status--violation {
@@ -341,30 +342,9 @@
   width: 18px;
   min-height: 18px;
   padding: 0;
-  accent-color: var(--group-color);
+  accent-color: var(--color-accent);
 }
 
-.group-card__swatches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: calc(var(--space-2) * -1) 0 var(--space-4);
-}
-
-.group-card__swatch {
-  width: 28px;
-  height: 28px;
-  border: 2px solid transparent;
-  border-radius: var(--radius-full);
-  background: var(--swatch-color);
-  box-shadow: inset 0 0 0 1px oklch(100% 0 0 / 0.62);
-  cursor: pointer;
-}
-
-.group-card__swatch--active {
-  border-color: var(--color-text-primary);
-  box-shadow: 0 0 0 2px color-mix(in oklch, var(--swatch-color), white 55%);
-}
 
 .group-card__table-state {
   display: grid;
@@ -410,6 +390,23 @@
   background: color-mix(in oklch, var(--color-bg-card), var(--color-accent-dim) 18%);
 }
 
+
+.group-card__avoid-picker {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklch, var(--color-bg-card), var(--color-accent-dim) 10%);
+}
+
+.group-card__avoid-summary {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
 .group-card__add-member-fields {
   display: grid;
   grid-template-columns: minmax(180px, 0.75fr) minmax(240px, 1fr);
@@ -417,7 +414,8 @@
   min-width: 0;
 }
 
-.group-card__add-member label {
+.group-card__add-member label,
+.group-card__avoid-picker label {
   display: grid;
   gap: var(--space-2);
   min-width: 0;
@@ -522,7 +520,9 @@
 }
 
 .group-card__add-member span,
-.group-card__add-member small {
+.group-card__add-member small,
+.group-card__avoid-picker span,
+.group-card__avoid-picker small {
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   font-weight: 700;
@@ -538,7 +538,8 @@
   font-weight: 650;
 }
 
-.group-card__add-member button {
+.group-card__add-member button,
+.group-card__avoid-picker button {
   min-height: 40px;
   padding: 0 var(--space-4);
   border: 1px solid var(--color-border);
@@ -555,13 +556,15 @@
   font-size: var(--text-xs);
 }
 
-.group-card__add-member button:hover:not(:disabled) {
+.group-card__add-member button:hover:not(:disabled),
+.group-card__avoid-picker button:hover:not(:disabled) {
   border-color: var(--color-accent);
   color: var(--color-text-primary);
   background: var(--color-bg-card-hover);
 }
 
-.group-card__add-member button:disabled {
+.group-card__add-member button:disabled,
+.group-card__avoid-picker button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -584,6 +587,7 @@
   .group-card__meta--advanced,
   .group-card__rule-status,
   .group-card__add-member,
+  .group-card__avoid-picker,
   .group-card__add-member-fields {
     grid-template-columns: 1fr;
   }

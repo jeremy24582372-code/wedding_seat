@@ -12,18 +12,28 @@ import {
   normalizeTableType,
 } from '../utils/constants';
 import { buildTableGeometry } from '../utils/tableGeometry';
+import {
+  MAX_TABLE_CUSTOM_SHAPE_POINTS,
+  MIN_TABLE_CUSTOM_SHAPE_POINTS,
+  createDefaultTableCustomShape,
+  insertTableCustomShapePoint,
+  normalizeTableCustomShape,
+  removeTableCustomShapePoint,
+  updateTableCustomShapePoint,
+} from '../utils/tableCustomShape';
 import LockBadge from './LockBadge';
 
 
 // ── Per-seat droppable slot ──────────────────────────────────────
 // SeatSlot needs its own confirm state, so we isolate it.
-function SeatSlot({ tableId, seatIndex, guest, locked, onMoveOut, onEdit, onDelete, cx, cy, seatR }) {
+function SeatSlot({ tableId, seatIndex, guest, locked, disabled = false, onMoveOut, onEdit, onDelete, cx, cy, seatR }) {
   const isEmpty = !guest;
   // Always register as droppable (even occupied) so dnd-kit tracks it;
   // actual accept/reject logic is in handleDragEnd via elementFromPoint.
   const { setNodeRef: setDroppableNodeRef, isOver } = useDroppable({
     id: `${tableId}:seat:${seatIndex}`,
     data: { tableId, seatIndex, isEmpty }, // isEmpty passed for accurate drop validation
+    disabled,
   });
   const {
     attributes,
@@ -34,10 +44,10 @@ function SeatSlot({ tableId, seatIndex, guest, locked, onMoveOut, onEdit, onDele
   } = useDraggable({
     id: guest?.id ?? `${tableId}:seat:${seatIndex}:empty`,
     data: { guestId: guest?.id ?? null, tableId, seatIndex },
-    disabled: isEmpty,
+    disabled: isEmpty || disabled,
   });
-  const draggableListeners = listeners ?? {};
-  const draggableAttributes = attributes ?? {};
+  const draggableListeners = disabled ? {} : listeners ?? {};
+  const draggableAttributes = disabled ? {} : attributes ?? {};
   const setNodeRef = (node) => {
     setDroppableNodeRef(node);
     setDraggableNodeRef(node);
@@ -74,6 +84,7 @@ function SeatSlot({ tableId, seatIndex, guest, locked, onMoveOut, onEdit, onDele
     'data-table-id':  tableId,
     'data-seat-index': String(seatIndex),
     'data-seat-empty': isEmpty ? 'true' : 'false',
+    'data-seat-disabled': disabled ? 'true' : 'false',
   };
 
   // ── Seat-level delete confirm state ──
@@ -85,6 +96,7 @@ function SeatSlot({ tableId, seatIndex, guest, locked, onMoveOut, onEdit, onDele
   const handleSeatDeleteClick = (e) => {
     e.stopPropagation();
     e.preventDefault();
+    if (disabled || !guest) return;
     if (!pendingDelete) {
       setPendingDelete(true);
       clearTimeout(resetTimer.current);
@@ -100,9 +112,10 @@ function SeatSlot({ tableId, seatIndex, guest, locked, onMoveOut, onEdit, onDele
     return (
       <div
         ref={setNodeRef}
-        className={`table-zone__seat table-zone__seat--empty${isOver ? ' table-zone__seat--over' : ''}`}
+        className={`table-zone__seat table-zone__seat--empty${isOver ? ' table-zone__seat--over' : ''}${disabled ? ' table-zone__seat--disabled' : ''}`}
         style={style}
-        aria-label={`座位 ${seatIndex + 1}（空）`}
+        aria-label={`座位 ${seatIndex + 1}${disabled ? '（桌型編輯中）' : '（空）'}`}
+        aria-disabled={disabled ? 'true' : undefined}
         {...dataAttrs}
       >
         <span className="table-zone__seat-num" style={{ pointerEvents: 'none' }}>{seatIndex + 1}</span>
@@ -111,7 +124,7 @@ function SeatSlot({ tableId, seatIndex, guest, locked, onMoveOut, onEdit, onDele
   }
 
   const handleFilledSeatKeyDown = (e) => {
-    if (e.target !== e.currentTarget) return;
+    if (disabled || e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       onMoveOut(guest.id);
@@ -128,17 +141,19 @@ function SeatSlot({ tableId, seatIndex, guest, locked, onMoveOut, onEdit, onDele
         guest.partyId ? 'table-zone__seat--party' : '',
         guest.partyRole === 'companion' ? 'table-zone__seat--companion' : '',
         locked ? 'table-zone__seat--locked' : '',
+        disabled ? 'table-zone__seat--disabled' : '',
         isDragging ? 'table-zone__seat--dragging' : '',
       ].filter(Boolean).join(' ')}
       style={style}
       {...draggableListeners}
       {...draggableAttributes}
-      onClick={() => onMoveOut(guest.id)}
-      title={`${guest.name}（${categoryVisual.label}）${partyLabel ? '\n' + partyLabel : ''}${guest.diet ? '\n飲食: ' + guest.diet : ''}\n點擊移回未分配`}
-      aria-label={`${guest.name}，${partyLabel || categoryVisual.label}，點擊移回未分配`}
+      onClick={disabled ? undefined : () => onMoveOut(guest.id)}
+      title={`${guest.name}（${categoryVisual.label}）${partyLabel ? '\n' + partyLabel : ''}${guest.diet ? '\n飲食: ' + guest.diet : ''}${disabled ? '\n桌型編輯中' : '\n點擊移回未分配'}`}
+      aria-label={disabled ? `${guest.name}，桌型編輯中` : `${guest.name}，${partyLabel || categoryVisual.label}，點擊移回未分配`}
+      aria-disabled={disabled ? 'true' : undefined}
       {...dataAttrs}
-      role="button"
-      tabIndex={0}
+      role={disabled ? undefined : 'button'}
+      tabIndex={disabled ? -1 : 0}
       onKeyDown={handleFilledSeatKeyDown}
     >
       <span className="table-zone__seat-name" style={{ pointerEvents: 'none' }}>{guest.name}</span>
@@ -152,7 +167,7 @@ function SeatSlot({ tableId, seatIndex, guest, locked, onMoveOut, onEdit, onDele
       </span>
 
       {/* Seat action overlay: edit + delete */}
-      {(onEdit || onDelete) && (
+      {!disabled && (onEdit || onDelete) && (
         <span className="table-zone__seat-actions">
           {onEdit && (
             <span
@@ -199,29 +214,37 @@ export default function TableZone({
   onDelete,
   onUpdateTableSettings,
   tableLocked = false,
-  tableLockVersion = 0,
   isDraggingGuest = false,
 }) {
   const capacity = normalizeTableCapacity(table.seats);
   const tableType = normalizeTableType(table.type);
-  const filledCount = table.guestIds.filter(Boolean).length;
+  const customShape = normalizeTableCustomShape(table.customShape) ?? createDefaultTableCustomShape();
+  const isCustomTable = tableType === 'custom';
+  const canEditCustomShape = isCustomTable && !tableLocked;
+  const filledCount = (table.guestIds ?? []).filter(Boolean).length;
   const isFull      = filledCount >= capacity;
-  const remainingSeats = Math.max(0, capacity - filledCount);
-  const isAlmostFull = remainingSeats > 0 && remainingSeats <= 2;
+  const isAlmostFull = !isFull && capacity - filledCount <= 2;
 
   // Inline rename (double-click on centre label)
   const [editing, setEditing]       = useState(false);
   const [labelDraft, setLabelDraft] = useState(table.label);
   const inputRef = useRef(null);
-  const [pendingRemove, setPendingRemove] = useState(false);
-  const [pendingRemoveLockVersion, setPendingRemoveLockVersion] = useState(null);
-  const removeResetTimer = useRef(null);
+  const articleRef = useRef(null);
+  const [customEditMode, setCustomEditMode] = useState(false);
+  const [selectedCustomPoint, setSelectedCustomPoint] = useState(null);
+  const customDragRef = useRef(null);
 
   useEffect(() => {
     if (editing) inputRef.current?.select();
   }, [editing]);
 
-  useEffect(() => () => clearTimeout(removeResetTimer.current), []);
+  const customEditModeActive = customEditMode && canEditCustomShape;
+
+  useEffect(() => {
+    if (!canEditCustomShape) {
+      customDragRef.current = null;
+    }
+  }, [canEditCustomShape]);
 
   const commitRename = () => {
     setEditing(false);
@@ -235,31 +258,10 @@ export default function TableZone({
     if (e.key === 'Escape') { setLabelDraft(table.label); setEditing(false); }
   };
 
-  const handleRemoveClick = () => {
+  const handleRemoveClick = (event) => {
+    event.stopPropagation();
     if (tableLocked) return;
-
-    if (filledCount === 0) {
-      onRemove(table.id);
-      return;
-    }
-
-    const removeConfirmationActive = pendingRemove && pendingRemoveLockVersion === tableLockVersion;
-
-    if (!removeConfirmationActive) {
-      setPendingRemove(true);
-      setPendingRemoveLockVersion(tableLockVersion);
-      clearTimeout(removeResetTimer.current);
-      removeResetTimer.current = setTimeout(() => {
-        setPendingRemove(false);
-        setPendingRemoveLockVersion(null);
-      }, 4000);
-      return;
-    }
-
-    clearTimeout(removeResetTimer.current);
-    setPendingRemove(false);
-    setPendingRemoveLockVersion(null);
-    onRemove(table.id);
+    onRemove?.(table.id);
   };
 
   // Layout constants
@@ -269,8 +271,15 @@ export default function TableZone({
     centerX: SIZE / 2,
     centerY: SIZE / 2,
     seatRadius: SEAT_R,
+    customShape: table.customShape,
   });
-  const removeConfirmationActive = pendingRemove && !tableLocked && pendingRemoveLockVersion === tableLockVersion;
+  const editableSurfacePoints = isCustomTable && geometry.surface.kind === 'polygon'
+    ? geometry.surface.points
+    : [];
+  const editableSeatPathPoints = isCustomTable && geometry.orbit.kind === 'polygon'
+    ? geometry.orbit.points
+    : [];
+  const customEditorHelpId = `${table.id}-custom-shape-help`;
 
   const handleCapacityChange = (event) => {
     const nextCapacity = normalizeTableCapacity(event.target.value);
@@ -281,20 +290,117 @@ export default function TableZone({
     onUpdateTableSettings?.(table.id, { type: event.target.value });
   };
 
+  const commitCustomShape = (nextShape) => {
+    const normalized = normalizeTableCustomShape(nextShape);
+    if (normalized) onUpdateTableSettings?.(table.id, { customShape: normalized });
+  };
+
+  const getSvgPoint = (event) => {
+    const svg = event.currentTarget.ownerSVGElement ?? event.currentTarget;
+    const rect = svg.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) / Math.max(1, rect.width)) * SIZE,
+      y: ((event.clientY - rect.top) / Math.max(1, rect.height)) * SIZE,
+    };
+  };
+
+  const handleCustomEditToggle = () => {
+    if (!canEditCustomShape) return;
+    setCustomEditMode(active => !active);
+    setSelectedCustomPoint(null);
+    customDragRef.current = null;
+  };
+
+  const handleCustomPointPointerDown = (event, pointIndex) => {
+    if (!canEditCustomShape || !customEditModeActive) return;
+    event.stopPropagation();
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    articleRef.current?.focus({ preventScroll: true });
+    customDragRef.current = { pointerId: event.pointerId, pointIndex };
+    setSelectedCustomPoint(pointIndex);
+  };
+
+  const handleCustomPointPointerMove = (event, pointIndex) => {
+    const activeDrag = customDragRef.current;
+    if (!activeDrag || activeDrag.pointerId !== event.pointerId || activeDrag.pointIndex !== pointIndex) return;
+    event.stopPropagation();
+    event.preventDefault();
+    commitCustomShape(updateTableCustomShapePoint(customShape, pointIndex, getSvgPoint(event)));
+  };
+
+  const handleCustomPointPointerUp = (event) => {
+    const activeDrag = customDragRef.current;
+    if (!activeDrag || activeDrag.pointerId !== event.pointerId) return;
+    event.stopPropagation();
+    event.preventDefault();
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    customDragRef.current = null;
+  };
+
+  const handleCustomPathDoubleClick = (event) => {
+    if (!canEditCustomShape || !customEditModeActive) return;
+    event.stopPropagation();
+    event.preventDefault();
+    const nextShape = insertTableCustomShapePoint(customShape, getSvgPoint(event));
+    commitCustomShape(nextShape);
+    setSelectedCustomPoint(Math.min(nextShape.surface.points.length - 1, selectedCustomPoint ?? 0));
+  };
+
+  const handleCustomEditorKeyDown = (event) => {
+    if (!customEditModeActive) return;
+    if (event.target?.matches?.('input, select, button, textarea')) return;
+
+    if (event.key === 'Escape' || event.key === 'Enter') {
+      event.preventDefault();
+      setCustomEditMode(false);
+      setSelectedCustomPoint(null);
+      customDragRef.current = null;
+      return;
+    }
+
+    if ((event.key === 'Backspace' || event.key === 'Delete') && selectedCustomPoint !== null) {
+      event.preventDefault();
+      const nextShape = removeTableCustomShapePoint(customShape, selectedCustomPoint);
+      commitCustomShape(nextShape);
+      setSelectedCustomPoint(Math.min(selectedCustomPoint, nextShape.surface.points.length - 1));
+    }
+  };
+
   return (
     <article
+      ref={articleRef}
       className={[
         'table-zone',
         `table-zone--type-${tableType}`,
         isFull ? 'table-zone--full table-zone--locked' : '',
         isAlmostFull ? 'table-zone--almost-full' : '',
         tableLocked ? 'table-zone--table-locked' : '',
-        isDraggingGuest && !isFull ? 'table-zone--drop-ready' : '',
+        customEditModeActive ? 'table-zone--editing-custom' : '',
+        isDraggingGuest && !isFull && !customEditModeActive ? 'table-zone--drop-ready' : '',
       ].filter(Boolean).join(' ')}
       data-full={isFull ? 'true' : 'false'}
       data-table-type={tableType}
-      aria-label={`${table.label}，${filledCount}/${capacity} 人，${getTableTypeLabel(tableType)}${isFull ? '，已滿桌' : ''}`}
+      data-custom-shape-editing={customEditModeActive ? 'true' : 'false'}
+      tabIndex={customEditModeActive ? 0 : undefined}
+      onKeyDown={handleCustomEditorKeyDown}
+      aria-describedby={customEditModeActive ? customEditorHelpId : undefined}
+      aria-label={`${table.label}，${filledCount}/${capacity} 人，${getTableTypeLabel(tableType)}${isFull ? '，已滿桌' : ''}${customEditModeActive ? '，桌型編輯中' : ''}`}
     >
+      <button
+        type="button"
+        className="table-zone__remove-icon"
+        onClick={handleRemoveClick}
+        onPointerDown={event => event.stopPropagation()}
+        disabled={tableLocked}
+        title={tableLocked ? '桌子已鎖定，請先解鎖再刪除此桌' : '刪除此桌'}
+        aria-label={tableLocked ? `${table.label} 已鎖定，請先解鎖再刪除此桌` : `刪除 ${table.label}`}
+      >
+        X
+      </button>
+
       {/* ── Shape-driven table diagram ── */}
       <div
         className="table-zone__diagram"
@@ -318,6 +424,36 @@ export default function TableZone({
           ))}
           {/* Seat orbit guide ring */}
           {renderTableShape(geometry.orbit, 'table-zone__orbit')}
+          {customEditModeActive && editableSeatPathPoints.length >= MIN_TABLE_CUSTOM_SHAPE_POINTS && (
+            <polygon
+              className="table-zone__custom-editor-seat-path"
+              points={toSvgPoints(editableSeatPathPoints)}
+            />
+          )}
+          {customEditModeActive && editableSurfacePoints.length >= MIN_TABLE_CUSTOM_SHAPE_POINTS && (
+            <polygon
+              className="table-zone__custom-editor-path"
+              points={toSvgPoints(editableSurfacePoints)}
+              onDoubleClick={handleCustomPathDoubleClick}
+            />
+          )}
+          {customEditModeActive && editableSurfacePoints.map((point, index) => (
+            <circle
+              key={`custom-point-${index}`}
+              className={[
+                'table-zone__custom-editor-point',
+                selectedCustomPoint === index ? 'table-zone__custom-editor-point--selected' : '',
+              ].filter(Boolean).join(' ')}
+              cx={point.x}
+              cy={point.y}
+              r="7"
+              data-custom-shape-point={String(index)}
+              onPointerDown={event => handleCustomPointPointerDown(event, index)}
+              onPointerMove={event => handleCustomPointPointerMove(event, index)}
+              onPointerUp={handleCustomPointPointerUp}
+              onPointerCancel={handleCustomPointPointerUp}
+            />
+          ))}
         </svg>
 
         {/* ── Seat slots (HTML layer for interaction) ── */}
@@ -333,6 +469,7 @@ export default function TableZone({
               seatIndex={i}
               guest={guest}
               locked={Boolean(guest && lockedAssignments?.[guest.id])}
+              disabled={customEditModeActive}
               onMoveOut={onMoveOut}
               onEdit={onEdit}
               onDelete={onDelete}
@@ -380,7 +517,10 @@ export default function TableZone({
       </div>
 
       {/* ── Controls ── */}
-      <div className="table-zone__settings" aria-label={`${table.label} 桌型與容量`}>
+      <div
+        className={`table-zone__settings${isCustomTable ? ' table-zone__settings--custom' : ''}`}
+        aria-label={`${table.label} 桌型與容量`}
+      >
         <label>
           <span>桌型</span>
           <select value={tableType} onChange={handleTypeChange} disabled={tableLocked}>
@@ -401,37 +541,23 @@ export default function TableZone({
             aria-label={`${table.label} 容量`}
           />
         </label>
+        {isCustomTable && (
+          <button
+            type="button"
+            className="table-zone__custom-edit-btn"
+            onClick={handleCustomEditToggle}
+            disabled={tableLocked}
+            aria-pressed={customEditModeActive}
+          >
+            {customEditModeActive ? '完成' : '編輯桌型'}
+          </button>
+        )}
+        {customEditModeActive && (
+          <div id={customEditorHelpId} className="table-zone__custom-editor-help">
+            拖曳角點；雙擊外框新增；Delete 刪除選取點（{customShape.surface.points.length}/{MAX_TABLE_CUSTOM_SHAPE_POINTS}）
+          </div>
+        )}
       </div>
-
-      <footer className="table-zone__footer">
-        <button
-          className={`table-zone__remove-btn${removeConfirmationActive ? ' table-zone__remove-btn--confirm' : ''}`}
-          onClick={handleRemoveClick}
-          disabled={tableLocked}
-          title={
-            tableLocked
-              ? '桌子已鎖定，請先解鎖再刪除此桌'
-              : filledCount === 0
-              ? '刪除此空桌'
-              : removeConfirmationActive
-                ? `再按一次確認，將 ${filledCount} 位賓客移回未分配`
-                : `此桌有 ${filledCount} 位賓客，需二次確認`
-          }
-          aria-label={
-            tableLocked
-              ? `${table.label} 已鎖定，請先解鎖再刪除此桌`
-              : filledCount === 0
-              ? `刪除空桌 ${table.label}`
-              : removeConfirmationActive
-                ? `確認刪除 ${table.label}，釋放 ${filledCount} 位賓客`
-                : `刪除 ${table.label}，此桌有 ${filledCount} 位賓客，需二次確認`
-          }
-        >
-          {tableLocked ? '桌子已鎖定' : filledCount > 0 && removeConfirmationActive ? `確認釋放 ${filledCount} 位` : '刪除此桌'}
-        </button>
-        {isFull && <span className="table-zone__full-badge">已滿 · {capacity} 人</span>}
-        {isAlmostFull && <span className="table-zone__almost-full-badge">剩 {remainingSeats} 位</span>}
-      </footer>
     </article>
   );
 }
@@ -485,8 +611,12 @@ function renderTableShape(shape, className, extraProps = {}) {
     <polygon
       key={key}
       {...shapeProps}
-      points={shape.points.map(point => `${point.x},${point.y}`).join(' ')}
+      points={toSvgPoints(shape.points)}
       className={className}
     />
   );
+}
+
+function toSvgPoints(points) {
+  return points.map(point => `${point.x},${point.y}`).join(' ');
 }

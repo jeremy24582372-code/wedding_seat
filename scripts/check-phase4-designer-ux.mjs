@@ -88,10 +88,10 @@ assertIncludes(appSource, [
   'onImportPaste={handleImportRows}',
   'onImportSheets={handleImport}',
 ], 'App must route import list actions through the manual paste import modal');
-assertIncludes(appSource, [
+assertExcludes(appSource, [
   'exportFloorDesignPrompt',
   'onExportFloorDesignPrompt={exportFloorDesignPrompt}',
-], 'AI prompt action must call the direct copy export callback from App');
+], 'App must not wire the removed AI prompt export callback');
 assertIncludes(appSource, [
   'parsePortableSnapshot',
   'normalizePortableSnapshot',
@@ -123,6 +123,11 @@ assertIncludes(toolbarSource, [
   '新增物件',
   'toolbar-add-object-menu',
 ], 'Toolbar must expose the import list modal, complete portable snapshot actions, and top-level object creation menu');
+assertExcludes(toolbarSource, [
+  'onExportFloorDesignPrompt',
+  'btn-export-floor-design-prompt',
+  'AI 生圖提示詞',
+], 'Toolbar must not expose the removed AI prompt export action');
 assertExcludes(toolbarSource, [
   'onExportEncryptedPortableSnapshot',
   'btn-export-encrypted-portable-snapshot',
@@ -169,6 +174,11 @@ assertIncludes(dashboardHomeSource, [
   '匯入完整快照',
   '還原資料與畫布設定',
 ], 'Dashboard quick actions must expose portable snapshot migration actions in Traditional Chinese');
+assertExcludes(dashboardHomeSource, [
+  'onExportFloorDesignPrompt',
+  'AI 生圖提示詞',
+  '搭配設計圖做視覺美化',
+], 'Dashboard quick actions must not expose the removed AI prompt export action');
 assertExcludes(dashboardHomeSource, [
   'onExportEncryptedPortableSnapshot',
   '匯出加密快照',
@@ -299,12 +309,15 @@ assertIncludes(floorModalCss, [
   '.floor-export-modal__risk-list',
 ], 'FloorDesignExportModal CSS must style mode selection, risk summary, and warning metrics');
 
-assertIncludes(useExportSource, [
+assertExcludes(useExportSource, [
+  'buildFloorDesignPromptExport',
   'copyTextToClipboard',
   'navigator.clipboard?.writeText',
   "document.execCommand('copy')",
   'AI 生圖提示詞已複製到剪貼簿',
-], 'useExport must copy the full AI prompt text directly instead of downloading a prompt file');
+  'exportFloorDesignPrompt',
+  'floorDesignPromptBuilder',
+], 'useExport must not retain the removed AI prompt copy flow');
 assertIncludes(useExportSource, [
   'buildPortableSnapshot',
   'buildPortableSnapshotFileName',
@@ -319,17 +332,6 @@ assertIncludes(useExportSource, [
 assertExcludes(useExportSource, [
   'exportEncryptedPortableSnapshot',
 ], 'useExport must not expose a second encrypted snapshot export callback');
-{
-  const promptCallback = useExportSource.match(
-    /const exportFloorDesignPrompt = useCallback\([\s\S]*?\n  \}, \[[^\]]*\]\);/
-  )?.[0] ?? '';
-  assert.ok(promptCallback, 'exportFloorDesignPrompt callback must exist for prompt UX contract checks');
-  assert.equal(
-    /confirmFloorDesignWarnings|requestConfirm|warn/i.test(promptCallback),
-    false,
-    'AI prompt text generation must not show visual export warning confirmation'
-  );
-}
 
 assertIncludes(appShellSource, [
   'formatCoupleNames',
@@ -349,18 +351,32 @@ assertIncludes(appShellSource, [
   'app-shell__donate-popover',
   'aria-haspopup="dialog"',
   'aria-expanded={donateOpen}',
+  'aria-label="支持開發者"',
   "event.key !== 'Escape'",
   "document.addEventListener('pointerdown'",
   '贊助',
   '本機已啟用',
 ], 'AppShell must expose Donate as a header popover button before the local status pill');
 assertIncludes(donatePanelSource, [
+  'qrcode',
+  'PRESET_AMOUNTS = [66, 168, 520, 1314]',
   'donate-panel',
   'data-autofocus',
-  '關閉自願贊助',
-  'Donate 只建立金流訂單',
+  'aria-pressed',
+  '支持開發者',
+  '關閉支持開發者',
+  '不會讀取或上傳活動、賓客、桌次、座位圖或備份資料。',
+  'Apple Pay QR Code',
+  'QRCode.toString',
+  "url.searchParams.set('donate', 'apple-pay')",
+  'jeremy24582372@gmail.com',
   '前往綠界付款',
-], 'DonatePanel must be a reusable token-styled panel with close and focus hooks');
+], 'DonatePanel must use the support-developer copy, four fixed presets, Apple Pay QR, and contact info');
+assertExcludes(donatePanelSource, [
+  '自願贊助',
+  '自訂金額',
+  'donate-custom-amount',
+], 'DonatePanel must remove the old voluntary-donate copy and custom amount input');
 assert.equal(
   /Firebase|firebaseStatus|useFirebaseStatus|performManualSave|manualSave|btn-sync-sheets|同步試算表|同步到試算表/.test(`${appSource}\n${appShellSource}\n${dashboardHomeSource}\n${toolbarSource}\n${errorBoundarySource}`),
   false,
@@ -381,14 +397,23 @@ assertIncludes(appShellCss, [
   '.app-shell__donate-menu',
   '.app-shell__donate-button',
   '.app-shell__donate-popover',
-], 'AppShell CSS must style persistent save failure state and Donate popover placement');
+  'z-index: 320',
+  'z-index: 340',
+], 'AppShell CSS must style persistent save failure state and Donate popover placement above seating toolbar');
 assertIncludes(donatePanelCss, [
   '.donate-panel',
   '.donate-panel__presets',
-  '.donate-panel__field input',
+  'grid-template-columns: repeat(4, minmax(0, 1fr))',
+  '.donate-panel__field select',
+  '.donate-panel__qr',
+  '.donate-panel__qr-frame',
+  '.donate-panel__contact',
   'var(--color-accent)',
   'var(--focus-ring)',
-], 'DonatePanel CSS must be component-owned and token-based');
+], 'DonatePanel CSS must be component-owned, token-based, and support fixed presets plus Apple Pay QR');
+assertExcludes(donatePanelCss, [
+  '.donate-panel__field input',
+], 'DonatePanel CSS must not retain custom amount input styling');
 
 assertIncludes(errorBoundarySource, [
   'handleReset',

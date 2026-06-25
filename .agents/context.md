@@ -92,7 +92,7 @@ Portable snapshots are defined in `src/utils/portableSnapshot.js`:
 - `seatingIntegrity.js` normalizes loaded state, removes duplicate seat references, repairs stale table IDs, and protects the 10-seat limit.
 - `autoSeatPlanner.js` is preview-first. Closing/canceling the modal must not mutate state; applying a preview must re-check its fingerprint.
 - The head table (`1桌` / `主桌`) is excluded from auto-seat candidate placement by default.
-- JSON/portable backup is the restore format. CSV/Excel is a handoff format. PDF/SVG/PNG/prompt exports are derived from state, not from screenshotting the live canvas.
+- JSON/portable backup is the restore format. CSV/Excel is a handoff format. PDF/SVG/PNG exports are derived from state, not from screenshotting the live canvas.
 - Floor design exports use `public/floor-design-corners/` image assets and the shared floor-design layout/export utilities.
 
 ## Project Structure

@@ -92,6 +92,20 @@
           "preference": {
             ".validate": "newData.isString() && (newData.val() === 'same-table' || newData.val() === 'nearby' || newData.val() === 'separate')"
           },
+          "priority": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "allowSplit": {
+            ".validate": "newData.isBoolean()"
+          },
+          "minPerSplitTable": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 16"
+          },
+          "avoidSameTableGuestIds": {
+            "$guestIndex": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80"
+            }
+          },
           "locked": {
             ".validate": "newData.isBoolean()"
           },
