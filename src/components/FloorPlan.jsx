@@ -1,7 +1,17 @@
 import { useRef, useState, useCallback, useMemo } from 'react';
 import TableZone from './TableZone';
 import './FloorPlan.css';
-import { DEFAULT_CANVAS_WIDTH, DEFAULT_CANVAS_HEIGHT, defaultTablePosition } from '../utils/constants';
+import {
+  DEFAULT_CANVAS_WIDTH,
+  DEFAULT_CANVAS_HEIGHT,
+  DEFAULT_VENUE_LABEL_FONT_SIZE,
+  MAX_VENUE_LABEL_FONT_SIZE,
+  MIN_VENUE_LABEL_FONT_SIZE,
+  defaultTablePosition,
+  isRotatableTableType,
+  normalizeTableRotation,
+  normalizeVenueLabelFontSize,
+} from '../utils/constants';
 import { useFloorPlanSelection } from '../hooks/useFloorPlanSelection';
 import { useFloorPlanTableDrag } from '../hooks/useFloorPlanTableDrag';
 import { useFloorPlanViewport } from '../hooks/useFloorPlanViewport';
@@ -84,8 +94,11 @@ export default function FloorPlan({
   const [venueDrag, setVenueDrag] = useState(null);
   const [venueResize, setVenueResize] = useState(null);
   const [venueRotate, setVenueRotate] = useState(null);
+  const [tableRotate, setTableRotate] = useState(null);
   const [editingVenueId, setEditingVenueId] = useState(null);
   const [venueLabelDraft, setVenueLabelDraft] = useState('');
+  const [venueLabelFontSizeDraft, setVenueLabelFontSizeDraft] = useState(DEFAULT_VENUE_LABEL_FONT_SIZE);
+  const venueLabelInputRef = useRef(null);
   const [selectedVenueElementIds, setSelectedVenueElementIds] = useState(() => new Set());
   const [draggedLayerIndex, setDraggedLayerIndex] = useState(null);
   const [dragOverLayerIndex, setDragOverLayerIndex] = useState(null);
@@ -129,6 +142,17 @@ export default function FloorPlan({
     selectTableFromPointerBase(event, tableId);
   }, [selectTableFromPointerBase]);
 
+  const ensureTableSelectedFromPointer = useCallback((event, tableId) => {
+    if (isAdditiveSelectionEvent(event)) {
+      selectTableFromPointer(event, tableId);
+      return;
+    }
+
+    setSelectedVenueElementIds(new Set());
+    if (selectedTableIds.size !== 1 || !selectedTableIds.has(tableId)) {
+      selectTableFromPointerBase(event, tableId);
+    }
+  }, [selectTableFromPointer, selectTableFromPointerBase, selectedTableIds]);
 
   const {
     guides,
@@ -203,6 +227,31 @@ export default function FloorPlan({
     handleCanvasPointerDown(event);
   }, [handleCanvasPointerDown]);
 
+  const getCanvasPointer = useCallback((event) => {
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect) return null;
+    const scrollLeft = viewportRef.current?.scrollLeft ?? 0;
+    const scrollTop = viewportRef.current?.scrollTop ?? 0;
+    return {
+      x: (event.clientX - rect.left + scrollLeft) / zoom,
+      y: (event.clientY - rect.top + scrollTop) / zoom,
+    };
+  }, [viewportRef, zoom]);
+
+  const getTableDiagramCenter = useCallback((event) => {
+    const viewportRect = viewportRef.current?.getBoundingClientRect();
+    const diagramRect = event.currentTarget
+      .closest('.floor-plan__table-wrapper')
+      ?.querySelector('.table-zone__diagram')
+      ?.getBoundingClientRect();
+    if (!viewportRect || !diagramRect) return null;
+    const scrollLeft = viewportRef.current?.scrollLeft ?? 0;
+    const scrollTop = viewportRef.current?.scrollTop ?? 0;
+    return {
+      x: (diagramRect.left - viewportRect.left + scrollLeft + diagramRect.width / 2) / zoom,
+      y: (diagramRect.top - viewportRect.top + scrollTop + diagramRect.height / 2) / zoom,
+    };
+  }, [viewportRef, zoom]);
 
   const handleVenuePointerDown = useCallback((event, element) => {
     if (element.locked) return;
@@ -413,6 +462,75 @@ export default function FloorPlan({
     setVenueRotate(null);
   }, [onUpdateVenueElement, venueRotate]);
 
+  const handleTableRotateStart = useCallback((event, table) => {
+    if (tablesLocked || !isRotatableTableType(table.type)) return;
+    ensureTableSelectedFromPointer(event, table.id);
+    event.stopPropagation();
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+
+    const center = getTableDiagramCenter(event);
+    const pointer = getCanvasPointer(event);
+    if (!center || !pointer) {
+      event.currentTarget.releasePointerCapture?.(event.pointerId);
+      return;
+    }
+
+    const startRotation = normalizeTableRotation(table.rotation, table.type);
+    setTableRotate({
+      id: table.id,
+      tableType: table.type,
+      pointerId: event.pointerId,
+      centerX: center.x,
+      centerY: center.y,
+      startPointerAngle: getPointerAngleDegrees(pointer, center.x, center.y),
+      startRotation,
+      currentRotation: startRotation,
+    });
+  }, [ensureTableSelectedFromPointer, getCanvasPointer, getTableDiagramCenter, tablesLocked]);
+
+  const handleTableRotateMove = useCallback((event) => {
+    if (!tableRotate || tableRotate.pointerId !== event.pointerId) return;
+    event.stopPropagation();
+    event.preventDefault();
+
+    const pointer = getCanvasPointer(event);
+    if (!pointer) return;
+
+    const pointerAngle = getPointerAngleDegrees(pointer, tableRotate.centerX, tableRotate.centerY);
+    const angleDelta = normalizeAngleDelta(pointerAngle - tableRotate.startPointerAngle);
+    let nextRotation = tableRotate.startRotation + angleDelta;
+
+    if (event.shiftKey) {
+      nextRotation = Math.round(nextRotation / 15) * 15;
+    }
+
+    nextRotation = normalizeTableRotation(nextRotation, tableRotate.tableType);
+    setTableRotate(current => {
+      if (!current || current.pointerId !== event.pointerId) return current;
+      return { ...current, currentRotation: nextRotation };
+    });
+  }, [getCanvasPointer, tableRotate]);
+
+  const handleTableRotateUp = useCallback((event) => {
+    if (!tableRotate || tableRotate.pointerId !== event.pointerId) return;
+    event.stopPropagation();
+    event.preventDefault();
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+
+    const table = tables.find(item => item.id === tableRotate.id);
+    const tableType = table?.type ?? tableRotate.tableType;
+    const finalRotation = normalizeTableRotation(
+      tableRotate.currentRotation ?? tableRotate.startRotation,
+      tableType
+    );
+    const startRotation = normalizeTableRotation(tableRotate.startRotation, tableType);
+    if (finalRotation !== startRotation) {
+      onUpdateTableSettings?.(tableRotate.id, { rotation: finalRotation });
+    }
+    setTableRotate(null);
+  }, [onUpdateTableSettings, tableRotate, tables]);
+
   const selectedTableCount = tables.reduce(
     (count, table) => count + (selectedTableIds.has(table.id) ? 1 : 0),
     0,
@@ -430,6 +548,24 @@ export default function FloorPlan({
   );
   const canAlignSelectedItems = selectedAlignmentItemCount >= 2;
   const canCenterSelectedItems = selectedAlignmentItemCount >= 1;
+  const selectedRotatableTable = selectedTableCount === 1 && selectedVenueElementCount === 0 && !tablesLocked
+    ? tables.find(table => selectedTableIds.has(table.id) && isRotatableTableType(table.type)) ?? null
+    : null;
+  const selectedTableRotation = selectedRotatableTable
+    ? normalizeTableRotation(selectedRotatableTable.rotation, selectedRotatableTable.type)
+    : 0;
+
+  const rotateSelectedTable = useCallback((delta) => {
+    if (!selectedRotatableTable) return;
+    onUpdateTableSettings?.(selectedRotatableTable.id, {
+      rotation: normalizeTableRotation(selectedTableRotation + delta, selectedRotatableTable.type),
+    });
+  }, [onUpdateTableSettings, selectedRotatableTable, selectedTableRotation]);
+
+  const resetSelectedTableRotation = useCallback(() => {
+    if (!selectedRotatableTable) return;
+    onUpdateTableSettings?.(selectedRotatableTable.id, { rotation: 0 });
+  }, [onUpdateTableSettings, selectedRotatableTable]);
 
   const layerItems = useMemo(
     () => buildFloorPlanLayerItems({ tables, venueElements, canvasLayerOrder }),
@@ -515,6 +651,42 @@ export default function FloorPlan({
 
     selectedItems.forEach(item => item.alignX(item.position.x + offsetX));
   }, [canvasWidth, getSelectedAlignmentItems]);
+
+  const startVenueLabelEdit = useCallback((event, element) => {
+    if (element.locked) return;
+    event.stopPropagation();
+    event.preventDefault();
+    setEditingVenueId(element.id);
+    setVenueLabelDraft(element.label);
+    setVenueLabelFontSizeDraft(normalizeVenueLabelFontSize(element.labelFontSize));
+    requestAnimationFrame(() => venueLabelInputRef.current?.select());
+  }, []);
+
+  const commitVenueLabelEdit = useCallback((element) => {
+    const trimmed = venueLabelDraft.trim();
+    onUpdateVenueElement?.(element.id, {
+      label: trimmed || element.label,
+      labelFontSize: normalizeVenueLabelFontSize(venueLabelFontSizeDraft),
+    });
+    setEditingVenueId(null);
+  }, [onUpdateVenueElement, venueLabelDraft, venueLabelFontSizeDraft]);
+
+  const cancelVenueLabelEdit = useCallback((element) => {
+    setVenueLabelDraft(element.label);
+    setVenueLabelFontSizeDraft(normalizeVenueLabelFontSize(element.labelFontSize));
+    setEditingVenueId(null);
+  }, []);
+
+  const handleVenueLabelEditorKeyDown = useCallback((event, element) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commitVenueLabelEdit(element);
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      cancelVenueLabelEdit(element);
+    }
+  }, [cancelVenueLabelEdit, commitVenueLabelEdit]);
 
   // ── Rename helpers ────────────────────────────────────────────
   const startRename = useCallback((e, table) => {
@@ -674,6 +846,36 @@ export default function FloorPlan({
             </div>
           );
         })()}
+        {selectedRotatableTable && (
+          <div className="floor-plan__control-group" aria-label="桌子方向">
+            <span className="floor-plan__control-label">方向</span>
+            <button
+              className="floor-plan__ctrl-btn floor-plan__ctrl-btn--wide"
+              type="button"
+              onClick={() => rotateSelectedTable(-15)}
+              title={`逆時針旋轉 ${selectedRotatableTable.label} 15 度`}
+              aria-label={`逆時針旋轉 ${selectedRotatableTable.label} 15 度`}
+            >-15</button>
+            <button
+              className="floor-plan__ctrl-btn floor-plan__ctrl-btn--wide"
+              type="button"
+              onClick={() => rotateSelectedTable(15)}
+              title={`順時針旋轉 ${selectedRotatableTable.label} 15 度`}
+              aria-label={`順時針旋轉 ${selectedRotatableTable.label} 15 度`}
+            >+15</button>
+            <button
+              className="floor-plan__ctrl-btn floor-plan__ctrl-btn--wide"
+              type="button"
+              onClick={resetSelectedTableRotation}
+              disabled={selectedTableRotation === 0}
+              title={`重置 ${selectedRotatableTable.label} 方向`}
+              aria-label={`重置 ${selectedRotatableTable.label} 方向`}
+            >重置</button>
+            <span className="floor-plan__rotation-value" aria-label={`目前方向 ${selectedTableRotation} 度`}>
+              {selectedTableRotation}°
+            </span>
+          </div>
+        )}
         <span className="floor-plan__zoom-label">{Math.round(zoom * 100)}%</span>
       </div>
 
@@ -915,7 +1117,12 @@ export default function FloorPlan({
             const isResizing = venueResize?.id === element.id;
             const isRotating = venueRotate?.id === element.id;
             const isVenueSelected = selectedVenueElementIds.has(element.id);
-            const isVenueActive = venueDrag?.id === element.id || isResizing || isRotating;
+            const isVenueEditing = editingVenueId === element.id;
+            const isVenueActive = venueDrag?.id === element.id || isResizing || isRotating || isVenueEditing;
+            const committedLabelFontSize = normalizeVenueLabelFontSize(element.labelFontSize);
+            const displayLabelFontSize = isVenueEditing
+              ? normalizeVenueLabelFontSize(venueLabelFontSizeDraft, committedLabelFontSize)
+              : committedLabelFontSize;
 
             return (
               <div
@@ -929,6 +1136,7 @@ export default function FloorPlan({
                   isResizing ? 'floor-plan__venue-element--resizing' : '',
                   isRotating ? 'floor-plan__venue-element--rotating' : '',
                   isVenueSelected ? 'floor-plan__venue-element--selected' : '',
+                  isVenueEditing ? 'floor-plan__venue-element--editing' : '',
                 ].filter(Boolean).join(' ')}
                 style={{
                   left: displayX,
@@ -938,6 +1146,7 @@ export default function FloorPlan({
                   transform: displayRotation ? `rotate(${displayRotation}deg)` : undefined,
                   transformOrigin: 'center center',
                   zIndex: getLayerZIndex(CANVAS_LAYER_VENUE, element.id, { active: isVenueActive }),
+                  '--venue-label-font-size': `${displayLabelFontSize}px`,
                 }}
                 onPointerDown={event => handleVenuePointerDown(event, element)}
                 onPointerMove={handleVenuePointerMove}
@@ -945,31 +1154,68 @@ export default function FloorPlan({
                 onPointerCancel={handleVenuePointerUp}
                 title={element.locked ? '場地元素已鎖定' : '拖曳移動場地元素'}
               >
-              <div className={`floor-plan__venue-label-wrap${editingVenueId === element.id ? ' floor-plan__venue-label-wrap--editing' : ''}`}>
-                <input
-                  key={element.id + ':label:' + element.label}
+              {isVenueEditing && (
+                <div
+                  className="floor-plan__venue-label-editor"
+                  onPointerDown={event => event.stopPropagation()}
+                  onKeyDown={event => handleVenueLabelEditorKeyDown(event, element)}
+                >
+                  <label className="floor-plan__venue-editor-field">
+                    <span>標題</span>
+                    <input
+                      ref={venueLabelInputRef}
+                      className="floor-plan__venue-editor-input"
+                      value={venueLabelDraft}
+                      onChange={event => setVenueLabelDraft(event.target.value)}
+                      maxLength={24}
+                      aria-label="場地物件標題"
+                    />
+                  </label>
+                  <label className="floor-plan__venue-font-control">
+                    <span>文字大小</span>
+                    <input
+                      className="floor-plan__venue-font-range"
+                      type="range"
+                      min={MIN_VENUE_LABEL_FONT_SIZE}
+                      max={MAX_VENUE_LABEL_FONT_SIZE}
+                      step="1"
+                      value={venueLabelFontSizeDraft}
+                      onChange={event => setVenueLabelFontSizeDraft(normalizeVenueLabelFontSize(event.target.value))}
+                      aria-label="場地物件標題文字大小"
+                    />
+                    <input
+                      className="floor-plan__venue-font-number"
+                      type="number"
+                      min={MIN_VENUE_LABEL_FONT_SIZE}
+                      max={MAX_VENUE_LABEL_FONT_SIZE}
+                      step="1"
+                      value={venueLabelFontSizeDraft}
+                      onChange={event => setVenueLabelFontSizeDraft(normalizeVenueLabelFontSize(event.target.value))}
+                      aria-label="場地物件標題文字大小數值"
+                    />
+                  </label>
+                  <div className="floor-plan__venue-label-actions" aria-label="標題編輯操作">
+                    <button type="button" className="floor-plan__venue-label-btn floor-plan__venue-label-btn--confirm" onClick={() => commitVenueLabelEdit(element)} title="確認" aria-label="確認修改名稱">✓</button>
+                    <button type="button" className="floor-plan__venue-label-btn floor-plan__venue-label-btn--cancel" onClick={() => cancelVenueLabelEdit(element)} title="取消" aria-label="取消修改名稱">✕</button>
+                  </div>
+                </div>
+              )}
+              <div className={`floor-plan__venue-label-wrap${isVenueEditing ? ' floor-plan__venue-label-wrap--editing' : ''}`}>
+                <button
+                  type="button"
                   className="floor-plan__venue-label"
-                  value={editingVenueId === element.id ? venueLabelDraft : element.label}
                   disabled={element.locked}
                   onPointerDown={event => event.stopPropagation()}
-                  onFocus={() => { setEditingVenueId(element.id); setVenueLabelDraft(element.label); }}
-                  onChange={event => { if (editingVenueId === element.id) setVenueLabelDraft(event.target.value); }}
-                  onKeyDown={event => {
-                    if (event.key === 'Enter') { event.preventDefault(); onUpdateVenueElement?.(element.id, { label: venueLabelDraft }); setEditingVenueId(null); }
-                    if (event.key === 'Escape') { event.preventDefault(); setEditingVenueId(null); }
-                  }}
-                  aria-label="場地元素名稱"
-                />
-                {editingVenueId === element.id && (
-                  <div className="floor-plan__venue-label-actions" onPointerDown={event => event.stopPropagation()}>
-                    <button type="button" className="floor-plan__venue-label-btn floor-plan__venue-label-btn--confirm" onClick={() => { onUpdateVenueElement?.(element.id, { label: venueLabelDraft }); setEditingVenueId(null); }} title="確認" aria-label="確認修改名稱">✓</button>
-                    <button type="button" className="floor-plan__venue-label-btn floor-plan__venue-label-btn--cancel" onClick={() => setEditingVenueId(null)} title="取消" aria-label="取消修改名稱">✕</button>
-                  </div>
-                )}
+                  onClick={event => startVenueLabelEdit(event, element)}
+                  title={element.locked ? '場地元素已鎖定' : '點擊編輯標題'}
+                  aria-label={element.locked ? `${element.label} 已鎖定` : `編輯 ${element.label} 標題`}
+                >
+                  {element.label}
+                </button>
               </div>
 
               {/* ── Rotation badge ── */}
-              {isRotating && (
+                {isRotating && (
                 <div className="floor-plan__venue-rotation-badge" aria-live="polite">
                   {Math.round(displayRotation)}°
                 </div>
@@ -1070,22 +1316,31 @@ export default function FloorPlan({
             const isDragging   = !!liveForTable;
             const isSelected   = selectedTableIds.has(table.id);
             const pos          = liveForTable ?? getPos(table, index);
+            const liveRotation = tableRotate?.id === table.id ? tableRotate.currentRotation : null;
+            const tableRotation = normalizeTableRotation(liveRotation ?? table.rotation, table.type);
+            const canRotateTable = !tablesLocked && isRotatableTableType(table.type);
+            const isRotating = tableRotate?.id === table.id;
+            const isTableActive = isDragging || isRotating;
+            const displayTable = isRotating ? { ...table, rotation: tableRotation } : table;
 
             return (
               <div
                 key={table.id}
                 data-table-id={table.id}
+                data-table-rotation={tableRotation}
                 className={[
                   'floor-plan__table-wrapper',
                   isDragging ? 'floor-plan__table-wrapper--dragging' : '',
+                  isRotating ? 'floor-plan__table-wrapper--rotating' : '',
                   isSelected ? 'floor-plan__table-wrapper--selected' : '',
+                  canRotateTable ? 'floor-plan__table-wrapper--rotatable' : '',
                   tablesLocked ? 'floor-plan__table-wrapper--locked' : '',
                 ].filter(Boolean).join(' ')}
                 style={{
                   left: pos.x,
                   top: pos.y,
                   position: 'absolute',
-                  zIndex: getLayerZIndex(CANVAS_LAYER_TABLE, table.id, { active: isDragging }),
+                  zIndex: getLayerZIndex(CANVAS_LAYER_TABLE, table.id, { active: isTableActive }),
                 }}
                 onPointerDownCapture={(event) => handleTableWrapperPointerDown(event, table.id)}
                 onClickCapture={handleTableWrapperClickCapture}
@@ -1140,9 +1395,9 @@ export default function FloorPlan({
                   )}
                 </div>
 
-                {/* The circular table diagram */}
+                {/* Shape-driven table diagram */}
                 <TableZone
-                  table={table}
+                  table={displayTable}
                   guests={guests}
                   lockedAssignments={lockedAssignments}
                   onMoveOut={onMoveOut}
@@ -1155,6 +1410,28 @@ export default function FloorPlan({
                   tableLockVersion={tableLockVersion}
                   isDraggingGuest={isDraggingGuest}
                 />
+
+                {isRotating && (
+                <div className="floor-plan__table-rotation-badge" aria-live="polite">
+                  {Math.round(tableRotation)}°
+                </div>
+                )}
+
+                {canRotateTable && (
+                <button
+                  type="button"
+                  className="floor-plan__table-rotate-handle"
+                  onPointerDown={event => handleTableRotateStart(event, table)}
+                  onPointerMove={handleTableRotateMove}
+                  onPointerUp={handleTableRotateUp}
+                  onPointerCancel={handleTableRotateUp}
+                  title="拖曳旋轉桌子，按住 Shift 吸附 15 度"
+                  aria-label={`旋轉 ${table.label}`}
+                >
+                  <span className="floor-plan__table-rotate-line" aria-hidden="true" />
+                  <span className="floor-plan__table-rotate-icon" aria-hidden="true">↻</span>
+                </button>
+                )}
               </div>
             );
           })}
@@ -1199,6 +1476,14 @@ function buildFloorPlanLayerItems({ tables, venueElements, canvasLayerOrder }) {
       };
     })
     .filter(Boolean);
+}
+
+function getPointerAngleDegrees(point, centerX, centerY) {
+  return (Math.atan2(point.y - centerY, point.x - centerX) * 180) / Math.PI;
+}
+
+function normalizeAngleDelta(value) {
+  return ((value + 540) % 360) - 180;
 }
 
 function clampVenueElementPosition(element, canvasWidth, canvasHeight) {

@@ -52,6 +52,17 @@ export function normalizeTableType(value) {
   return TABLE_TYPE_IDS.has(normalized) ? normalized : DEFAULT_TABLE_TYPE;
 }
 
+export function isRotatableTableType(value) {
+  return normalizeTableType(value) !== 'round';
+}
+
+export function normalizeTableRotation(value, tableType = DEFAULT_TABLE_TYPE) {
+  if (!isRotatableTableType(tableType)) return 0;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return 0;
+  return ((Math.round(parsed) % 360) + 360) % 360;
+}
+
 export function getTableTypeLabel(value) {
   return TABLE_TYPES.find(type => type.id === normalizeTableType(value))?.label ?? '圓桌';
 }
@@ -182,6 +193,20 @@ export const MAX_CANVAS_SIZE = 6000;
 // New code should read dynamic values from floorPlanSettings instead.
 export const CANVAS_WIDTH  = DEFAULT_CANVAS_WIDTH;
 export const CANVAS_HEIGHT = DEFAULT_CANVAS_HEIGHT;
+
+export const MIN_VENUE_LABEL_FONT_SIZE = 10;
+export const DEFAULT_VENUE_LABEL_FONT_SIZE = 14;
+export const MAX_VENUE_LABEL_FONT_SIZE = 28;
+
+export function normalizeVenueLabelFontSize(value, fallback = DEFAULT_VENUE_LABEL_FONT_SIZE) {
+  const fallbackValue = Math.min(
+    MAX_VENUE_LABEL_FONT_SIZE,
+    Math.max(MIN_VENUE_LABEL_FONT_SIZE, Math.round(Number(fallback) || DEFAULT_VENUE_LABEL_FONT_SIZE))
+  );
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallbackValue;
+  return Math.min(MAX_VENUE_LABEL_FONT_SIZE, Math.max(MIN_VENUE_LABEL_FONT_SIZE, Math.round(parsed)));
+}
 
 /**
  * Preset canvas sizes for common wedding venue print scenarios.

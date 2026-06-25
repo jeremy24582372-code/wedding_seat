@@ -16,6 +16,7 @@ import { useDroppable } from '@dnd-kit/core';
 export default function UnassignedPool({
   guests,
   unassignedIds,
+  guestGroups = [],
   lockedAssignments = {},
   tables = [],
   onEdit,
@@ -36,16 +37,32 @@ export default function UnassignedPool({
     data: { tableId: null },
   });
 
+  const groupTextByGuestId = useMemo(() => {
+    const map = new Map();
+    (guestGroups ?? []).forEach(group => {
+      const groupName = String(group?.name ?? '').trim();
+      if (!groupName) return;
+      (group.guestIds ?? []).forEach(guestId => {
+        const current = map.get(guestId);
+        map.set(guestId, current ? `${current} ${groupName}` : groupName);
+      });
+    });
+    return map;
+  }, [guestGroups]);
+
   const unassignedGuests = useMemo(() => {
+    const normalizedSearch = search.trim().toLocaleLowerCase('zh-Hant');
     return unassignedIds
       .map(id => guests.find(g => g.id === id))
       .filter(Boolean)
       .filter(g => {
-        const matchSearch = g.name.includes(search) || (g.diet ?? '').includes(search);
+        const searchableText = `${g.name ?? ''} ${groupTextByGuestId.get(g.id) ?? ''}`
+          .toLocaleLowerCase('zh-Hant');
+        const matchSearch = normalizedSearch ? searchableText.includes(normalizedSearch) : true;
         const matchCat = filterCat ? normalizeCategory(g.category) === filterCat : true;
         return matchSearch && matchCat;
       });
-  }, [guests, unassignedIds, search, filterCat]);
+  }, [guests, groupTextByGuestId, unassignedIds, search, filterCat]);
 
   const categoryOptions = useMemo(() => buildCategoryOptions(guests), [guests]);
 
@@ -148,10 +165,10 @@ export default function UnassignedPool({
         <input
           className="unassigned-pool__search"
           type="text"
-          placeholder="搜尋姓名或飲食需求…"
+          placeholder="搜尋姓名或群組…"
           value={search}
           onChange={e => setSearch(e.target.value)}
-          aria-label="搜尋賓客"
+          aria-label="搜尋姓名或群組"
         />
         <select
           className="unassigned-pool__cat-filter"
@@ -248,14 +265,13 @@ export default function UnassignedPool({
         ) : (
           <div className="unassigned-pool__list">
             {unassignedGuests.map(guest => (
-              <div
+              <UnassignedGuestItem
                 key={guest.id}
-                className={`unassigned-pool__item${selectMode ? ' unassigned-pool__item--selectable' : ''}${selectedIds.has(guest.id) ? ' unassigned-pool__item--selected' : ''}`}
-                onClick={selectMode ? (e) => toggleSelect(guest.id, e) : undefined}
-                onKeyDown={(e) => handleGuestKeyDown(e, guest.id)}
-                tabIndex={0}
-                role="option"
-                aria-selected={selectedIds.has(guest.id) || undefined}
+                guest={guest}
+                selectMode={selectMode}
+                selected={selectedIds.has(guest.id)}
+                onToggleSelect={toggleSelect}
+                onKeyDown={handleGuestKeyDown}
               >
                 {selectMode && (
                   <span
@@ -272,11 +288,42 @@ export default function UnassignedPool({
                   onDelete={selectMode ? undefined : onDelete}
                   locked={Boolean(lockedAssignments?.[guest.id])}
                 />
-              </div>
+              </UnassignedGuestItem>
             ))}
           </div>
         )}
       </div>
     </aside>
+  );
+}
+
+function UnassignedGuestItem({
+  guest,
+  selectMode,
+  selected,
+  onToggleSelect,
+  onKeyDown,
+  children,
+}) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: `unassigned-item:${guest.id}`,
+    data: {
+      tableId: null,
+      unassignedGuestId: guest.id,
+    },
+  });
+
+  return (
+    <div
+      ref={setNodeRef}
+      className={`unassigned-pool__item${selectMode ? ' unassigned-pool__item--selectable' : ''}${selected ? ' unassigned-pool__item--selected' : ''}${isOver ? ' unassigned-pool__item--drop-target' : ''}`}
+      onClick={selectMode ? (event) => onToggleSelect(guest.id, event) : undefined}
+      onKeyDown={(event) => onKeyDown(event, guest.id)}
+      tabIndex={0}
+      role="option"
+      aria-selected={selected || undefined}
+    >
+      {children}
+    </div>
   );
 }

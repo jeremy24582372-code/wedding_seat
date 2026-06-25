@@ -8,6 +8,7 @@ export function useGuestDragAndDrop({
   getGuestById,
   moveGuestWithLockPrompt,
   swapGuestsWithLockPrompt,
+  reorderUnassignedGuest,
   toast,
 }) {
   const [activeGuestId, setActiveGuestId] = useState(null);
@@ -65,9 +66,10 @@ export function useGuestDragAndDrop({
       tables: state.tables,
       moveGuest: moveGuestWithLockPrompt,
       swapGuests: swapGuestsWithLockPrompt,
+      reorderUnassignedGuest,
       toast,
     });
-  }, [lastPointer, moveGuestWithLockPrompt, state.tables, swapGuestsWithLockPrompt, toast]);
+  }, [lastPointer, moveGuestWithLockPrompt, reorderUnassignedGuest, state.tables, swapGuestsWithLockPrompt, toast]);
 
   const handleDragCancel = useCallback(() => {
     activeGuestIdRef.current = null;

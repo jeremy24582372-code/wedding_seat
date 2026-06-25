@@ -57,6 +57,19 @@ export function resolveDropTarget({ over, pointer, elementsFromPoint }) {
   }
 
   const data = over?.data?.current;
+  if (data?.unassignedGuestId) {
+    const rect = over?.rect;
+    const insertPosition = pointer && rect && pointer.y > rect.top + rect.height / 2
+      ? 'after'
+      : 'before';
+    return {
+      tableId: null,
+      unassignedGuestId: data.unassignedGuestId,
+      unassignedInsertPosition: insertPosition,
+      isEmpty: true,
+    };
+  }
+
   if (data && Object.hasOwn(data, 'tableId')) {
     const rawSeatIndex = data.seatIndex ?? null;
     const seatIndex = Number.isInteger(rawSeatIndex) ? rawSeatIndex : null;
@@ -76,9 +89,31 @@ export async function moveGuestByDropTarget({
   tables,
   moveGuest,
   swapGuests,
+  reorderUnassignedGuest,
   toast,
 }) {
   if (!dropTarget) return { handled: false, success: false, reason: '沒有放置目標' };
+
+  if (dropTarget.unassignedGuestId) {
+    if (guestId === dropTarget.unassignedGuestId) {
+      return { handled: true, success: true, action: 'noop-unassigned-reorder' };
+    }
+
+    const from = findGuestSeat(tables, guestId);
+    if (!from) {
+      const result = reorderUnassignedGuest?.(
+        guestId,
+        dropTarget.unassignedGuestId,
+        dropTarget.unassignedInsertPosition
+      ) ?? { success: false, reason: '未分配名單排序未變更' };
+      return {
+        handled: true,
+        success: result.success,
+        action: 'reorder-unassigned',
+        result,
+      };
+    }
+  }
 
   if (!dropTarget.isEmpty) {
     const from = findGuestSeat(tables, guestId);

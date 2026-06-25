@@ -9,6 +9,7 @@ import {
   getCategoryVisual,
   getTableTypeLabel,
   normalizeTableCapacity,
+  normalizeTableRotation,
   normalizeTableType,
 } from '../utils/constants';
 import { buildTableGeometry } from '../utils/tableGeometry';
@@ -218,6 +219,7 @@ export default function TableZone({
 }) {
   const capacity = normalizeTableCapacity(table.seats);
   const tableType = normalizeTableType(table.type);
+  const tableRotation = normalizeTableRotation(table.rotation, tableType);
   const customShape = normalizeTableCustomShape(table.customShape) ?? createDefaultTableCustomShape();
   const isCustomTable = tableType === 'custom';
   const canEditCustomShape = isCustomTable && !tableLocked;
@@ -271,6 +273,7 @@ export default function TableZone({
     centerX: SIZE / 2,
     centerY: SIZE / 2,
     seatRadius: SEAT_R,
+    rotationDeg: tableRotation,
     customShape: table.customShape,
   });
   const editableSurfacePoints = isCustomTable && geometry.surface.kind === 'polygon'
@@ -304,6 +307,13 @@ export default function TableZone({
     };
   };
 
+  const getCustomShapePoint = (event) => {
+    const point = getSvgPoint(event);
+    return tableRotation
+      ? rotatePointDegrees(point, SIZE / 2, SIZE / 2, -tableRotation)
+      : point;
+  };
+
   const handleCustomEditToggle = () => {
     if (!canEditCustomShape) return;
     setCustomEditMode(active => !active);
@@ -326,7 +336,7 @@ export default function TableZone({
     if (!activeDrag || activeDrag.pointerId !== event.pointerId || activeDrag.pointIndex !== pointIndex) return;
     event.stopPropagation();
     event.preventDefault();
-    commitCustomShape(updateTableCustomShapePoint(customShape, pointIndex, getSvgPoint(event)));
+    commitCustomShape(updateTableCustomShapePoint(customShape, pointIndex, getCustomShapePoint(event)));
   };
 
   const handleCustomPointPointerUp = (event) => {
@@ -344,7 +354,7 @@ export default function TableZone({
     if (!canEditCustomShape || !customEditModeActive) return;
     event.stopPropagation();
     event.preventDefault();
-    const nextShape = insertTableCustomShapePoint(customShape, getSvgPoint(event));
+    const nextShape = insertTableCustomShapePoint(customShape, getCustomShapePoint(event));
     commitCustomShape(nextShape);
     setSelectedCustomPoint(Math.min(nextShape.surface.points.length - 1, selectedCustomPoint ?? 0));
   };
@@ -383,11 +393,12 @@ export default function TableZone({
       ].filter(Boolean).join(' ')}
       data-full={isFull ? 'true' : 'false'}
       data-table-type={tableType}
+      data-table-rotation={tableRotation}
       data-custom-shape-editing={customEditModeActive ? 'true' : 'false'}
       tabIndex={customEditModeActive ? 0 : undefined}
       onKeyDown={handleCustomEditorKeyDown}
       aria-describedby={customEditModeActive ? customEditorHelpId : undefined}
-      aria-label={`${table.label}，${filledCount}/${capacity} 人，${getTableTypeLabel(tableType)}${isFull ? '，已滿桌' : ''}${customEditModeActive ? '，桌型編輯中' : ''}`}
+      aria-label={`${table.label}，${filledCount}/${capacity} 人，${getTableTypeLabel(tableType)}${tableRotation ? `，方向 ${tableRotation} 度` : ''}${isFull ? '，已滿桌' : ''}${customEditModeActive ? '，桌型編輯中' : ''}`}
     >
       <button
         type="button"
@@ -587,6 +598,7 @@ function renderTableShape(shape, className, extraProps = {}) {
         cy={shape.cy}
         rx={shape.rx}
         ry={shape.ry}
+        transform={shapeRotationTransform(shape)}
         className={className}
       />
     );
@@ -602,6 +614,7 @@ function renderTableShape(shape, className, extraProps = {}) {
         width={shape.width}
         height={shape.height}
         rx={shape.rx}
+        transform={shapeRotationTransform(shape)}
         className={className}
       />
     );
@@ -615,6 +628,25 @@ function renderTableShape(shape, className, extraProps = {}) {
       className={className}
     />
   );
+}
+
+function rotatePointDegrees(point, centerX, centerY, rotation) {
+  const radians = (rotation * Math.PI) / 180;
+  const dx = point.x - centerX;
+  const dy = point.y - centerY;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  return {
+    x: centerX + dx * cos - dy * sin,
+    y: centerY + dx * sin + dy * cos,
+  };
+}
+
+function shapeRotationTransform(shape) {
+  if (!shape.rotation) return undefined;
+  const centerX = shape.cx ?? shape.x + shape.width / 2;
+  const centerY = shape.cy ?? shape.y + shape.height / 2;
+  return `rotate(${shape.rotation} ${centerX} ${centerY})`;
 }
 
 function toSvgPoints(points) {

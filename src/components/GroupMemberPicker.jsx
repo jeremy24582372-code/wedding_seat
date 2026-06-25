@@ -75,7 +75,7 @@ export default function GroupMemberPicker({
           />
         </label>
         <div className="group-card__member-menu-field">
-          <span>可加入成員</span>
+          <span>群組可加入成員</span>
           <div className="group-card__member-menu" onBlur={closeOnOutsideBlur}>
             <button
               type="button"

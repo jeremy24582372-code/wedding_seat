@@ -65,6 +65,7 @@ export default function App() {
     updateGuest,
     removeGuest,
     moveGuest,
+    reorderUnassignedGuest,
     batchMoveGuests,
     swapGuestsBetweenSeats,
     addTable,
@@ -391,6 +392,7 @@ export default function App() {
     getGuestById,
     moveGuestWithLockPrompt,
     swapGuestsWithLockPrompt,
+    reorderUnassignedGuest,
     toast,
   });
 
@@ -745,6 +747,7 @@ export default function App() {
                   <UnassignedPool
                     guests={state.guests}
                     unassignedIds={state.unassignedGuestIds}
+                    guestGroups={state.guestGroups ?? []}
                     lockedAssignments={state.lockedAssignments ?? {}}
                     tables={state.tables}
                     onEdit={handleOpenEdit}

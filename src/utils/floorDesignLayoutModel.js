@@ -2,11 +2,14 @@ import {
   DEFAULT_CANVAS_HEIGHT,
   DEFAULT_CANVAS_WIDTH,
   normalizeTableCapacity,
+  normalizeTableRotation,
   normalizeTableType,
+  normalizeVenueLabelFontSize,
   defaultTablePosition,
   getCategoryVisual,
   normalizeCategory,
 } from './constants.js';
+import { normalizeTableCustomShape } from './tableCustomShape.js';
 import { buildTableGeometry } from './tableGeometry.js';
 import {
   LABEL_DISTANCE_LIMITS,
@@ -35,7 +38,7 @@ export const FLOOR_DESIGN_SOURCE_TABLE_GEOMETRY = {
   seatRadius: 26,
 };
 
-const SIGNATURE_VERSION = 'floor-design-layout-v9';
+const SIGNATURE_VERSION = 'floor-design-layout-v10';
 const MIN_FIT_EXTENT = 1;
 const DEFAULT_MIN_TABLE_GAP_MM = 4;
 const DEFAULT_GUEST_NAME_FONT_SCALE = 1;
@@ -134,6 +137,7 @@ function normalizeVenueElementRecord(element, index) {
     width: normalizePositiveNumber(width, 160),
     height: normalizePositiveNumber(height, 64),
     rotation: isFiniteNumber(rotation) ? round(((rotation % 360) + 360) % 360) : 0,
+    labelFontSize: normalizeVenueLabelFontSize(element?.labelFontSize),
   };
 }
 
@@ -169,6 +173,8 @@ function buildVenueElementLayouts(entries, transform) {
       type: element.type,
       label: element.label,
       rotation: element.rotation,
+      labelFontSize: element.labelFontSize,
+      printLabelFontSize: round(element.labelFontSize * transform.scalePxToMm),
       sourceBox,
       printBox,
     };
@@ -184,10 +190,27 @@ function buildVenueElementSignature(venueElements = []) {
       element.type,
       element.label,
       element.rotation,
+      'font:' + element.labelFontSize + ',' + element.printLabelFontSize,
       element.sourceBox.x + ',' + element.sourceBox.y + ',' + element.sourceBox.width + ',' + element.sourceBox.height,
       element.printBox.x + ',' + element.printBox.y + ',' + element.printBox.width + ',' + element.printBox.height,
     ].join('@'))
     .join('|');
+}
+
+function buildCustomShapeSignature(customShape) {
+  const normalized = normalizeTableCustomShape(customShape);
+  if (!normalized) return 'none';
+
+  const pointSignature = points => points
+    .map(point => round(point.x) + ',' + round(point.y))
+    .join(';');
+
+  return [
+    'v' + normalized.version,
+    'surface:' + pointSignature(normalized.surface.points),
+    'seat:' + pointSignature(normalized.seatPath.points),
+    'offset:' + round(normalized.seatOffset),
+  ].join('|');
 }
 
 function buildSourceTableGeometry(table, tableGeometry) {
@@ -195,6 +218,8 @@ function buildSourceTableGeometry(table, tableGeometry) {
     centerX: tableGeometry.centerOffset.x,
     centerY: tableGeometry.centerOffset.y,
     seatRadius: tableGeometry.seatRadius,
+    rotationDeg: table.rotation,
+    customShape: table.customShape,
   });
 }
 
@@ -236,11 +261,22 @@ function transformGeometryShape(shape, geometry, printCenter, scale) {
 
   if (shape.kind === 'ellipse') {
     const center = transformGeometryPoint({ x: shape.cx, y: shape.cy }, geometry, printCenter, scale);
-    return { kind: 'ellipse', cx: center.x, cy: center.y, rx: round(shape.rx * scale), ry: round(shape.ry * scale) };
+    return {
+      kind: 'ellipse',
+      cx: center.x,
+      cy: center.y,
+      rx: round(shape.rx * scale),
+      ry: round(shape.ry * scale),
+      rotation: round(Number(shape.rotation ?? 0)),
+    };
   }
 
   if (shape.kind === 'rect') {
     const topLeft = transformGeometryPoint({ x: shape.x, y: shape.y }, geometry, printCenter, scale);
+    const center = transformGeometryPoint({
+      x: shape.cx ?? shape.x + shape.width / 2,
+      y: shape.cy ?? shape.y + shape.height / 2,
+    }, geometry, printCenter, scale);
     return {
       kind: 'rect',
       x: topLeft.x,
@@ -248,6 +284,9 @@ function transformGeometryShape(shape, geometry, printCenter, scale) {
       width: round(shape.width * scale),
       height: round(shape.height * scale),
       rx: round((shape.rx ?? 0) * scale),
+      rotation: round(Number(shape.rotation ?? 0)),
+      cx: center.x,
+      cy: center.y,
     };
   }
 
@@ -261,6 +300,7 @@ function buildPrintTableGeometry(geometry, printCenter, transform) {
   const scale = transform.scalePxToMm;
   return {
     type: geometry.type,
+    rotation: geometry.rotation,
     surface: transformGeometryShape(geometry.surface, geometry, printCenter, scale),
     orbit: transformGeometryShape(geometry.orbit, geometry, printCenter, scale),
     accents: (geometry.accents ?? []).map(shape => transformGeometryShape(shape, geometry, printCenter, scale)),
@@ -315,6 +355,9 @@ function resolveTableEntries(state, tableGeometry) {
     };
     const rawGuestIds = Array.isArray(table?.guestIds) ? table.guestIds : [];
     const capacity = normalizeTableCapacity(table?.seats);
+    const type = normalizeTableType(table?.type);
+    const rotation = normalizeTableRotation(table?.rotation, type);
+    const customShape = type === 'custom' ? normalizeTableCustomShape(table?.customShape) : null;
     const seats = Array.from({ length: capacity }, (_, seatIndex) => {
       const guestId = rawGuestIds[seatIndex] ?? null;
       const guest = guestId ? guestById.get(guestId) ?? null : null;
@@ -346,7 +389,10 @@ function resolveTableEntries(state, tableGeometry) {
       label: String(table?.label ?? '').trim(),
       originalIndex,
       table,
-      type: normalizeTableType(table?.type),
+      type,
+      rotation,
+      customShape,
+      customShapeSignature: buildCustomShapeSignature(customShape),
       sourceTopLeft: resolved.topLeft,
       sourceCenter: center,
       positionSource: resolved.positionSource,
@@ -1318,6 +1364,8 @@ function buildLayoutSignature({
       table.id,
       table.type,
       table.positionSource,
+      'rot:' + (table.rotation ?? 0),
+      'shape:' + (table.customShapeSignature ?? 'none'),
       `${table.sourcePosition.centerX},${table.sourcePosition.centerY}`,
       `${table.printPosition.centerX},${table.printPosition.centerY}`,
       `seats:${(table.seats ?? []).map(seat => seat.guestId ?? '-').join(',')}`,
@@ -1448,6 +1496,8 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
       id: table.id,
       label: table.label,
       type: table.type,
+      rotation: table.rotation,
+      customShapeSignature: table.customShapeSignature,
       originalIndex: table.originalIndex,
       positionSource: table.positionSource,
       usedDefaultPosition: table.usedDefaultPosition,

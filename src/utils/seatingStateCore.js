@@ -22,6 +22,7 @@ export function buildInitialState(options = {}) {
     id: uuidv4(),
     label: `${i + 1}桌`,
     type: i === 0 && tableType === 'round' ? 'head' : tableType,
+    rotation: 0,
     seats: tableCapacity,
     guestIds: emptySeats(tableCapacity),
   }));
@@ -52,6 +53,68 @@ export function isValidSeatIndex(index, capacity = MAX_TABLE_CAPACITY) {
   return Number.isInteger(index) && index >= 0 && index < normalizeTableCapacity(capacity, MAX_TABLE_CAPACITY);
 }
 
+function uniqueGuestIds(values = [], validGuestIds = null) {
+  const valid = validGuestIds ? new Set(validGuestIds) : null;
+  const seen = new Set();
+  return (values ?? [])
+    .map(id => String(id ?? '').trim())
+    .filter(id => {
+      if (!id || seen.has(id)) return false;
+      if (valid && !valid.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+}
+
+function insertGuestIntoUnassignedOrder(currentIds, guestId, guests = []) {
+  const guestIds = uniqueGuestIds((guests ?? []).map(guest => guest.id));
+  const ids = uniqueGuestIds(currentIds, guestIds);
+  if (ids.includes(guestId)) return ids;
+
+  const orderByGuestId = new Map((guests ?? []).map((guest, index) => [guest.id, index]));
+  const guestOrder = orderByGuestId.get(guestId);
+  if (!Number.isInteger(guestOrder)) return [...ids, guestId];
+
+  const insertAt = ids.findIndex(id => {
+    const order = orderByGuestId.has(id) ? orderByGuestId.get(id) : Number.POSITIVE_INFINITY;
+    return order > guestOrder;
+  });
+
+  if (insertAt === -1) return [...ids, guestId];
+  return [...ids.slice(0, insertAt), guestId, ...ids.slice(insertAt)];
+}
+
+export function reorderUnassignedGuestIds(unassignedGuestIds, guestId, targetGuestId, position = 'before') {
+  const ids = uniqueGuestIds(unassignedGuestIds);
+  if (!guestId || !targetGuestId || guestId === targetGuestId) return ids;
+  if (!ids.includes(guestId) || !ids.includes(targetGuestId)) return ids;
+
+  const next = ids.filter(id => id !== guestId);
+  const targetIndex = next.indexOf(targetGuestId);
+  if (targetIndex === -1) return ids;
+
+  const insertAt = position === 'after' ? targetIndex + 1 : targetIndex;
+  return [...next.slice(0, insertAt), guestId, ...next.slice(insertAt)];
+}
+
+export function moveGuestRecordNearGuest(guests, guestId, targetGuestId, position = 'before') {
+  if (!guestId || !targetGuestId || guestId === targetGuestId) return guests;
+
+  const movingGuest = (guests ?? []).find(guest => guest.id === guestId);
+  if (!movingGuest) return guests;
+
+  const withoutMoving = (guests ?? []).filter(guest => guest.id !== guestId);
+  const targetIndex = withoutMoving.findIndex(guest => guest.id === targetGuestId);
+  if (targetIndex === -1) return guests;
+
+  const insertAt = position === 'after' ? targetIndex + 1 : targetIndex;
+  return [
+    ...withoutMoving.slice(0, insertAt),
+    movingGuest,
+    ...withoutMoving.slice(insertAt),
+  ];
+}
+
 export function computeGuestMove(prev, guestId, targetTableId, seatIndex = null) {
   const guest = prev.guests.find(g => g.id === guestId);
   if (!guest) {
@@ -62,7 +125,10 @@ export function computeGuestMove(prev, guestId, targetTableId, seatIndex = null)
     ...table,
     guestIds: table.guestIds.map(id => (id === guestId ? null : id)),
   }));
-  let updatedUnassigned = prev.unassignedGuestIds.filter(id => id !== guestId);
+  const validGuestIds = (prev.guests ?? []).map(item => item.id);
+  const currentUnassigned = uniqueGuestIds(prev.unassignedGuestIds, validGuestIds);
+  const wasUnassigned = currentUnassigned.includes(guestId);
+  let updatedUnassigned = currentUnassigned.filter(id => id !== guestId);
 
   if (targetTableId !== null) {
     const tableIndex = updatedTables.findIndex(table => table.id === targetTableId);
@@ -95,7 +161,9 @@ export function computeGuestMove(prev, guestId, targetTableId, seatIndex = null)
 
     updatedTables[tableIndex] = { ...updatedTables[tableIndex], guestIds: seats };
   } else {
-    updatedUnassigned = [...updatedUnassigned, guestId];
+    updatedUnassigned = wasUnassigned
+      ? currentUnassigned
+      : insertGuestIntoUnassignedOrder(updatedUnassigned, guestId, prev.guests);
   }
 
   return {

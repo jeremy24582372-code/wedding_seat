@@ -113,8 +113,9 @@ export default function AutoSeatCanvasPreview({ preview, canvasWidth, canvasHeig
                   table.created ? 'auto-seat-canvas__table--created' : '',
                 ].filter(Boolean).join(' ')}
                 data-table-type={table.type}
+                data-table-rotation={table.geometry.rotation}
               >
-                <title>{`${table.label}，${table.filledCount}/${table.capacity} 位${table.created ? '，預計新增桌次' : ''}`}</title>
+                <title>{`${table.label}，${table.filledCount}/${table.capacity} 位${table.geometry.rotation ? `，方向 ${table.geometry.rotation} 度` : ''}${table.created ? '，預計新增桌次' : ''}`}</title>
                 {renderPreviewShape(table.geometry.orbit, 'auto-seat-canvas__orbit')}
                 {renderPreviewShape(table.geometry.surface, 'auto-seat-canvas__surface')}
                 {table.geometry.accents.map((shape, index) => renderPreviewShape(
@@ -199,6 +200,7 @@ function renderPreviewShape(shape, className, extraProps = {}) {
         cy={shape.cy}
         rx={shape.rx}
         ry={shape.ry}
+        transform={shapeRotationTransform(shape)}
       />
     );
   }
@@ -214,6 +216,7 @@ function renderPreviewShape(shape, className, extraProps = {}) {
         width={shape.width}
         height={shape.height}
         rx={shape.rx}
+        transform={shapeRotationTransform(shape)}
       />
     );
   }
@@ -227,6 +230,14 @@ function renderPreviewShape(shape, className, extraProps = {}) {
     />
   );
 }
+
+function shapeRotationTransform(shape) {
+  if (!shape.rotation) return undefined;
+  const centerX = shape.cx ?? shape.x + shape.width / 2;
+  const centerY = shape.cy ?? shape.y + shape.height / 2;
+  return `rotate(${shape.rotation} ${centerX} ${centerY})`;
+}
+
 function buildPreviewCanvasModel(preview, canvasW = DEFAULT_CANVAS_WIDTH, canvasH = DEFAULT_CANVAS_HEIGHT) {
   const nextState = preview?.plan?.nextState ?? {};
   const guests = nextState.guests ?? [];
@@ -246,6 +257,7 @@ function buildPreviewCanvasModel(preview, canvasW = DEFAULT_CANVAS_WIDTH, canvas
       centerX: cx,
       centerY: cy,
       seatRadius: SEAT_RADIUS,
+      rotationDeg: table.rotation,
       customShape: table.customShape,
     });
 

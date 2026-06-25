@@ -231,7 +231,7 @@ export default function GroupCard({
           </div>
           <div className="group-card__title-meta">
             <span>{members.length} 位 · {getGroupPreferenceLabel(group.preference)}</span>
-            <span className="group-card__priority-hint">優先權 {priority}，數值越大越先處理</span>
+            <span className="group-card__priority-hint">優先權 {priority}，數值越大自動排位排越前面</span>
           </div>
         </div>
         <div className="group-card__header-actions">

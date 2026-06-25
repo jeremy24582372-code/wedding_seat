@@ -15,15 +15,39 @@ function guest(id, name, category, tableId = null) {
   };
 }
 
-function table(id, label, guestIds = [], type = 'round') {
+function table(id, label, guestIds = [], type = 'round', overrides = {}) {
   return {
     id,
     label,
     seats: 10,
     guestIds,
     type,
+    ...overrides,
   };
 }
+
+const EDITED_CUSTOM_SHAPE = {
+  version: 1,
+  surface: {
+    points: [
+      { x: 130, y: 34 },
+      { x: 232, y: 112 },
+      { x: 190, y: 232 },
+      { x: 70, y: 210 },
+      { x: 30, y: 96 },
+    ],
+  },
+  seatPath: {
+    points: [
+      { x: 130, y: 34 },
+      { x: 232, y: 112 },
+      { x: 190, y: 232 },
+      { x: 70, y: 210 },
+      { x: 30, y: 96 },
+    ],
+  },
+  seatOffset: 36,
+};
 
 const sampleState = {
   guests: [
@@ -171,9 +195,9 @@ assert.equal(countMatches(html, /data-guest-id="g9"/g), 0, 'Unassigned guests mu
 const pdfGeometryState = {
   guests: [],
   tables: [
-    table('long', '長桌', [], 'long'),
-    table('oval', '橢圓桌', [], 'oval'),
-    table('custom', '自訂桌', [], 'custom'),
+    table('long', '長桌', [], 'long', { rotation: 90 }),
+    table('oval', '橢圓桌', [], 'oval', { rotation: 45 }),
+    table('custom', '自訂桌', [], 'custom', { rotation: 30, customShape: EDITED_CUSTOM_SHAPE }),
   ],
   tablePositions: {
     long: { x: 420, y: 560 },
@@ -181,8 +205,8 @@ const pdfGeometryState = {
     custom: { x: 600, y: 960 },
   },
   venueElements: [
-    { id: 'entry', type: 'rectangle', label: '入口', x: 360, y: 360, width: 180, height: 72 },
-    { id: 'pillar-a', type: 'pillar', label: '圓柱', x: 1120, y: 820, width: 96, height: 96 },
+    { id: 'entry', type: 'rectangle', label: '入口', x: 360, y: 360, width: 240, height: 110, labelFontSize: 28, rotation: 35 },
+    { id: 'pillar-a', type: 'pillar', label: '圓柱', x: 1120, y: 820, width: 96, height: 96, labelFontSize: 10 },
   ],
   unassignedGuestIds: [],
   partyRows: [],
@@ -201,8 +225,13 @@ const pdfGeometryHtml = buildWeddingFloorPrintHTML(pdfGeometryState, {
 assert.match(pdfGeometryHtml, /class="wfp-design-venue-element wfp-design-venue-element--rectangle"/);
 assert.match(pdfGeometryHtml, /class="wfp-design-venue-element wfp-design-venue-element--pillar"/);
 assert.match(pdfGeometryHtml, /data-venue-id="entry"/);
-assert.match(pdfGeometryHtml, /data-table-id="long"[\s\S]*?data-table-type="long"[\s\S]*?<rect class="wfp-design-table-center"/);
-assert.match(pdfGeometryHtml, /data-table-id="oval"[\s\S]*?data-table-type="oval"[\s\S]*?<ellipse class="wfp-design-table-center"/);
-assert.match(pdfGeometryHtml, /data-table-id="custom"[\s\S]*?data-table-type="custom"[\s\S]*?<polygon class="wfp-design-table-center"/);
+assert.match(pdfGeometryHtml, /data-source-width="240"/);
+assert.match(pdfGeometryHtml, /data-source-height="110"/);
+assert.match(pdfGeometryHtml, /data-label-font-size="28"/);
+assert.match(pdfGeometryHtml, /data-venue-id="entry"[\s\S]*?transform="rotate\(35 /);
+assert.match(pdfGeometryHtml, /--wfp-venue-label-font-size:2\.\d+px/);
+assert.match(pdfGeometryHtml, /data-table-id="long"[\s\S]*?data-table-type="long"[\s\S]*?data-table-rotation="90"[\s\S]*?<rect class="wfp-design-table-center"[^>]*transform="rotate\(90 /);
+assert.match(pdfGeometryHtml, /data-table-id="oval"[\s\S]*?data-table-type="oval"[\s\S]*?data-table-rotation="45"[\s\S]*?<ellipse class="wfp-design-table-center"[^>]*transform="rotate\(45 /);
+assert.match(pdfGeometryHtml, /data-table-id="custom"[\s\S]*?data-table-type="custom"[\s\S]*?data-table-rotation="30"[\s\S]*?data-table-custom-shape="v1\|surface:130,34;232,112;190,232;70,210;30,96[\s\S]*?<polygon class="wfp-design-table-center"/);
 
 console.log('Wedding floor print renderer checks passed');

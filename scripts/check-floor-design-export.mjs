@@ -18,15 +18,39 @@ function guest(id, name, category, tableId = null) {
   };
 }
 
-function table(id, label, guestIds = [], type = 'round') {
+function table(id, label, guestIds = [], type = 'round', overrides = {}) {
   return {
     id,
     label,
     seats: 10,
     guestIds,
     type,
+    ...overrides,
   };
 }
+
+const EDITED_CUSTOM_SHAPE = {
+  version: 1,
+  surface: {
+    points: [
+      { x: 130, y: 34 },
+      { x: 232, y: 112 },
+      { x: 190, y: 232 },
+      { x: 70, y: 210 },
+      { x: 30, y: 96 },
+    ],
+  },
+  seatPath: {
+    points: [
+      { x: 130, y: 34 },
+      { x: 232, y: 112 },
+      { x: 190, y: 232 },
+      { x: 70, y: 210 },
+      { x: 30, y: 96 },
+    ],
+  },
+  seatOffset: 36,
+};
 
 const exportState = {
   guests: [
@@ -510,10 +534,10 @@ function checkVenueElementsAndTableTypesInVisualSvgExport() {
   const shapeState = {
     guests: [],
     tables: [
-      table('long', '長桌', [], 'long'),
+      table('long', '長桌', [], 'long', { rotation: 90 }),
       table('square', '方桌', [], 'square'),
-      table('oval', '橢圓桌', [], 'oval'),
-      table('custom', '自訂桌', [], 'custom'),
+      table('oval', '橢圓桌', [], 'oval', { rotation: 45 }),
+      table('custom', '自訂桌', [], 'custom', { rotation: 30, customShape: EDITED_CUSTOM_SHAPE }),
     ],
     tablePositions: {
       long: { x: 420, y: 540 },
@@ -522,8 +546,8 @@ function checkVenueElementsAndTableTypesInVisualSvgExport() {
       custom: { x: 760, y: 940 },
     },
     venueElements: [
-      { id: 'entry', type: 'rectangle', label: '入口', x: 360, y: 360, width: 180, height: 72 },
-      { id: 'pillar-a', type: 'pillar', label: '圓柱', x: 1120, y: 820, width: 96, height: 96 },
+      { id: 'entry', type: 'rectangle', label: '入口', x: 360, y: 360, width: 240, height: 110, labelFontSize: 28, rotation: 35 },
+      { id: 'pillar-a', type: 'pillar', label: '圓柱', x: 1120, y: 820, width: 96, height: 96, labelFontSize: 10 },
     ],
     unassignedGuestIds: [],
     partyRows: [],
@@ -545,11 +569,19 @@ function checkVenueElementsAndTableTypesInVisualSvgExport() {
   assert.match(svg, /class="wfp-design-venue-element wfp-design-venue-element--pillar"/);
   assert.match(svg, /data-venue-id="entry"/);
   assert.match(svg, /data-source-x="360"/);
+  assert.match(svg, /data-source-width="240"/);
+  assert.match(svg, /data-source-height="110"/);
+  assert.match(svg, /data-label-font-size="28"/);
+  assert.match(svg, /data-venue-id="entry"[\s\S]*?transform="rotate\(35 /);
+  assert.match(svg, /--wfp-venue-label-font-size:2\.\d+px/);
   assert.match(svg, />入口<\/text>/);
-  assert.match(svg, /data-table-id="long"[\s\S]*?data-table-type="long"[\s\S]*?<rect class="wfp-design-table-center"/);
+  assert.equal(layoutModel.venueElements.find(element => element.id === 'entry').sourceBox.width, 240);
+  assert.equal(layoutModel.venueElements.find(element => element.id === 'entry').sourceBox.height, 110);
+  assert.equal(layoutModel.venueElements.find(element => element.id === 'entry').labelFontSize, 28);
+  assert.match(svg, /data-table-id="long"[\s\S]*?data-table-type="long"[\s\S]*?data-table-rotation="90"[\s\S]*?<rect class="wfp-design-table-center"[^>]*transform="rotate\(90 /);
   assert.match(svg, /data-table-id="square"[\s\S]*?data-table-type="square"[\s\S]*?<rect class="wfp-design-table-center"/);
-  assert.match(svg, /data-table-id="oval"[\s\S]*?data-table-type="oval"[\s\S]*?<ellipse class="wfp-design-table-center"/);
-  assert.match(svg, /data-table-id="custom"[\s\S]*?data-table-type="custom"[\s\S]*?<polygon class="wfp-design-table-center"/);
+  assert.match(svg, /data-table-id="oval"[\s\S]*?data-table-type="oval"[\s\S]*?data-table-rotation="45"[\s\S]*?<ellipse class="wfp-design-table-center"[^>]*transform="rotate\(45 /);
+  assert.match(svg, /data-table-id="custom"[\s\S]*?data-table-type="custom"[\s\S]*?data-table-rotation="30"[\s\S]*?data-table-custom-shape="v1\|surface:130,34;232,112;190,232;70,210;30,96[\s\S]*?<polygon class="wfp-design-table-center"/);
   assert.equal(countMatches(svg, /data-table-type="long"/g), 1);
   assert.equal(countMatches(svg, /data-table-type="square"/g), 1);
   assert.equal(countMatches(svg, /data-table-type="oval"/g), 1);

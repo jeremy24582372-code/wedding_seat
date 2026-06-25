@@ -92,9 +92,27 @@ assert.equal(insertedShape.surface.points.length, defaultShape.surface.points.le
 const removedShape = removeTableCustomShapePoint(insertedShape, 0);
 assert.equal(removedShape.surface.points.length, insertedShape.surface.points.length - 1, 'Delete should remove one selected point');
 let cappedShape = defaultShape;
-while (cappedShape.surface.points.length < MAX_TABLE_CUSTOM_SHAPE_POINTS) {
-  cappedShape = insertTableCustomShapePoint(cappedShape, { x: 200, y: 120 + cappedShape.surface.points.length });
+const capCandidatePoints = [
+  { x: 130, y: 30 },
+  { x: 208, y: 62 },
+  { x: 232, y: 152 },
+  { x: 174, y: 228 },
+  { x: 86, y: 228 },
+  { x: 28, y: 152 },
+  { x: 52, y: 62 },
+  { x: 130, y: 236 },
+  { x: 236, y: 130 },
+  { x: 24, y: 130 },
+];
+for (const point of capCandidatePoints) {
+  if (cappedShape.surface.points.length >= MAX_TABLE_CUSTOM_SHAPE_POINTS) break;
+  cappedShape = insertTableCustomShapePoint(cappedShape, point);
 }
+assert.equal(
+  cappedShape.surface.points.length,
+  MAX_TABLE_CUSTOM_SHAPE_POINTS,
+  'Custom table editor cap fixture should reach the supported maximum before testing the cap'
+);
 assert.equal(
   insertTableCustomShapePoint(cappedShape, { x: 130, y: 130 }).surface.points.length,
   MAX_TABLE_CUSTOM_SHAPE_POINTS,
@@ -122,7 +140,7 @@ assert.match(tableZoneSource, /編輯桌型/, 'TableZone should expose a custom-
 assert.match(tableZoneSource, /完成/, 'TableZone should expose a custom-shape completion command');
 assert.match(tableZoneSource, /const canEditCustomShape = isCustomTable && !tableLocked/, 'Locked tables must not be editable');
 assert.match(tableZoneSource, /disabled=\{tableLocked\}/, 'Custom edit button should be disabled when tables are locked');
-assert.match(tableZoneSource, /disabled=\{customEditMode\}/, 'Seat drag/drop should pause while editing custom table geometry');
+assert.match(tableZoneSource, /disabled=\{customEditModeActive\}/, 'Seat drag/drop should pause while editing custom table geometry');
 assert.match(tableZoneSource, /updateTableCustomShapePoint/, 'TableZone should move custom shape vertices');
 assert.match(tableZoneSource, /insertTableCustomShapePoint/, 'TableZone should insert custom shape vertices');
 assert.match(tableZoneSource, /removeTableCustomShapePoint/, 'TableZone should delete custom shape vertices');

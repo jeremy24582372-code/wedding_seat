@@ -58,6 +58,8 @@ function ensureImportTable(tables, label, result) {
   const table = {
     id: uuidv4(),
     label: normalizedLabel,
+    type: 'round',
+    rotation: 0,
     seats: DEFAULT_TABLE_CAPACITY,
     guestIds: emptySeats(DEFAULT_TABLE_CAPACITY),
   };

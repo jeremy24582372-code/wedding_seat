@@ -1,6 +1,13 @@
 import { useCallback, useMemo } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { DEFAULT_TABLE_CAPACITY, normalizeCategory, normalizeTableCapacity, normalizeTableType } from '../utils/constants';
+import {
+  DEFAULT_TABLE_CAPACITY,
+  normalizeCategory,
+  normalizeTableCapacity,
+  normalizeTableRotation,
+  normalizeTableType,
+  normalizeVenueLabelFontSize,
+} from '../utils/constants';
 import { applyGuestImport } from '../utils/importGuests.js';
 import {
   CANVAS_LAYER_TABLE,
@@ -32,7 +39,7 @@ import {
 } from '../utils/seatingIntegrity.js';
 import { deriveGuestTableState, emptySeats, normalizeSeatArray } from '../utils/seatingHelpers.js';
 import { usePersistedSeatingStore } from './usePersistedSeatingStore.js';
-import { buildInitialState, computeGuestMove, isValidSeatIndex, validateTableCapacity } from '../utils/seatingStateCore.js';
+import { buildInitialState, computeGuestMove, isValidSeatIndex, moveGuestRecordNearGuest, reorderUnassignedGuestIds, validateTableCapacity } from '../utils/seatingStateCore.js';
 import { normalizeTableCustomShape } from '../utils/tableCustomShape.js';
 
 /**
@@ -169,6 +176,31 @@ export function useSeatingState() {
     return result;
   }, [setState, stateRef]);
 
+  const reorderUnassignedGuest = useCallback((guestId, targetGuestId, position = 'before') => {
+    let result = { success: false, reason: '未分配名單排序未變更' };
+
+    setState(prev => {
+      const nextUnassignedGuestIds = reorderUnassignedGuestIds(
+        prev.unassignedGuestIds,
+        guestId,
+        targetGuestId,
+        position
+      );
+      const changed = nextUnassignedGuestIds.join('\u0000') !== (prev.unassignedGuestIds ?? []).join('\u0000');
+      if (!changed) return prev;
+
+      result = { success: true };
+      return {
+        ...prev,
+        guests: moveGuestRecordNearGuest(prev.guests, guestId, targetGuestId, position),
+        unassignedGuestIds: nextUnassignedGuestIds,
+        lastSaved: new Date().toISOString(),
+      };
+    });
+
+    return result;
+  }, [setState]);
+
   /**
    * Batch-move multiple guests to a target table.
    * Moves as many as possible (respecting capacity), stops at the first failure.
@@ -252,6 +284,7 @@ export function useSeatingState() {
         id: uuidv4(),
         label: createNextTableLabel(prev.tables),
         type: normalizeTableType(currentEvent?.defaultTableType),
+        rotation: 0,
         seats: normalizeTableCapacity(currentEvent?.defaultTableCapacity ?? currentEvent?.defaultTableSize, DEFAULT_TABLE_CAPACITY),
         guestIds: emptySeats(normalizeTableCapacity(currentEvent?.defaultTableCapacity ?? currentEvent?.defaultTableSize, DEFAULT_TABLE_CAPACITY)),
       };
@@ -299,6 +332,10 @@ export function useSeatingState() {
         const nextCapacity = patch.seats !== undefined
           ? Math.max(occupied, normalizeTableCapacity(patch.seats, table.seats))
           : normalizeTableCapacity(table.seats);
+        const nextType = patch.type !== undefined ? normalizeTableType(patch.type) : normalizeTableType(table.type);
+        const nextRotation = patch.rotation !== undefined
+          ? normalizeTableRotation(patch.rotation, nextType)
+          : normalizeTableRotation(table.rotation, nextType);
         const hasCustomShapePatch = Object.prototype.hasOwnProperty.call(patch, 'customShape');
         const customShape = normalizeTableCustomShape(
           hasCustomShapePatch ? patch.customShape : table.customShape
@@ -306,7 +343,8 @@ export function useSeatingState() {
 
         return {
           ...table,
-          type: patch.type !== undefined ? normalizeTableType(patch.type) : normalizeTableType(table.type),
+          type: nextType,
+          rotation: nextRotation,
           seats: nextCapacity,
           guestIds: normalizeSeatArray(table.guestIds, nextCapacity),
           customShape: customShape ?? undefined,
@@ -698,6 +736,7 @@ export function useSeatingState() {
     updateGuest,
     removeGuest,
     moveGuest,
+    reorderUnassignedGuest,
     batchMoveGuests,
     swapSeatsInTable,
     swapGuestsBetweenSeats,
@@ -750,6 +789,7 @@ function buildVenueElement(input = {}) {
     width: clampVenueNumber(input.width, 48, 1200, defaults.width),
     height: clampVenueNumber(input.height, 32, 800, defaults.height),
     rotation: Number.isFinite(rawRotation) ? ((rawRotation % 360) + 360) % 360 : 0,
+    labelFontSize: normalizeVenueLabelFontSize(input.labelFontSize),
     locked: input.locked === true,
   };
 }

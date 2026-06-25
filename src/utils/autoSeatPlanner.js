@@ -6,6 +6,7 @@ import {
   defaultTablePosition,
   normalizeCategory,
   normalizeTableCapacity,
+  normalizeTableRotation,
   normalizeTableType,
 } from './constants.js';
 import { findGuestGroupConflicts, normalizeGroupPriority, normalizeGuestGroups } from './guestGroups.js';
@@ -92,6 +93,7 @@ export function buildAutoSeatFingerprint(state, rulesArg = state?.seatingRules) 
       label: table.label,
       seats: normalizeTableCapacity(table.seats, DEFAULT_TABLE_CAPACITY),
       type: normalizeTableType(table.type),
+      rotation: normalizeTableRotation(table.rotation, table.type),
       guestIds: normalizeSeatArray(table.guestIds, normalizeTableCapacity(table.seats, DEFAULT_TABLE_CAPACITY)),
     })),
     partyRows: (state?.partyRows ?? []).map(row => ({
@@ -121,6 +123,7 @@ export function createAutoSeatPreview(state, rulesArg = state?.seatingRules) {
     ...table,
     seats: normalizeTableCapacity(table.seats, DEFAULT_TABLE_CAPACITY),
     type: normalizeTableType(table.type),
+    rotation: normalizeTableRotation(table.rotation, table.type),
     guestIds: normalizeSeatArray(table.guestIds, normalizeTableCapacity(table.seats, DEFAULT_TABLE_CAPACITY)),
   }));
   let { guests } = deriveGuestTableState(state?.guests ?? [], tables, { normalizeCategories: true });
@@ -719,6 +722,7 @@ function buildNextTable(tables, minimumCapacity = DEFAULT_TABLE_CAPACITY) {
     id: uuidv4(),
     label: `${nextNumber}桌`,
     type: 'round',
+    rotation: 0,
     seats: capacity,
     guestIds: emptySeats(capacity),
   };

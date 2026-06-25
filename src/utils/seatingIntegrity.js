@@ -3,7 +3,9 @@ import {
   defaultTablePosition,
   normalizeCategory,
   normalizeTableCapacity,
+  normalizeTableRotation,
   normalizeTableType,
+  normalizeVenueLabelFontSize,
 } from './constants.js';
 import { normalizeLockedAssignments, normalizeSeatingRules } from './autoSeatPlanner.js';
 import { CANVAS_LAYER_TABLE, makeCanvasLayerRef, normalizeCanvasLayerOrder, removeCanvasLayerRef } from './canvasLayerOrder.js';
@@ -106,13 +108,15 @@ function normalizeTableRecords(tables, validGuestIds) {
         releasedGuestIds.push(guestId);
       });
 
+      const type = normalizeTableType(table?.type);
       const customShape = normalizeTableCustomShape(table?.customShape);
 
       return {
         ...table,
         id,
         label,
-        type: normalizeTableType(table?.type),
+        type,
+        rotation: normalizeTableRotation(table?.rotation, type),
         seats: capacity,
         guestIds: seats,
         customShape: customShape ?? undefined,
@@ -176,6 +180,7 @@ function normalizeVenueElements(value) {
         width: Number.isFinite(width) && width > 0 ? width : 160,
         height: Number.isFinite(height) && height > 0 ? height : 64,
         rotation: Number.isFinite(rotation) ? ((rotation % 360) + 360) % 360 : 0,
+        labelFontSize: normalizeVenueLabelFontSize(element?.labelFontSize),
         locked: element?.locked === true,
       };
     })

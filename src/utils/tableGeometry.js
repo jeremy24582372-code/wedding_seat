@@ -1,4 +1,4 @@
-import { normalizeTableCapacity, normalizeTableType } from './constants.js';
+import { normalizeTableCapacity, normalizeTableRotation, normalizeTableType } from './constants.js';
 import {
   TABLE_CUSTOM_SHAPE_CENTER,
   normalizeTableCustomShape,
@@ -71,14 +71,15 @@ export function buildTableGeometry(tableType, capacity, options = {}) {
   const seatRadius = numberOr(options.seatRadius, TABLE_GEOMETRY_DEFAULTS.seatRadius);
   const labelOffset = numberOr(options.labelOffset, TABLE_GEOMETRY_DEFAULTS.labelOffset);
   const customShape = type === 'custom' ? normalizeTableCustomShape(options.customShape) : null;
+  const rotation = normalizeTableRotation(options.rotationDeg ?? options.rotation, type);
   const config = customShape
     ? buildCustomGeometryConfig(customShape, centerX, centerY)
     : GEOMETRY_BY_TYPE[type] ?? GEOMETRY_BY_TYPE.round;
 
-  const surface = resolveShape(config.surface, centerX, centerY);
-  const orbit = resolveShape(config.orbit, centerX, centerY);
-  const accents = (config.accents ?? []).map(shape => resolveShape(shape, centerX, centerY));
-  const seats = resolveSeatPositions(config.seats, seatCount, centerX, centerY, labelOffset);
+  const surface = applyShapeRotation(resolveShape(config.surface, centerX, centerY), centerX, centerY, rotation);
+  const orbit = applyShapeRotation(resolveShape(config.orbit, centerX, centerY), centerX, centerY, rotation);
+  const accents = (config.accents ?? []).map(shape => applyShapeRotation(resolveShape(shape, centerX, centerY), centerX, centerY, rotation));
+  const seats = resolveSeatPositions(config.seats, seatCount, centerX, centerY, labelOffset, rotation);
   const labelBox = {
     width: config.labelBox.width,
     height: config.labelBox.height,
@@ -91,6 +92,7 @@ export function buildTableGeometry(tableType, capacity, options = {}) {
     centerX,
     centerY,
     capacity: seatCount,
+    rotation,
     surface,
     orbit,
     accents,
@@ -102,6 +104,21 @@ export function buildTableGeometry(tableType, capacity, options = {}) {
 
 function numberOr(value, fallback) {
   return Number.isFinite(value) ? value : fallback;
+}
+
+function degreesToRadians(value) {
+  return (value * Math.PI) / 180;
+}
+
+function rotatePoint(point, centerX, centerY, radians) {
+  const dx = point.x - centerX;
+  const dy = point.y - centerY;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  return {
+    x: centerX + dx * cos - dy * sin,
+    y: centerY + dx * sin + dy * cos,
+  };
 }
 
 function resolveShape(shape, centerX, centerY) {
@@ -132,6 +149,8 @@ function resolveShape(shape, centerX, centerY) {
       width: shape.width,
       height: shape.height,
       rx: shape.rx ?? 0,
+      cx: centerX,
+      cy: centerY,
     };
   }
 
@@ -143,7 +162,34 @@ function resolveShape(shape, centerX, centerY) {
   };
 }
 
-function resolveSeatPositions(seatShape, count, centerX, centerY, labelOffset) {
+function applyShapeRotation(shape, centerX, centerY, rotation) {
+  if (!rotation || shape.kind === 'circle') return shape;
+
+  if (shape.kind === 'ellipse') {
+    return { ...shape, rotation };
+  }
+
+  if (shape.kind === 'rect') {
+    return {
+      ...shape,
+      rotation,
+      cx: shape.cx ?? centerX,
+      cy: shape.cy ?? centerY,
+    };
+  }
+
+  if (shape.kind === 'polygon') {
+    const radians = degreesToRadians(rotation);
+    return {
+      ...shape,
+      points: shape.points.map(point => rotatePoint(point, centerX, centerY, radians)),
+    };
+  }
+
+  return shape;
+}
+
+function resolveSeatPositions(seatShape, count, centerX, centerY, labelOffset, rotation = 0) {
   const points = seatShape.kind === 'rect'
     ? pointsOnRectPerimeter(centerX, centerY, seatShape.width, seatShape.height, count)
     : seatShape.kind === 'polygon'
@@ -155,19 +201,22 @@ function resolveSeatPositions(seatShape, count, centerX, centerY, labelOffset) {
       )
       : pointsOnEllipse(centerX, centerY, seatShape.rx, seatShape.ry, count);
 
+  const rotationRadians = degreesToRadians(rotation);
+
   return points.map((point, index) => {
-    const vectorX = point.x - centerX;
-    const vectorY = point.y - centerY;
+    const rotatedPoint = rotation ? rotatePoint(point, centerX, centerY, rotationRadians) : point;
+    const vectorX = rotatedPoint.x - centerX;
+    const vectorY = rotatedPoint.y - centerY;
     const length = Math.hypot(vectorX, vectorY) || 1;
     const unitX = vectorX / length;
     const unitY = vectorY / length;
 
     return {
       index,
-      x: point.x,
-      y: point.y,
-      labelX: point.x + unitX * labelOffset,
-      labelY: point.y + unitY * labelOffset + 5,
+      x: rotatedPoint.x,
+      y: rotatedPoint.y,
+      labelX: rotatedPoint.x + unitX * labelOffset,
+      labelY: rotatedPoint.y + unitY * labelOffset + 5,
       textAnchor: unitX > 0.28 ? 'start' : unitX < -0.28 ? 'end' : 'middle',
     };
   });
@@ -345,16 +394,44 @@ function shapeBoundsPoints(shape) {
     ];
   }
   if (shape.kind === 'ellipse') {
+    return ellipseBoundsPoints(shape);
+  }
+  if (shape.kind === 'rect') {
+    return rectBoundsPoints(shape);
+  }
+  return shape.points;
+}
+
+function ellipseBoundsPoints(shape) {
+  if (!shape.rotation) {
     return [
       { x: shape.cx - shape.rx, y: shape.cy - shape.ry },
       { x: shape.cx + shape.rx, y: shape.cy + shape.ry },
     ];
   }
-  if (shape.kind === 'rect') {
-    return [
-      { x: shape.x, y: shape.y },
-      { x: shape.x + shape.width, y: shape.y + shape.height },
-    ];
-  }
-  return shape.points;
+
+  const radians = degreesToRadians(shape.rotation);
+  return Array.from({ length: 32 }, (_, index) => {
+    const angle = (2 * Math.PI * index) / 32;
+    return rotatePoint({
+      x: shape.cx + shape.rx * Math.cos(angle),
+      y: shape.cy + shape.ry * Math.sin(angle),
+    }, shape.cx, shape.cy, radians);
+  });
+}
+
+function rectBoundsPoints(shape) {
+  const points = [
+    { x: shape.x, y: shape.y },
+    { x: shape.x + shape.width, y: shape.y },
+    { x: shape.x + shape.width, y: shape.y + shape.height },
+    { x: shape.x, y: shape.y + shape.height },
+  ];
+
+  if (!shape.rotation) return points;
+
+  const centerX = shape.cx ?? shape.x + shape.width / 2;
+  const centerY = shape.cy ?? shape.y + shape.height / 2;
+  const radians = degreesToRadians(shape.rotation);
+  return points.map(point => rotatePoint(point, centerX, centerY, radians));
 }

@@ -17,15 +17,39 @@ function makeGuest(id, name, category, tableId = null) {
   };
 }
 
-function makeTable(id, label, guestIds = [], type = 'round') {
+function makeTable(id, label, guestIds = [], type = 'round', overrides = {}) {
   return {
     id,
     label,
     seats: 10,
     guestIds,
     type,
+    ...overrides,
   };
 }
+
+const EDITED_CUSTOM_SHAPE = {
+  version: 1,
+  surface: {
+    points: [
+      { x: 130, y: 34 },
+      { x: 232, y: 112 },
+      { x: 190, y: 232 },
+      { x: 70, y: 210 },
+      { x: 30, y: 96 },
+    ],
+  },
+  seatPath: {
+    points: [
+      { x: 130, y: 34 },
+      { x: 232, y: 112 },
+      { x: 190, y: 232 },
+      { x: 70, y: 210 },
+      { x: 30, y: 96 },
+    ],
+  },
+  seatOffset: 36,
+};
 
 function distance(a, b, prefix) {
   return Math.hypot(
@@ -182,7 +206,7 @@ function checkStoredPositionsRemainSourceOfTruth() {
   assertAllPairScaleFactorsMatch(model, 'stored position model');
   assertAllPairVectorsUseUniformTransform(model, 'stored position model');
   assertTablesInsideContentFrame(model);
-  assert.match(model.layoutSignature, /floor-design-layout-v9/);
+  assert.match(model.layoutSignature, /floor-design-layout-v10/);
   assert.match(model.layoutSignature, /mode:source-position/);
   assert.match(model.layoutSignature, /t10@round@stored/);
 }
@@ -683,6 +707,57 @@ function checkVenueElementsStayCanvasAnchoredDuringAlignedSpacing() {
   );
 }
 
+function checkVenueObjectSizingFontAndEditedTableGeometryExport() {
+  const model = buildFloorDesignLayoutModel({
+    guests: [],
+    tables: [
+      makeTable('long-rotated', '旋轉長桌', [], 'long', { rotation: 90 }),
+      makeTable('custom-edited', '自訂桌', [], 'custom', {
+        rotation: 30,
+        customShape: EDITED_CUSTOM_SHAPE,
+      }),
+    ],
+    tablePositions: {
+      'long-rotated': { x: 420, y: 560 },
+      'custom-edited': { x: 780, y: 940 },
+    },
+    venueElements: [
+      { id: 'entry', type: 'rectangle', label: '入口', x: 360, y: 360, width: 320, height: 140, labelFontSize: 28, rotation: 35 },
+      { id: 'small-label', type: 'pillar', label: '小字', x: 1080, y: 980, width: 92, height: 92, labelFontSize: 10 },
+    ],
+    unassignedGuestIds: [],
+    partyRows: [],
+  }, { autoSpacing: false });
+  const entry = model.venueElements.find(element => element.id === 'entry');
+  const smallLabel = model.venueElements.find(element => element.id === 'small-label');
+  const longTable = model.tables.find(table => table.id === 'long-rotated');
+  const customTable = model.tables.find(table => table.id === 'custom-edited');
+
+  assert.equal(entry.sourceBox.width, 320, 'Resized venue object width must remain in export source box');
+  assert.equal(entry.sourceBox.height, 140, 'Resized venue object height must remain in export source box');
+  assert.equal(entry.labelFontSize, 28, 'Venue label font size must be carried into the export model');
+  assert.ok(
+    entry.printLabelFontSize > smallLabel.printLabelFontSize,
+    'Larger venue label font size must produce a larger print font size'
+  );
+  assert.equal(longTable.rotation, 90, 'Table rotation must be preserved in the layout model');
+  assert.equal(longTable.printGeometry.rotation, 90, 'Table rotation must be preserved in print geometry');
+  assert.equal(longTable.printGeometry.surface.kind, 'rect');
+  assert.equal(longTable.printGeometry.surface.rotation, 90, 'Rotated long table surface must export its direction');
+  assert.equal(customTable.printGeometry.surface.kind, 'polygon');
+  assert.equal(
+    customTable.printGeometry.surface.points.length,
+    EDITED_CUSTOM_SHAPE.surface.points.length,
+    'Edited custom table polygon must be used instead of the default custom table shape'
+  );
+  assert.ok(
+    customTable.customShapeSignature.includes('surface:130,34;232,112;190,232;70,210;30,96'),
+    'Edited custom table shape must be represented in the export signature'
+  );
+  assert.match(model.layoutSignature, /rot:90/);
+  assert.match(model.layoutSignature, /shape:v1\|surface:130,34;232,112;190,232;70,210;30,96/);
+}
+
 function checkTableTypesProduceDistinctGeometry() {
   const types = ['round', 'long', 'square', 'oval', 'head', 'custom'];
   const model = buildFloorDesignLayoutModel({
@@ -747,6 +822,7 @@ checkAxisSpacingPreservesRowsAndColumns();
 checkCenterAisleStaysEightMmWider();
 checkAutoSpacingPreservesCanvasTopology();
 checkVenueElementsStayCanvasAnchoredDuringAlignedSpacing();
+checkVenueObjectSizingFontAndEditedTableGeometryExport();
 checkTableTypesProduceDistinctGeometry();
 checkEmptyStateDoesNotCrash();
 
