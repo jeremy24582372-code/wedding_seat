@@ -186,6 +186,11 @@ input, textarea, select {
   background:
     linear-gradient(180deg, var(--color-bg-surface), oklch(98.3% 0.01 82 / 0.92));
   backdrop-filter: blur(14px);
+  transition: width 280ms var(--ease-out);
+}
+
+.app-sidebar--collapsed {
+  width: 40px;
 }
 
 .app-main {
@@ -209,7 +214,7 @@ input, textarea, select {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-4);
   align-items: center;
-  padding: var(--space-3) var(--space-6);
+  padding: var(--space-1) var(--space-6);
   border-bottom: 1px solid var(--color-border);
   background:
     linear-gradient(90deg, var(--color-bg-surface), color-mix(in oklch, var(--color-bg-card), var(--color-gold-dim) 28%));

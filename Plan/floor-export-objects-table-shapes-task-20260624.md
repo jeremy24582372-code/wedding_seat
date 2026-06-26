@@ -73,3 +73,32 @@ Verification completed after the update:
 - `npm run lint`: passed
 - `npm run check:qa`: passed with the existing Vite large chunk warning only
 - `git diff --check`: passed; Git reported only LF-to-CRLF normalization warnings
+
+## 2026-06-26 Review Update
+
+Additional venue-object export regression fixed:
+
+- User-created venue/design objects labeled `舞台` are now preserved through state normalization and the formal floor-design export model.
+- The legacy hardcoded stage marker is still removed, but only when it is the old `type: "stage"` / `label: "舞台"` record with no source geometry. Objects with real `x`/`y`/`width`/`height` are treated as user canvas objects and exported.
+- SVG and PDF renderer regression tests now require a `stage-label` venue object to appear in the exported markup, preventing label-based filtering from hiding real design objects again.
+- Phase 4 export contract still blocks the legacy stage/ribbon marker without banning legitimate user text `舞台` in venue objects.
+
+Verification completed after the update:
+
+- `node --check src/utils/constants.js`: passed
+- `node --check src/utils/floorDesignLayoutModel.js`: passed
+- `node --check src/utils/seatingIntegrity.js`: passed
+- `node --check scripts/check-canvas-layer-order.mjs`: passed
+- `node --check scripts/check-floor-design-layout.mjs`: passed
+- `node --check scripts/check-floor-design-export.mjs`: passed
+- `node --check scripts/check-wedding-floor-print-renderer.mjs`: passed
+- `node --check scripts/check-phase4-export-contract.mjs`: passed
+- `npm run check:canvas-layer-order`: passed
+- `npm run check:floor-design-layout`: passed
+- `npm run check:floor-design-export`: passed
+- `npm run check:floor-pdf-renderer`: passed
+- `npm run check:phase4-export-contract`: passed
+- `npm run check:phase4-designer-ux`: passed
+- `npm run lint`: passed
+- `npm run check:qa`: passed, including production build; Vite still reports the existing large chunk warning only
+- `git diff --check`: passed; Git reported only LF-to-CRLF normalization warnings

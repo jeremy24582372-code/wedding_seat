@@ -224,6 +224,7 @@ export default function App() {
   const [floorExportMode, setFloorExportMode] = useState(null);
   const [showCanvasSettings, setShowCanvasSettings] = useState(false);
   const [tableLockVersion, setTableLockVersion] = useState(0);
+  const [poolCollapsed, setPoolCollapsed] = useState(false);
   const previousTablesLockedRef = useRef(workspaceSettings.floorPlan.tablesLocked);
   const tablesLocked = workspaceSettings.floorPlan.tablesLocked;
 
@@ -646,15 +647,17 @@ export default function App() {
           onRetrySave={handleRetrySaveFailure}
           onDismissSaveFailure={dismissSaveFailure}
         >
-          <EventManager
-            events={events}
-            currentEvent={currentEvent}
-            onCreateEvent={handleCreateEvent}
-            onUpdateEvent={handleUpdateEvent}
-            onSwitchEvent={handleSwitchEvent}
-            onDuplicateEvent={handleDuplicateEvent}
-            onDeleteEvent={handleDeleteEvent}
-          />
+          {activeTab === 'overview' && (
+            <EventManager
+              events={events}
+              currentEvent={currentEvent}
+              onCreateEvent={handleCreateEvent}
+              onUpdateEvent={handleUpdateEvent}
+              onSwitchEvent={handleSwitchEvent}
+              onDuplicateEvent={handleDuplicateEvent}
+              onDeleteEvent={handleDeleteEvent}
+            />
+          )}
 
           {activeTab === 'overview' ? (
             <DashboardHome
@@ -743,7 +746,7 @@ export default function App() {
               {/* App body */}
               <div className="app-layout seating-workspace__layout">
                 {/* Left sidebar — unassigned guests */}
-                <div className="app-sidebar">
+                <div className={`app-sidebar${poolCollapsed ? ' app-sidebar--collapsed' : ''}`}>
                   <UnassignedPool
                     guests={state.guests}
                     unassignedIds={state.unassignedGuestIds}
@@ -754,6 +757,8 @@ export default function App() {
                     onDelete={removeGuest}
                     onBatchMove={batchMoveGuests}
                     toast={toast}
+                    collapsed={poolCollapsed}
+                    onToggleCollapse={() => setPoolCollapsed(v => !v)}
                   />
                 </div>
 

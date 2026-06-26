@@ -81,9 +81,11 @@ export default function AppShell({
       <header className="app-shell__header">
         <div className="app-shell__brand-block">
           <span className="app-shell__brand-mark" aria-hidden="true" />
-          <div>
-            <p className="app-shell__eyebrow">{formatCoupleNames(coupleNames)} Wedding Seating</p>
-            <h1 className="app-shell__title">排座位幫手</h1>
+          <div className="app-shell__brand-text">
+            <h1 className="app-shell__title">
+              <span className="app-shell__eyebrow">{formatCoupleNames(coupleNames)} Wedding Seating</span>
+              排座位幫手
+            </h1>
           </div>
         </div>
 

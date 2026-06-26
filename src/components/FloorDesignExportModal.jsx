@@ -10,6 +10,12 @@ import {
   persistFloorDesignLabelOverrides,
   readFloorDesignLabelOverrides,
 } from '../utils/floorDesignLabelOverrides';
+import {
+  buildFloorDesignVenueOverrideStorageKey,
+  normalizeFloorDesignVenueOverrides,
+  persistFloorDesignVenueOverrides,
+  readFloorDesignVenueOverrides,
+} from '../utils/floorDesignVenueOverrides';
 import { buildWeddingFloorPrintHTML } from '../utils/floorPrintHTMLBuilder';
 import { openPrintDocument } from '../utils/printWindow';
 import {
@@ -49,7 +55,7 @@ export default function FloorDesignExportModal({
   coupleNames,
   canvasWidth,
   canvasHeight,
-  onSettingsChange = () => {},
+  onSettingsChange = () => { },
   onClose,
 }) {
   const exportConfig = EXPORT_MODE[mode] ?? EXPORT_MODE.pdf;
@@ -58,10 +64,12 @@ export default function FloorDesignExportModal({
   const [draftSettings, setDraftSettings] = useState(() => normalizeFloorDesignExportSettings(settings));
   const [preview, setPreview] = useState(null);
   const [labelOverrides, setLabelOverrides] = useState({});
+  const [venueOverrides, setVenueOverrides] = useState({});
   const [activeDrag, setActiveDrag] = useState(null);
   const [isExporting, setIsExporting] = useState(false);
   const [previewZoom, setPreviewZoom] = useState(1);
   const labelOverrideCount = Object.keys(labelOverrides).length;
+  const venueOverrideCount = Object.keys(venueOverrides).length;
   const isStale = preview && (
     preview.settings.layoutMode !== draftSettings.layoutMode ||
     preview.settings.horizontal !== draftSettings.horizontal ||
@@ -95,7 +103,8 @@ export default function FloorDesignExportModal({
     minVerticalTableGapMm: settings.vertical,
     guestNameFontScale: settings.guestNameFontScale,
     showTableOccupancy: settings.showTableOccupancy,
-    labelOverrides: overrides,
+    labelOverrides: overrides.label ?? {},
+    venueElementOverrides: overrides.venue ?? {},
     canvasWidth,
     canvasHeight,
   });
@@ -112,10 +121,24 @@ export default function FloorDesignExportModal({
     setPreview(current => {
       if (!current) return current;
 
-      persistFloorDesignLabelOverrides(current.storageKey, normalized);
+      persistFloorDesignLabelOverrides(current.storageKeys.label, normalized);
       return {
         ...current,
-        artifact: buildArtifact(current.date, current.settings, normalized),
+        artifact: buildArtifact(current.date, current.settings, { label: normalized, venue: venueOverrides }),
+      };
+    });
+  };
+
+  const applyVenueOverrides = overrides => {
+    const normalized = normalizeFloorDesignVenueOverrides(overrides);
+    setVenueOverrides(normalized);
+    setPreview(current => {
+      if (!current) return current;
+
+      persistFloorDesignVenueOverrides(current.storageKeys.venue, normalized);
+      return {
+        ...current,
+        artifact: buildArtifact(current.date, current.settings, { label: labelOverrides, venue: normalized }),
       };
     });
   };
@@ -124,20 +147,27 @@ export default function FloorDesignExportModal({
     try {
       const date = new Date();
       const baseArtifact = buildArtifact(date, draftSettings);
-      const storageKey = buildFloorDesignLabelOverrideStorageKey(
-        baseArtifact.layoutModel.baseLayoutSignature ?? baseArtifact.layoutModel.layoutSignature
-      );
-      const storedOverrides = readFloorDesignLabelOverrides(storageKey);
-      const artifact = Object.keys(storedOverrides).length > 0
-        ? buildArtifact(date, draftSettings, storedOverrides)
+      const layoutSignature = baseArtifact.layoutModel.baseLayoutSignature ?? baseArtifact.layoutModel.layoutSignature;
+      const storageKeys = {
+        label: buildFloorDesignLabelOverrideStorageKey(layoutSignature),
+        venue: buildFloorDesignVenueOverrideStorageKey(layoutSignature),
+      };
+      
+      const storedLabelOverrides = readFloorDesignLabelOverrides(storageKeys.label);
+      const storedVenueOverrides = readFloorDesignVenueOverrides(storageKeys.venue);
+      
+      const hasStoredOverrides = Object.keys(storedLabelOverrides).length > 0 || Object.keys(storedVenueOverrides).length > 0;
+      const artifact = hasStoredOverrides
+        ? buildArtifact(date, draftSettings, { label: storedLabelOverrides, venue: storedVenueOverrides })
         : baseArtifact;
 
-      setLabelOverrides(storedOverrides);
+      setLabelOverrides(storedLabelOverrides);
+      setVenueOverrides(storedVenueOverrides);
       setPreview({
         artifact,
         date,
         settings: { ...draftSettings },
-        storageKey,
+        storageKeys,
       });
     } catch (err) {
       console.error('[FloorDesignExportModal] preview failed:', err);
@@ -170,6 +200,7 @@ export default function FloorDesignExportModal({
           guestNameFontScale: preview.settings.guestNameFontScale,
           showTableOccupancy: preview.settings.showTableOccupancy,
           labelOverrides,
+          venueElementOverrides: venueOverrides,
           canvasWidth,
           canvasHeight,
         },
@@ -215,46 +246,84 @@ export default function FloorDesignExportModal({
   const handlePreviewPointerDown = event => {
     if (!preview || isStale || event.button > 0) return;
 
-    const labelNode = event.target instanceof Element
-      ? event.target.closest('.wfp-seat-label')
-      : null;
-    if (!labelNode) return;
+    if (event.target instanceof Element) {
+      const labelNode = event.target.closest('.wfp-seat-label');
+      if (labelNode) {
+        const guestId = labelNode.getAttribute('data-guest-id');
+        const label = findSeatLabel(preview.artifact.layoutModel, guestId);
+        const point = getSvgPointFromEvent(event, previewPaperRef.current);
+        if (!guestId || !label || !point) return;
 
-    const guestId = labelNode.getAttribute('data-guest-id');
-    const label = findSeatLabel(preview.artifact.layoutModel, guestId);
-    const point = getSvgPointFromEvent(event, previewPaperRef.current);
-    if (!guestId || !label || !point) return;
+        event.preventDefault();
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        setActiveDrag({
+          type: 'label',
+          id: guestId,
+          pointerId: event.pointerId,
+          offsetX: point.x - label.labelBox.x,
+          offsetY: point.y - label.labelBox.y,
+        });
+        return;
+      }
+      
+      const venueNode = event.target.closest('.wfp-design-venue-element');
+      if (venueNode) {
+        const venueId = venueNode.getAttribute('data-venue-id');
+        const venueBox = findVenueElementBox(preview.artifact.layoutModel, venueId);
+        const point = getSvgPointFromEvent(event, previewPaperRef.current);
+        if (!venueId || !venueBox || !point) return;
 
-    event.preventDefault();
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-    setActiveDrag({
-      guestId,
-      pointerId: event.pointerId,
-      offsetX: point.x - label.labelBox.x,
-      offsetY: point.y - label.labelBox.y,
-    });
+        event.preventDefault();
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        setActiveDrag({
+          type: 'venue',
+          id: venueId,
+          pointerId: event.pointerId,
+          offsetX: point.x - venueBox.x,
+          offsetY: point.y - venueBox.y,
+        });
+        return;
+      }
+    }
   };
 
   const handlePreviewPointerMove = event => {
     if (!activeDrag || activeDrag.pointerId !== event.pointerId || !preview || isStale) return;
 
     const point = getSvgPointFromEvent(event, previewPaperRef.current);
-    const label = findSeatLabel(preview.artifact.layoutModel, activeDrag.guestId);
     if (!point) return;
 
     event.preventDefault();
-    const nextPoint = clampLabelOverridePoint(
-      {
-        x: point.x - activeDrag.offsetX,
-        y: point.y - activeDrag.offsetY,
-      },
-      label?.labelBox,
-      preview.artifact.layoutModel?.contentFrame
-    );
-    applyLabelOverrides({
-      ...labelOverrides,
-      [activeDrag.guestId]: nextPoint,
-    });
+
+    if (activeDrag.type === 'label') {
+      const label = findSeatLabel(preview.artifact.layoutModel, activeDrag.id);
+      const nextPoint = clampOverridePoint(
+        {
+          x: point.x - activeDrag.offsetX,
+          y: point.y - activeDrag.offsetY,
+        },
+        label?.labelBox,
+        preview.artifact.layoutModel?.contentFrame
+      );
+      applyLabelOverrides({
+        ...labelOverrides,
+        [activeDrag.id]: nextPoint,
+      });
+    } else if (activeDrag.type === 'venue') {
+      const venueBox = findVenueElementBox(preview.artifact.layoutModel, activeDrag.id);
+      const nextPoint = clampOverridePoint(
+        {
+          x: point.x - activeDrag.offsetX,
+          y: point.y - activeDrag.offsetY,
+        },
+        venueBox,
+        preview.artifact.layoutModel?.contentFrame
+      );
+      applyVenueOverrides({
+        ...venueOverrides,
+        [activeDrag.id]: nextPoint,
+      });
+    }
   };
 
   const handlePreviewPointerEnd = event => {
@@ -265,8 +334,13 @@ export default function FloorDesignExportModal({
   };
 
   const handleResetLabelOverrides = () => {
-    setActiveDrag(null);
+    if (activeDrag?.type === 'label') setActiveDrag(null);
     applyLabelOverrides({});
+  };
+
+  const handleResetVenueOverrides = () => {
+    if (activeDrag?.type === 'venue') setActiveDrag(null);
+    applyVenueOverrides({});
   };
 
   const changePreviewZoom = delta => {
@@ -354,8 +428,8 @@ export default function FloorDesignExportModal({
                 id="floor-preview-name-font-scale"
                 type="range"
                 min="0.7"
-                max="1.4"
-                step="0.05"
+                max="1.8"
+                step="0.1"
                 value={draftSettings.guestNameFontScale}
                 onInput={event => handleSettingChange('guestNameFontScale', Number(event.target.value))}
                 onChange={event => handleSettingChange('guestNameFontScale', Number(event.target.value))}
@@ -383,7 +457,7 @@ export default function FloorDesignExportModal({
             </button>
 
             {preview && (
-              <div className="floor-export-modal__manual-adjust" aria-label="姓名位置微調">
+              <div className="floor-export-modal__manual-adjust" aria-label="版面位置微調">
                 <div>
                   <strong>姓名位置微調</strong>
                   <span>直接拖曳預覽圖上的姓名框，匯出會使用調整後的位置。</span>
@@ -396,6 +470,20 @@ export default function FloorDesignExportModal({
                   disabled={labelOverrideCount === 0}
                 >
                   重設姓名位置
+                </button>
+
+                <div style={{ marginTop: '1rem' }}>
+                  <strong>場地物件位置微調</strong>
+                  <span>直接拖曳預覽圖上的場地物件（灰色區塊），匯出會使用調整後的位置。</span>
+                </div>
+                <small>已手動調整 {venueOverrideCount} 個物件</small>
+                <button
+                  className="btn btn-ghost"
+                  type="button"
+                  onClick={handleResetVenueOverrides}
+                  disabled={venueOverrideCount === 0}
+                >
+                  重設物件位置
                 </button>
               </div>
             )}
@@ -552,6 +640,13 @@ function findSeatLabel(layoutModel, guestId) {
     .find(label => label.guestId === guestId) ?? null;
 }
 
+function findVenueElementBox(layoutModel, venueId) {
+  if (!venueId) return null;
+
+  const element = (layoutModel?.venueElements ?? []).find(el => el.id === venueId);
+  return element?.printBox ?? null;
+}
+
 function getSvgPointFromEvent(event, container) {
   const svg = container?.querySelector('svg');
   if (!svg) return null;
@@ -566,10 +661,10 @@ function getSvgPointFromEvent(event, container) {
   };
 }
 
-function clampLabelOverridePoint(point, labelBox, frame) {
+function clampOverridePoint(point, sourceBox, frame) {
   const safeFrame = frame ?? { x: 0, y: 0, width: 210, height: 297 };
-  const width = Number.isFinite(labelBox?.width) ? labelBox.width : 0;
-  const height = Number.isFinite(labelBox?.height) ? labelBox.height : 0;
+  const width = Number.isFinite(sourceBox?.width) ? sourceBox.width : 0;
+  const height = Number.isFinite(sourceBox?.height) ? sourceBox.height : 0;
 
   return {
     x: roundPreviewPoint(clamp(

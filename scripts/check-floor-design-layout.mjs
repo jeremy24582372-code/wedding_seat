@@ -723,12 +723,14 @@ function checkVenueObjectSizingFontAndEditedTableGeometryExport() {
     },
     venueElements: [
       { id: 'entry', type: 'rectangle', label: '入口', x: 360, y: 360, width: 320, height: 140, labelFontSize: 28, rotation: 35 },
+      { id: 'stage-label', type: 'rectangle', label: '舞台', x: 340, y: 90, width: 980, height: 72, labelFontSize: 24 },
       { id: 'small-label', type: 'pillar', label: '小字', x: 1080, y: 980, width: 92, height: 92, labelFontSize: 10 },
     ],
     unassignedGuestIds: [],
     partyRows: [],
   }, { autoSpacing: false });
   const entry = model.venueElements.find(element => element.id === 'entry');
+  const stage = model.venueElements.find(element => element.id === 'stage-label');
   const smallLabel = model.venueElements.find(element => element.id === 'small-label');
   const longTable = model.tables.find(table => table.id === 'long-rotated');
   const customTable = model.tables.find(table => table.id === 'custom-edited');
@@ -736,6 +738,8 @@ function checkVenueObjectSizingFontAndEditedTableGeometryExport() {
   assert.equal(entry.sourceBox.width, 320, 'Resized venue object width must remain in export source box');
   assert.equal(entry.sourceBox.height, 140, 'Resized venue object height must remain in export source box');
   assert.equal(entry.labelFontSize, 28, 'Venue label font size must be carried into the export model');
+  assert.equal(stage.label, '舞台', 'User-created venue object labeled 舞台 must remain in the export model');
+  assert.equal(stage.sourceBox.width, 980, 'Stage-labeled venue object width must export from the canvas state');
   assert.ok(
     entry.printLabelFontSize > smallLabel.printLabelFontSize,
     'Larger venue label font size must produce a larger print font size'

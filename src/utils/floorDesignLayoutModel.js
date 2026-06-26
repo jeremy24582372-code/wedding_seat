@@ -5,6 +5,7 @@ import {
   normalizeTableRotation,
   normalizeTableType,
   normalizeVenueLabelFontSize,
+  isLegacyStageVenueElement,
   defaultTablePosition,
   getCategoryVisual,
   normalizeCategory,
@@ -43,7 +44,7 @@ const MIN_FIT_EXTENT = 1;
 const DEFAULT_MIN_TABLE_GAP_MM = 4;
 const DEFAULT_GUEST_NAME_FONT_SCALE = 1;
 const MIN_GUEST_NAME_FONT_SCALE = 0.7;
-const MAX_GUEST_NAME_FONT_SCALE = 1.4;
+const MAX_GUEST_NAME_FONT_SCALE = 1.8;
 const AXIS_LANE_EPSILON_MM = 0.5;
 const CENTER_AISLE_EXTRA_GAP_MM = 8;
 const LAYOUT_MODE_SOURCE_POSITION = 'source-position';
@@ -96,6 +97,28 @@ function normalizeLabelOverrides(value) {
   );
 }
 
+export function normalizeVenueElementOverrides(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([id, point]) =>
+        typeof id === 'string' &&
+        id.trim() &&
+        point &&
+        isFiniteNumber(point.x) &&
+        isFiniteNumber(point.y)
+      )
+      .map(([id, point]) => [
+        id,
+        {
+          x: round(point.x),
+          y: round(point.y),
+        },
+      ])
+  );
+}
+
 function buildLabelOverrideSignature(labelOverrides) {
   const entries = Object.entries(labelOverrides ?? {});
   if (entries.length === 0) return 'none';
@@ -103,6 +126,16 @@ function buildLabelOverrideSignature(labelOverrides) {
   return entries
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([guestId, point]) => `${guestId}:${round(point.x)},${round(point.y)}`)
+    .join('|');
+}
+
+function buildVenueElementOverrideSignature(venueOverrides) {
+  const entries = Object.entries(venueOverrides ?? {});
+  if (entries.length === 0) return 'none';
+
+  return entries
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([id, point]) => `${id}:${round(point.x)},${round(point.y)}`)
     .join('|');
 }
 
@@ -120,7 +153,7 @@ function normalizeVenueElementType(value) {
 function normalizeVenueElementRecord(element, index) {
   const id = String(element?.id ?? '').trim() || 'venue-' + (index + 1);
   const label = String(element?.label ?? '').trim() || '場地元素';
-  if (label === '舞台') return null;
+  if (isLegacyStageVenueElement(element)) return null;
 
   const x = Number(element?.x);
   const y = Number(element?.y);
@@ -147,7 +180,7 @@ function resolveVenueElementEntries(state) {
     .filter(Boolean);
 }
 
-function buildVenueElementLayouts(entries, transform) {
+function buildVenueElementLayouts(entries, transform, overrides = {}) {
   return entries.map(element => {
     const sourceBox = {
       x: round(element.x),
@@ -157,13 +190,24 @@ function buildVenueElementLayouts(entries, transform) {
       centerX: round(element.x + element.width / 2),
       centerY: round(element.y + element.height / 2),
     };
-    const printTopLeft = transformPoint({ x: element.x, y: element.y }, transform);
-    const printCenter = transformPoint({ x: sourceBox.centerX, y: sourceBox.centerY }, transform);
+    
+    // Use manual override point if available, otherwise transform original source point
+    const override = overrides[element.id];
+    const printTopLeft = override 
+      ? { x: override.x, y: override.y } 
+      : transformPoint({ x: element.x, y: element.y }, transform);
+      
+    const printWidth = round(element.width * transform.scalePxToMm);
+    const printHeight = round(element.height * transform.scalePxToMm);
+    const printCenter = {
+      x: printTopLeft.x + printWidth / 2,
+      y: printTopLeft.y + printHeight / 2,
+    };
     const printBox = {
       x: round(printTopLeft.x),
       y: round(printTopLeft.y),
-      width: round(element.width * transform.scalePxToMm),
-      height: round(element.height * transform.scalePxToMm),
+      width: printWidth,
+      height: printHeight,
       centerX: round(printCenter.x),
       centerY: round(printCenter.y),
     };
@@ -1356,6 +1400,7 @@ function buildLayoutSignature({
   guestNameFontScale,
   showTableOccupancy,
   labelOverrideSignature = 'none',
+  venueOverrideSignature = 'none',
   tables,
   venueElements = [],
 }) {
@@ -1416,6 +1461,8 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
   );
   const labelOverrides = normalizeLabelOverrides(options.labelOverrides);
   const labelOverrideSignature = buildLabelOverrideSignature(labelOverrides);
+  const venueElementOverrides = normalizeVenueElementOverrides(options.venueElementOverrides);
+  const venueOverrideSignature = buildVenueElementOverrideSignature(venueElementOverrides);
   const showTableOccupancy = options.showTableOccupancy !== false;
   const layoutMode = normalizeLayoutMode(options);
   const autoSpacing = layoutMode === LAYOUT_MODE_ALIGNED_GRID;
@@ -1471,7 +1518,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
   const printCenters = spacingSolution.centers;
   const hasExplicitMainTable = tableEntries.some(table => isExplicitMainTableLabel(table.label));
   const printCentroid = buildCentroid(printCenters);
-  const venueElements = buildVenueElementLayouts(venueEntries, transform);
+  const venueElements = buildVenueElementLayouts(venueEntries, transform, venueElementOverrides);
 
   const tables = tableEntries.map((table, index) => {
     const printCenterPoint = printCenters[index];
@@ -1545,6 +1592,8 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     guestNameFontScale,
     labelOverrides,
     labelOverrideSignature,
+    venueElementOverrides,
+    venueOverrideSignature,
     showTableOccupancy,
     axisSpacing: {
       horizontal: spacingSolution.horizontal,

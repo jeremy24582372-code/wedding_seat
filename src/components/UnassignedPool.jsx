@@ -23,6 +23,8 @@ export default function UnassignedPool({
   onDelete,
   onBatchMove,
   toast,
+  collapsed = false,
+  onToggleCollapse,
 }) {
   const [search, setSearch] = useState('');
   const [filterCat, setFilterCat] = useState('');
@@ -147,6 +149,24 @@ export default function UnassignedPool({
     }
   }, [selectMode, toggleSelect]);
 
+  // Collapsed strip — shows expand button and vertical title
+  if (collapsed) {
+    return (
+      <aside className="unassigned-pool unassigned-pool--collapsed">
+        <button
+          className="unassigned-pool__expand-btn"
+          onClick={onToggleCollapse}
+          title="展開未分配座位面板"
+          aria-label="展開未分配座位面板"
+          aria-expanded={false}
+        >
+          ›
+        </button>
+        <span className="unassigned-pool__collapsed-label">未分配座位</span>
+      </aside>
+    );
+  }
+
   return (
     <aside className="unassigned-pool">
       {/* Title */}
@@ -155,9 +175,20 @@ export default function UnassignedPool({
           <h2 className="unassigned-pool__title">未分配座位</h2>
 
         </div>
-        <span className="unassigned-pool__count" aria-label={`${unassignedIds.length} 位未分配`}>
-          {unassignedIds.length} 位
-        </span>
+        <div className="unassigned-pool__header-right">
+          <span className="unassigned-pool__count" aria-label={`${unassignedIds.length} 位未分配`}>
+            {unassignedIds.length} 位
+          </span>
+          <button
+            className="unassigned-pool__collapse-btn"
+            onClick={onToggleCollapse}
+            title="收合未分配座位面板"
+            aria-label="收合未分配座位面板"
+            aria-expanded={true}
+          >
+            ‹
+          </button>
+        </div>
       </div>
 
       {/* Filters */}

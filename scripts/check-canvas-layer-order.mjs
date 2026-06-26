@@ -111,6 +111,35 @@ assert.deepEqual(
   'legacy stage layer refs must be removed with the stage venue element'
 );
 
+const userStageObjectState = normalizeSeatingStateFromFirebase({
+  guests: [],
+  tables,
+  venueElements: [
+    { id: 'user-stage', label: '舞台', type: 'rectangle', x: 320, y: 80, width: 980, height: 72 },
+    { id: 'v2', label: '入口', type: 'entrance' },
+  ],
+  tablePositions: {},
+  unassignedGuestIds: [],
+  partyRows: [],
+  guestGroups: [],
+  seatingRules: {},
+  lockedAssignments: {},
+  canvasLayerOrder: [venueRef('user-stage'), venueRef('v2'), tableRef('t1'), tableRef('t2')],
+});
+assert.deepEqual(
+  userStageObjectState.venueElements.map(element => ({ id: element.id, type: element.type, label: element.label })),
+  [
+    { id: 'user-stage', type: 'rectangle', label: '舞台' },
+    { id: 'v2', type: 'entrance', label: '入口' },
+  ],
+  'user-created venue objects labeled 舞台 must be preserved during state normalization'
+);
+assert.deepEqual(
+  keys(userStageObjectState.canvasLayerOrder),
+  ['venue:user-stage', 'venue:v2', 'table:t1', 'table:t2'],
+  'user-created stage-labeled venue layer refs must survive normalization'
+);
+
 const legacySquareState = normalizeSeatingStateFromFirebase({
   guests: [],
   tables,

@@ -6,6 +6,7 @@ import {
   normalizeTableRotation,
   normalizeTableType,
   normalizeVenueLabelFontSize,
+  isLegacyStageVenueElement,
 } from './constants.js';
 import { normalizeLockedAssignments, normalizeSeatingRules } from './autoSeatPlanner.js';
 import { CANVAS_LAYER_TABLE, makeCanvasLayerRef, normalizeCanvasLayerOrder, removeCanvasLayerRef } from './canvasLayerOrder.js';
@@ -163,7 +164,7 @@ function normalizeVenueElements(value) {
       const id = normalizeId(element?.id) || `venue-${index + 1}`;
       const rawType = String(element?.type ?? 'custom').trim() || 'custom';
       const label = String(element?.label ?? '').trim() || '場地元素';
-      if (label === '舞台') return null;
+      if (isLegacyStageVenueElement(element)) return null;
       const type = rawType === 'stage' ? 'rectangle' : rawType;
       const x = Number(element?.x);
       const y = Number(element?.y);

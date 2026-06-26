@@ -206,6 +206,7 @@ const pdfGeometryState = {
   },
   venueElements: [
     { id: 'entry', type: 'rectangle', label: '入口', x: 360, y: 360, width: 240, height: 110, labelFontSize: 28, rotation: 35 },
+    { id: 'stage-label', type: 'rectangle', label: '舞台', x: 340, y: 90, width: 980, height: 72, labelFontSize: 24 },
     { id: 'pillar-a', type: 'pillar', label: '圓柱', x: 1120, y: 820, width: 96, height: 96, labelFontSize: 10 },
   ],
   unassignedGuestIds: [],
@@ -225,6 +226,7 @@ const pdfGeometryHtml = buildWeddingFloorPrintHTML(pdfGeometryState, {
 assert.match(pdfGeometryHtml, /class="wfp-design-venue-element wfp-design-venue-element--rectangle"/);
 assert.match(pdfGeometryHtml, /class="wfp-design-venue-element wfp-design-venue-element--pillar"/);
 assert.match(pdfGeometryHtml, /data-venue-id="entry"/);
+assert.match(pdfGeometryHtml, /data-venue-id="stage-label"[\s\S]*?>舞台<\/text>/);
 assert.match(pdfGeometryHtml, /data-source-width="240"/);
 assert.match(pdfGeometryHtml, /data-source-height="110"/);
 assert.match(pdfGeometryHtml, /data-label-font-size="28"/);

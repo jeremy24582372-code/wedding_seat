@@ -549,7 +549,7 @@ function checkFloorDesignExportContract() {
   assert.doesNotMatch(svgArtifact.svg, /viewBox="0 0 1850 2400"/);
   assert.doesNotMatch(svgArtifact.svg, /wfp-detail-reference/);
   assert.doesNotMatch(svgArtifact.svg, /完整座位標註見第/);
-  assert.doesNotMatch(svgArtifact.svg, /stage ribbon|主桌\s*\/\s*舞台|舞台/, 'Visual floor export must not include a stage or stage ribbon');
+  assert.doesNotMatch(svgArtifact.svg, /stage ribbon|主桌\s*\/\s*舞台|class="wfp-design-stage"/, 'Visual floor export must not include the legacy stage marker or stage ribbon');
 
   const coupleNames = {
     groomName: 'Alex',

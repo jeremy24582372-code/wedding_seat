@@ -90,7 +90,7 @@ export function normalizeFloorDesignExportSettings(value) {
     guestNameFontScale: clampNumber(
       source.guestNameFontScale,
       0.7,
-      1.4,
+      1.8,
       DEFAULT_FLOOR_DESIGN_EXPORT_SETTINGS.guestNameFontScale
     ),
     showTableOccupancy: source.showTableOccupancy !== false,

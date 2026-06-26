@@ -63,6 +63,17 @@ export function normalizeTableRotation(value, tableType = DEFAULT_TABLE_TYPE) {
   return ((Math.round(parsed) % 360) + 360) % 360;
 }
 
+export function isLegacyStageVenueElement(element) {
+  const rawType = String(element?.type ?? '').trim();
+  const label = String(element?.label ?? '').trim();
+  if (rawType !== 'stage' || label !== '舞台') return false;
+
+  return ['x', 'y', 'width', 'height'].every(key => {
+    const value = element?.[key];
+    return value === undefined || value === null || value === '' || !Number.isFinite(Number(value));
+  });
+}
+
 export function getTableTypeLabel(value) {
   return TABLE_TYPES.find(type => type.id === normalizeTableType(value))?.label ?? '圓桌';
 }
