@@ -22,7 +22,7 @@ import FloorDesignExportModal from './components/FloorDesignExportModal';
 import ImportGuestsModal from './components/ImportGuestsModal';
 import ToastContainer from './components/Toast';
 import ConfirmDialog from './components/ConfirmDialog';
-import OnboardingOverlay from './components/OnboardingOverlay';
+import OnboardingOverlay, { ONBOARDING_STORAGE_KEY } from './components/OnboardingOverlay';
 import CanvasSettingsModal from './components/CanvasSettingsModal';
 
 import { useSeatingState } from './hooks/useSeatingState';
@@ -41,7 +41,15 @@ import {
   parsePortableSnapshot,
 } from './utils/portableSnapshot';
 import { replaceAllFloorDesignLabelOverrides } from './utils/floorDesignLabelOverrides';
+import { replaceAllFloorDesignVenueOverrides } from './utils/floorDesignVenueOverrides';
+import { replaceAllFloorDesignTableOverrides } from './utils/floorDesignTableOverrides';
 import { decryptPortableSnapshot, isEncryptedPortableSnapshotFileName } from './utils/encryptedPortableSnapshot';
+import {
+  buildBuiltInExampleEventInput,
+  buildBuiltInExampleWorkspaceSettings,
+  getBuiltInExampleMetrics,
+  installBuiltInExampleLocalStorage,
+} from './utils/builtInExampleActivity';
 
 const LAST_BACKUP_EXPORTED_STORAGE_KEY = 'wedding-seating-last-backup-exported-at:v1';
 const BACKUP_CHANGE_COUNT_STORAGE_KEY = 'wedding-seating-backup-change-count:v1';
@@ -225,6 +233,14 @@ export default function App() {
   const [showCanvasSettings, setShowCanvasSettings] = useState(false);
   const [tableLockVersion, setTableLockVersion] = useState(0);
   const [poolCollapsed, setPoolCollapsed] = useState(false);
+  const [onboardingRunId, setOnboardingRunId] = useState(0);
+  const [onboardingActive, setOnboardingActive] = useState(() => {
+    try {
+      return localStorage.getItem(ONBOARDING_STORAGE_KEY) !== 'true';
+    } catch {
+      return false;
+    }
+  });
   const previousTablesLockedRef = useRef(workspaceSettings.floorPlan.tablesLocked);
   const tablesLocked = workspaceSettings.floorPlan.tablesLocked;
 
@@ -245,6 +261,42 @@ export default function App() {
     const templateInput = buildTemplateEventInput(templateId);
     return handleCreateEvent(templateInput);
   }, [handleCreateEvent]);
+
+  const handleUseExample = useCallback(async (options = {}) => {
+    const { skipConfirm = false } = options;
+    if (!skipConfirm) {
+      const confirmed = await requestConfirm(buildUseExampleConfirmConfig());
+      if (!confirmed) return null;
+    }
+
+    try {
+      const eventInput = buildBuiltInExampleEventInput();
+      const exampleWorkspaceSettings = buildBuiltInExampleWorkspaceSettings();
+      const result = await createEvent(eventInput);
+
+      replaceWorkspaceSettings(exampleWorkspaceSettings);
+      installBuiltInExampleLocalStorage({
+        appState: eventInput.appState,
+        workspaceSettings: exampleWorkspaceSettings,
+      });
+      clearHistory();
+      setLastBackupExportedAt(null);
+      setBackupChangeCount(0);
+      try {
+        localStorage.removeItem(LAST_BACKUP_EXPORTED_STORAGE_KEY);
+        localStorage.setItem(BACKUP_CHANGE_COUNT_STORAGE_KEY, '0');
+      } catch {
+        // Backup reminder state is convenience-only; the example activity still loads normally.
+      }
+      setActiveTab('seating');
+      toast.success(`已建立「${result.event?.name ?? eventInput.name}」`);
+      return result;
+    } catch (error) {
+      console.error('[App] Built-in example load failed:', error);
+      toast.error(error.message ?? '建立匯入範例失敗');
+      return null;
+    }
+  }, [clearHistory, createEvent, replaceWorkspaceSettings, requestConfirm, toast]);
 
   const handleUpdateEvent = useCallback(async (eventId, eventInput) => {
     try {
@@ -356,6 +408,25 @@ export default function App() {
     toast,
   });
   const handleOpenImportGuests = useCallback(() => setShowImportGuests(true), []);
+  const finishOnboarding = useCallback(() => {
+    try {
+      localStorage.setItem(ONBOARDING_STORAGE_KEY, 'true');
+    } catch {
+      // Onboarding completion is a local preference only.
+    }
+    setOnboardingActive(false);
+  }, []);
+
+  const startOnboarding = useCallback(() => {
+    setShowAddGuest(false);
+    setShowImportGuests(false);
+    setEditingGuest(null);
+    setFloorExportMode(null);
+    setShowCanvasSettings(false);
+    setActiveTab('overview');
+    setOnboardingRunId(id => id + 1);
+    setOnboardingActive(true);
+  }, []);
 
   const {
     showAutoSeatRules,
@@ -425,6 +496,12 @@ export default function App() {
         replaceAllFloorDesignLabelOverrides(
           portableSnapshot.localStorage.floorDesignLabelOverrides
         );
+        replaceAllFloorDesignVenueOverrides(
+          portableSnapshot.localStorage.floorDesignVenueOverrides
+        );
+        replaceAllFloorDesignTableOverrides(
+          portableSnapshot.localStorage.floorDesignTableOverrides
+        );
         setActiveTab('overview');
         toast.success(isEncryptedImport ? '已解密並覆蓋目前活動' : '已覆蓋目前活動，排座資料與工作設定已還原');
         return;
@@ -435,6 +512,12 @@ export default function App() {
       replaceWorkspaceSettings(portableSnapshot.workspaceSettings);
       replaceAllFloorDesignLabelOverrides(
         portableSnapshot.localStorage.floorDesignLabelOverrides
+      );
+      replaceAllFloorDesignVenueOverrides(
+        portableSnapshot.localStorage.floorDesignVenueOverrides
+      );
+      replaceAllFloorDesignTableOverrides(
+        portableSnapshot.localStorage.floorDesignTableOverrides
       );
       setActiveTab('overview');
       toast.success(isEncryptedImport
@@ -463,6 +546,8 @@ export default function App() {
       clearHistory();
       replaceWorkspaceSettings(null);
       replaceAllFloorDesignLabelOverrides({});
+      replaceAllFloorDesignVenueOverrides({});
+      replaceAllFloorDesignTableOverrides({});
       setLastBackupExportedAt(null);
       try {
         localStorage.removeItem(LAST_BACKUP_EXPORTED_STORAGE_KEY);
@@ -646,6 +731,9 @@ export default function App() {
           saveFailure={saveFailure}
           onRetrySave={handleRetrySaveFailure}
           onDismissSaveFailure={dismissSaveFailure}
+          isOnboardingActive={onboardingActive}
+          onStartOnboarding={startOnboarding}
+          onSkipOnboarding={finishOnboarding}
         >
           {activeTab === 'overview' && (
             <EventManager
@@ -714,6 +802,7 @@ export default function App() {
               {/* Toolbar */}
                <Toolbar
                 onImport={handleOpenImportGuests}
+                onUseExample={() => handleUseExample({ skipConfirm: onboardingActive })}
                 onAddTable={addTable}
                 addTableDisabled={tablesLocked}
                 addTableDisabledReason="桌子已鎖定"
@@ -817,10 +906,7 @@ export default function App() {
         <DragOverlay
           adjustScale={false}
           modifiers={dragOverlayModifiers}
-          dropAnimation={{
-            duration: 180,
-            easing: 'cubic-bezier(0.18, 0.67, 0.6, 1.22)',
-          }}
+          dropAnimation={null}
         >
           {activeGuest ? (
             <DragGuestToken
@@ -831,8 +917,12 @@ export default function App() {
         </DragOverlay>
       </DndContext>
       <OnboardingOverlay
-        hasExistingData={Boolean(state.lastSaved || state.guests.length > 0 || (state.partyRows?.length ?? 0) > 0)}
-        onImportBackup={handleOpenSnapshotImport}
+        key={onboardingRunId}
+        active={onboardingActive}
+        coupleNames={workspaceSettings.coupleNames}
+        onCoupleNamesChange={updateCoupleNames}
+        onGoToTab={setActiveTab}
+        onFinish={finishOnboarding}
       />
     </>
   );
@@ -867,10 +957,39 @@ function buildTemplateEventInput(templateId) {
   };
   return templates[templateId] ?? templates.wedding;
 }
+function buildUseExampleConfirmConfig() {
+  const metrics = getBuiltInExampleMetrics();
+  return {
+    kicker: '匯入範例',
+    title: '建立匿名匯入範例活動？',
+    description: '會新增一筆本機活動，不會覆蓋目前活動。範例沿用備份中的座位圖設計與設定，但賓客個資已匿名化。',
+    tone: 'warning',
+    metrics: [
+      { label: '桌次', value: String(metrics.tables) },
+      { label: '匿名賓客', value: String(metrics.guests) },
+      { label: '來源列', value: String(metrics.partyRows) },
+      { label: '群組', value: String(metrics.guestGroups) },
+      { label: '姓名位置', value: String(metrics.labelOverrides) },
+    ],
+    items: [
+      '會建立新的本機活動，並切換到座位圖工作區。',
+      '會套用匿名範例的畫布、桌位與桌次圖輸出設定。',
+      '會清除已儲存的 Google Apps Script URL 與公開 Google Sheets URL。',
+      '範例內不包含原始賓客姓名、飲食備註、活動日期、場地名稱或 URL。',
+    ],
+    cancelLabel: '取消',
+    confirmLabel: '匯入範例',
+    confirmTone: 'primary',
+  };
+}
 function buildSnapshotImportConfirmConfig(snapshot, currentEvent) {
   const state = snapshot.appState;
-  const overrideCount = Object.values(snapshot.localStorage.floorDesignLabelOverrides ?? {})
-    .reduce((sum, overrides) => sum + Object.keys(overrides ?? {}).length, 0);
+  const overrideCount = [
+    snapshot.localStorage.floorDesignLabelOverrides,
+    snapshot.localStorage.floorDesignVenueOverrides,
+    snapshot.localStorage.floorDesignTableOverrides,
+  ].reduce((total, store) => total + Object.values(store ?? {})
+    .reduce((sum, overrides) => sum + Object.keys(overrides ?? {}).length, 0), 0);
   const sourceLabel = snapshot.source === 'legacy-json'
     ? '舊版 JSON 備份'
     : `完整快照 v${snapshot.version ?? 1}`;
@@ -888,7 +1007,7 @@ function buildSnapshotImportConfirmConfig(snapshot, currentEvent) {
       { label: '匯出時間', value: formatSnapshotDate(snapshot.exportedAt) },
       { label: '桌次', value: String(state.tables.length) },
       { label: '實際座位數', value: String((state.guests ?? []).length) },
-      { label: '姓名微調', value: String(overrideCount) },
+      { label: '匯出微調', value: String(overrideCount) },
     ],
     items: [
       '建立新活動：會新增一筆本機活動，並切換到匯入後的排座資料。',
@@ -1041,3 +1160,6 @@ function formatSnapshotDate(iso) {
     minute: '2-digit',
   });
 }
+
+
+

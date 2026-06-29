@@ -6,14 +6,16 @@ import {
   normalizePastedGuestDraftRows,
   parsePastedGuestRows,
 } from '../utils/pastedGuestRows.js';
+import {
+  PUBLIC_GOOGLE_SHEETS_URL_STORAGE_KEY,
+  SHEETS_URL_STORAGE_KEY,
+} from '../utils/importUrlStorage.js';
 import './ImportGuestsModal.css';
 
 const REQUIRED_FIELD_SUMMARY = '姓名 / 關係分類 / 桌次(可留空白) / 人數';
 const MIN_GRID_ROWS = 50;
 const BLANK_ROWS_TO_APPEND = 10;
 const REMOVE_ROWS_COUNT = 10;
-const SHEETS_URL_STORAGE_KEY = 'wedding-seating.googleSheetsUrl';
-const PUBLIC_GOOGLE_SHEETS_URL_STORAGE_KEY = 'wedding-seating.publicGoogleSheetsUrl';
 const SAMPLE_DRAFT_ROWS = [
   { name: '王小明', category: '新郎親友', tableLabel: '', headcount: '1' },
   { name: '陳美華', category: '新娘親友', tableLabel: '3桌', headcount: '2' },
@@ -461,11 +463,11 @@ export default function ImportGuestsModal({
       >
         <header className="import-guests-modal__header">
           <div>
-            <p className="import-guests-modal__kicker">匯入清單</p>
+            <p className="import-guests-modal__kicker">匯入賓客</p>
             <h2 id={titleId}>貼上、檢查，再匯入。</h2>
             <p id={descId}>支援從 Excel 或 Google Sheets 複製整段表格，直接貼到表格列中後檢查匯入。</p>
           </div>
-          <button className="btn btn-ghost" type="button" onClick={onClose} aria-label="關閉匯入清單窗格">
+          <button className="btn btn-ghost" type="button" onClick={onClose} aria-label="關閉匯入賓客窗格">
             關閉
           </button>
         </header>
@@ -694,3 +696,5 @@ async function readSpreadsheetFileAsText(file) {
   const sheet = workbook.Sheets[sheetName];
   return XLSX.utils.sheet_to_csv(sheet, { blankrows: false });
 }
+
+

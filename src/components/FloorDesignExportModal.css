@@ -39,6 +39,12 @@
   border-bottom: none;
 }
 
+.floor-export-modal__footer .btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.4);
+}
+
 .floor-export-modal__kicker {
   margin: 0 0 var(--space-1);
   color: var(--color-accent);
@@ -245,6 +251,11 @@
   font-weight: 700;
 }
 
+.floor-export-modal__spacing-controls {
+  display: grid;
+  gap: var(--space-4);
+}
+
 .floor-export-modal__manual-adjust {
   display: grid;
   gap: var(--space-3);
@@ -254,7 +265,7 @@
   background: color-mix(in oklch, var(--color-accent), white 92%);
 }
 
-.floor-export-modal__manual-adjust div {
+.floor-export-modal__manual-adjust-section {
   display: grid;
   gap: 3px;
 }
@@ -455,17 +466,28 @@
   pointer-events: all;
 }
 
+.floor-export-modal__paper--table-draggable .wfp-design-table {
+  cursor: grab;
+  pointer-events: all;
+}
+
+.floor-export-modal__paper--table-draggable .wfp-design-table * {
+  pointer-events: all;
+}
+
 .floor-export-modal__paper .wfp-seat-leader {
   pointer-events: none;
 }
 
-.floor-export-modal__paper.is-dragging-label {
+.floor-export-modal__paper.is-dragging-preview {
   cursor: grabbing;
   touch-action: none;
   user-select: none;
 }
 
-.floor-export-modal__paper.is-dragging-label .wfp-seat-label {
+.floor-export-modal__paper.is-dragging-label .wfp-seat-label,
+.floor-export-modal__paper.is-dragging-table .wfp-design-table,
+.floor-export-modal__paper.is-dragging-venue .wfp-design-venue-element {
   cursor: grabbing;
 }
 

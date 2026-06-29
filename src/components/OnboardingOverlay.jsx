@@ -1,129 +1,431 @@
-import { useState, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './OnboardingOverlay.css';
 
 const STORAGE_KEY = 'wedding-seat-onboarding-done';
+const MEASURE_EVENTS = ['resize', 'scroll'];
+const SPOTLIGHT_PADDING = 10;
+const TARGET_MISSING_SKIP_MS = 1400;
 
-const STEPS = [
+const TOUR_STEPS = [
   {
-    kicker: '公開版桌面工具',
-    title: 'Wedding Seating 本機版',
-    body: '不用登入，也不會把賓客資料上傳到開發者雲端。這份活動資料會自動保存在目前瀏覽器中。',
+    id: 'newlywed-setting',
+    type: 'form',
+    title: '先設定新人名稱',
+    body: '這兩個名稱會出現在頁首與部分輸出內容。請先填入新郎與新娘名稱，再繼續新手引導。',
   },
   {
-    kicker: '匯入名單',
-    title: '從試算表開始',
-    body: '使用「匯入清單」貼上 Google Sheets / Excel 資料，或先手動新增賓客。Google Sheets 在公開版只作為匯入來源。',
+    id: 'activity-management',
+    target: 'activity-management',
+    tab: 'overview',
+    title: '活動管理',
+    body: '這裡會顯示目前使用中的活動。新手引導會直接使用當前活動，之後也可以在這裡切換或新增活動。',
+    preventDefault: true,
   },
   {
-    kicker: '排座工作區',
-    title: '桌面拖曳排座',
-    body: '進入座位圖後，把左側賓客拖曳到桌位。桌子位置、格線吸附、輔助線與鎖定都適合桌面瀏覽器操作。',
+    id: 'main-menu',
+    target: 'main-menu',
+    tab: 'overview',
+    title: '上方選單',
+    body: '上方分頁是主要工作流程入口。依序從總覽、賓客、群組到座位圖完成排座。',
+    preventDefault: true,
   },
   {
-    kicker: '資料安全',
-    title: '定期匯出完整快照',
-    body: '清除瀏覽器資料、換裝置或使用無痕視窗時，可能看不到本機資料。完成重要調整後，請匯出完整快照。',
+    id: 'seat-map',
+    target: 'seat-map',
+    tab: 'overview',
+    title: '進入座位圖',
+    body: '請點選「座位圖」進入排座工作區。後續步驟會帶你匯入範例並產生桌次圖。',
+    advanceDelay: 220,
+  },
+  {
+    id: 'import-example',
+    target: 'import-example',
+    tab: 'seating',
+    title: '匯入範例',
+    body: '請點選「匯入範例」。系統會建立匿名範例活動，方便你先熟悉座位圖與匯出流程。',
+    advanceDelay: 520,
+  },
+  {
+    id: 'export-menu-png',
+    target: 'export-menu',
+    tab: 'seating',
+    title: '開啟匯出選單',
+    body: '請點選「匯出」打開輸出選單。桌次圖與完整快照都會從這裡操作。',
+    advanceDelay: 160,
+  },
+  {
+    id: 'floor-design-png',
+    target: 'floor-design-png',
+    tab: 'seating',
+    title: '選擇桌次圖 PNG',
+    body: '請選擇「桌次圖 PNG」。這會開啟桌次圖預覽，讓你先檢查版面再下載。',
+    advanceDelay: 300,
+  },
+  {
+    id: 'floor-preview-generate',
+    target: 'floor-preview-generate',
+    tab: 'seating',
+    title: '產生預覽',
+    body: '請往下查看設定區，點選「產生預覽」。預覽完成後才會開放下載。',
+    scrollBlock: 'center',
+    advanceDelay: 360,
+  },
+  {
+    id: 'floor-preview-download',
+    target: 'floor-preview-download',
+    tab: 'seating',
+    title: '確認下載 PNG',
+    body: '如果預覽出現版面提醒，按「仍要下載 PNG」即可確認下載。',
+    scrollBlock: 'nearest',
+    advanceDelay: 260,
+  },
+  {
+    id: 'floor-preview-close',
+    target: 'floor-preview-close',
+    tab: 'seating',
+    title: '關閉預覽',
+    body: '下載流程完成後，點選「關閉」回到座位圖工作區。',
+    advanceDelay: 240,
+  },
+  {
+    id: 'backup-warning',
+    target: 'backup-warning',
+    tab: 'seating',
+    title: '注意尚未備份',
+    body: '資料只保存在這台瀏覽器。看到「尚未備份」時，代表這份活動還沒有匯出完整快照。',
+    preventDefault: true,
+  },
+  {
+    id: 'export-menu-backup',
+    target: 'export-menu',
+    tab: 'seating',
+    title: '再次開啟匯出',
+    body: '請再次點選「匯出」。接下來會示範如何保存完整快照。',
+    advanceDelay: 160,
+  },
+  {
+    id: 'portable-snapshot-export',
+    target: 'portable-snapshot-export',
+    tab: 'seating',
+    title: '匯出完整快照',
+    body: '請點選「匯出完整快照」。完成後可把資料搬到其他電腦，或在清除瀏覽器資料後還原。',
+    advanceDelay: 180,
   },
 ];
 
-export default function OnboardingOverlay({ hasExistingData = false, onImportBackup }) {
-  const [visible, setVisible] = useState(() => {
-    try {
-      return localStorage.getItem(STORAGE_KEY) !== 'true';
-    } catch {
-      return false;
-    }
-  });
-  const [step, setStep] = useState(0);
+export { STORAGE_KEY as ONBOARDING_STORAGE_KEY };
+
+export default function OnboardingOverlay({
+  active = false,
+
+  coupleNames,
+  onCoupleNamesChange,
+  onGoToTab,
+  onFinish,
+}) {
+  const [stepIndex, setStepIndex] = useState(0);
+  const [targetRect, setTargetRect] = useState(null);
+  const [missingTarget, setMissingTarget] = useState(false);
+  const [draftNames, setDraftNames] = useState(() => normalizeNames(coupleNames));
+  const activeStep = TOUR_STEPS[stepIndex] ?? TOUR_STEPS[0];
+  const stepCount = TOUR_STEPS.length;
+  const scrollDoneRef = useRef('');
+  const advancingRef = useRef(false);
+
+
+  useEffect(() => {
+    if (!active || !activeStep?.tab) return;
+    onGoToTab?.(activeStep.tab);
+  }, [active, activeStep, onGoToTab]);
 
   const finish = useCallback(() => {
-    try { localStorage.setItem(STORAGE_KEY, 'true'); } catch { /* optional preference only */ }
-    setVisible(false);
-  }, []);
+    onFinish?.();
+  }, [onFinish]);
 
-  const handleNext = useCallback(() => {
-    if (step < STEPS.length - 1) {
-      setStep(s => s + 1);
-      return;
+  const goNext = useCallback(() => {
+    setTargetRect(null);
+    setMissingTarget(false);
+    setStepIndex(current => {
+      if (current >= TOUR_STEPS.length - 1) {
+        window.setTimeout(finish, 0);
+        return current;
+      }
+      return current + 1;
+    });
+  }, [finish]);
+
+  const advanceAfterAction = useCallback((delay = 160) => {
+    if (advancingRef.current) return;
+    advancingRef.current = true;
+    window.setTimeout(() => {
+      advancingRef.current = false;
+      goNext();
+    }, delay);
+  }, [goNext]);
+
+  const measureTarget = useCallback(() => {
+    if (!active || activeStep.type === 'form' || !activeStep.target) {
+      setTargetRect(null);
+      setMissingTarget(false);
+      return null;
     }
-    finish();
-  }, [finish, step]);
 
-  const handleImportBackup = useCallback(() => {
-    finish();
-    onImportBackup?.();
-  }, [finish, onImportBackup]);
+    const element = findTourElement(activeStep.target);
+    if (!element) {
+      setTargetRect(null);
+      setMissingTarget(true);
+      return null;
+    }
 
-  const handlePrev = useCallback(() => {
-    setStep(s => Math.max(0, s - 1));
-  }, []);
+    if (scrollDoneRef.current !== activeStep.id) {
+      element.scrollIntoView({
+        block: activeStep.scrollBlock ?? 'nearest',
+        inline: 'nearest',
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      });
+      scrollDoneRef.current = activeStep.id;
+    }
 
-  if (!visible) return null;
+    const rect = element.getBoundingClientRect();
+    const nextRect = buildSpotlightRect(rect);
+    setTargetRect(nextRect);
+    setMissingTarget(false);
+    return nextRect;
+  }, [active, activeStep]);
 
-  const current = STEPS[step];
-  const isFirst = step === 0;
-  const isLast = step === STEPS.length - 1;
+  useEffect(() => {
+    if (!active || activeStep.type === 'form') return undefined;
+
+    let frameId = 0;
+    const scheduleMeasure = () => {
+      window.cancelAnimationFrame(frameId);
+      frameId = window.requestAnimationFrame(measureTarget);
+    };
+
+    scheduleMeasure();
+    const timerId = window.setInterval(scheduleMeasure, 360);
+    MEASURE_EVENTS.forEach(eventName => window.addEventListener(eventName, scheduleMeasure, true));
+
+    const observer = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(scheduleMeasure)
+      : null;
+    if (observer) {
+      observer.observe(document.documentElement);
+      const appMain = document.querySelector('.app-shell__main');
+      if (appMain) observer.observe(appMain);
+    }
+
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      window.clearInterval(timerId);
+      MEASURE_EVENTS.forEach(eventName => window.removeEventListener(eventName, scheduleMeasure, true));
+      observer?.disconnect();
+    };
+  }, [active, activeStep, measureTarget]);
+
+  useEffect(() => {
+    if (!active || activeStep.type === 'form' || !activeStep.target) return undefined;
+    const timerId = window.setTimeout(() => {
+      if (!findTourElement(activeStep.target)) {
+        goNext();
+      }
+    }, TARGET_MISSING_SKIP_MS);
+    return () => window.clearTimeout(timerId);
+  }, [active, activeStep, goNext]);
+
+  useEffect(() => {
+    if (!active || activeStep.type === 'form' || !activeStep.target) return undefined;
+
+    const handlePointerDown = (event) => {
+      const target = event.target;
+      const tourElement = target?.closest?.(`[data-tour="${activeStep.target}"]`);
+      if (!tourElement) return;
+
+      if (activeStep.preventDefault) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+
+      advanceAfterAction(activeStep.advanceDelay);
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    return () => document.removeEventListener('pointerdown', handlePointerDown, true);
+  }, [active, activeStep, advanceAfterAction]);
+
+  const cardPosition = useMemo(() => {
+    if (!targetRect) return null;
+    return getCardPosition(targetRect);
+  }, [targetRect]);
+
+  const updateDraftName = (field, value) => {
+    setDraftNames(current => ({ ...current, [field]: value }));
+    onCoupleNamesChange?.(current => ({ ...current, [field]: value }));
+  };
+
+  if (!active) return null;
+
+  if (activeStep.type === 'form') {
+    const canContinue = Boolean(draftNames.groomName.trim() && draftNames.brideName.trim());
+
+    return (
+      <div className="onboarding-overlay onboarding-overlay--dialog" role="dialog" aria-modal="true" aria-labelledby="onboarding-step-title">
+        <div className="onboarding-overlay__dialog-backdrop" />
+        <section className="onboarding-overlay__dialog-card">
+          <StepHeader stepIndex={stepIndex} stepCount={stepCount} title={activeStep.title} body={activeStep.body} />
+          <div className="onboarding-overlay__form-grid" data-tour="newlywed-setting">
+            <label className="onboarding-overlay__field" htmlFor="onboarding-groom-name">
+              <span>新郎名稱</span>
+              <input
+                id="onboarding-groom-name"
+                type="text"
+                value={draftNames.groomName}
+                onChange={event => updateDraftName('groomName', event.target.value)}
+                autoComplete="off"
+                autoFocus
+              />
+            </label>
+            <label className="onboarding-overlay__field" htmlFor="onboarding-bride-name">
+              <span>新娘名稱</span>
+              <input
+                id="onboarding-bride-name"
+                type="text"
+                value={draftNames.brideName}
+                onChange={event => updateDraftName('brideName', event.target.value)}
+                autoComplete="off"
+              />
+            </label>
+          </div>
+          <footer className="onboarding-overlay__dialog-actions">
+            <button className="btn btn-ghost" type="button" onClick={finish}>
+              跳過新手引導
+            </button>
+            <button className="btn btn-primary" type="button" onClick={goNext} disabled={!canContinue}>
+              下一步
+            </button>
+          </footer>
+        </section>
+      </div>
+    );
+  }
 
   return (
-    <div className="onboarding-overlay" role="dialog" aria-modal="true" aria-label="公開版歡迎頁">
-      <div className="onboarding-overlay__backdrop" />
-      <div className="onboarding-overlay__card">
-        <div className="onboarding-overlay__step-mark" aria-hidden="true">{String(step + 1).padStart(2, '0')}</div>
-        <p className="onboarding-overlay__kicker">{current.kicker}</p>
-        <h2 className="onboarding-overlay__title">{current.title}</h2>
-        <p className="onboarding-overlay__body">{current.body}</p>
-
-        {isFirst ? (
-          <div className="onboarding-overlay__entry-actions" aria-label="公開版入口">
-            <button className="btn btn-primary onboarding-overlay__entry-btn" type="button" onClick={finish}>
-              建立活動
-            </button>
-            <button className="btn btn-secondary onboarding-overlay__entry-btn" type="button" onClick={finish}>
-              {hasExistingData ? '開啟目前活動' : '開啟空白活動'}
-            </button>
-            <button className="btn btn-secondary onboarding-overlay__entry-btn" type="button" onClick={handleImportBackup}>
-              匯入備份
-            </button>
-          </div>
-        ) : null}
-
-        <div className="onboarding-overlay__dots" aria-hidden="true">
-          {STEPS.map((_, i) => (
-            <span
-              key={i}
-              className={`onboarding-overlay__dot${i === step ? ' onboarding-overlay__dot--active' : ''}`}
-            />
-          ))}
-        </div>
-
-        <div className="onboarding-overlay__actions">
-          <button
-            className="btn btn-ghost onboarding-overlay__btn"
-            type="button"
-            onClick={finish}
-          >
-            跳過
-          </button>
-          <div className="onboarding-overlay__nav">
-            {step > 0 && (
-              <button
-                className="btn btn-secondary onboarding-overlay__btn"
-                type="button"
-                onClick={handlePrev}
-              >
-                上一步
-              </button>
-            )}
-            <button
-              className="btn btn-primary onboarding-overlay__btn"
-              type="button"
-              onClick={handleNext}
-            >
-              {isLast ? '開始使用' : '下一步'}
-            </button>
-          </div>
-        </div>
-      </div>
+    <div className="onboarding-overlay onboarding-overlay--spotlight" aria-live="polite">
+      {targetRect ? <SpotlightMask rect={targetRect} /> : <div className="onboarding-overlay__fallback-mask" />}
+      {targetRect ? <div className="onboarding-overlay__spotlight" style={rectStyle(targetRect)} aria-hidden="true" /> : null}
+      <section
+        className="onboarding-overlay__tour-card"
+        style={cardPosition ?? undefined}
+        role="status"
+        aria-label={`新手引導第 ${stepIndex + 1} 步，共 ${stepCount} 步`}
+      >
+        <StepHeader stepIndex={stepIndex} stepCount={stepCount} title={activeStep.title} body={activeStep.body} />
+        {missingTarget ? <p className="onboarding-overlay__missing">找不到目標時會自動前往下一步。</p> : null}
+      </section>
     </div>
   );
+}
+
+function StepHeader({ stepIndex, stepCount, title, body }) {
+  return (
+    <div className="onboarding-overlay__copy">
+      <span className="onboarding-overlay__step-mark" aria-label={`步驟 ${stepIndex + 1} / ${stepCount}`}>
+        {String(stepIndex + 1).padStart(2, '0')} / {String(stepCount).padStart(2, '0')}
+      </span>
+      <h2 id="onboarding-step-title" className="onboarding-overlay__title">{title}</h2>
+      <p className="onboarding-overlay__body">{body}</p>
+    </div>
+  );
+}
+
+function SpotlightMask({ rect }) {
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const topHeight = Math.max(0, rect.top);
+  const bottomTop = Math.min(viewportHeight, rect.top + rect.height);
+  const leftWidth = Math.max(0, rect.left);
+  const rightLeft = Math.min(viewportWidth, rect.left + rect.width);
+
+  return (
+    <>
+      <div className="onboarding-overlay__mask" style={{ left: 0, top: 0, width: viewportWidth, height: topHeight }} />
+      <div className="onboarding-overlay__mask" style={{ left: 0, top: bottomTop, width: viewportWidth, height: Math.max(0, viewportHeight - bottomTop) }} />
+      <div className="onboarding-overlay__mask" style={{ left: 0, top: rect.top, width: leftWidth, height: rect.height }} />
+      <div className="onboarding-overlay__mask" style={{ left: rightLeft, top: rect.top, width: Math.max(0, viewportWidth - rightLeft), height: rect.height }} />
+    </>
+  );
+}
+
+function findTourElement(targetName) {
+  if (!targetName || typeof document === 'undefined') return null;
+  return document.querySelector(`[data-tour="${targetName}"]`);
+}
+
+function buildSpotlightRect(rect) {
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const left = clamp(rect.left - SPOTLIGHT_PADDING, 8, Math.max(8, viewportWidth - 16));
+  const top = clamp(rect.top - SPOTLIGHT_PADDING, 8, Math.max(8, viewportHeight - 16));
+  const right = clamp(rect.right + SPOTLIGHT_PADDING, left + 1, viewportWidth - 8);
+  const bottom = clamp(rect.bottom + SPOTLIGHT_PADDING, top + 1, viewportHeight - 8);
+
+  return {
+    left,
+    top,
+    width: Math.max(1, right - left),
+    height: Math.max(1, bottom - top),
+  };
+}
+
+function rectStyle(rect) {
+  return {
+    left: `${rect.left}px`,
+    top: `${rect.top}px`,
+    width: `${rect.width}px`,
+    height: `${rect.height}px`,
+  };
+}
+
+function getCardPosition(rect) {
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const cardWidth = Math.min(360, viewportWidth - 32);
+  const gap = 14;
+  const canUseRight = rect.left + rect.width + gap + cardWidth <= viewportWidth - 16;
+  const canUseLeft = rect.left - gap - cardWidth >= 16;
+  const top = clamp(rect.top, 16, viewportHeight - 224);
+
+  if (canUseRight) {
+    return { left: `${rect.left + rect.width + gap}px`, top: `${top}px`, width: `${cardWidth}px` };
+  }
+
+  if (canUseLeft) {
+    return { left: `${rect.left - gap - cardWidth}px`, top: `${top}px`, width: `${cardWidth}px` };
+  }
+
+  const aboveTop = rect.top - gap - 184;
+  if (aboveTop >= 16) {
+    return { left: `${clamp(rect.left, 16, viewportWidth - cardWidth - 16)}px`, top: `${aboveTop}px`, width: `${cardWidth}px` };
+  }
+
+  return {
+    left: `${clamp(rect.left, 16, viewportWidth - cardWidth - 16)}px`,
+    top: `${Math.min(viewportHeight - 216, rect.top + rect.height + gap)}px`,
+    width: `${cardWidth}px`,
+  };
+}
+
+function normalizeNames(coupleNames) {
+  return {
+    groomName: String(coupleNames?.groomName ?? '').trim(),
+    brideName: String(coupleNames?.brideName ?? '').trim(),
+  };
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
 }

@@ -16,6 +16,12 @@ import {
   persistFloorDesignVenueOverrides,
   readFloorDesignVenueOverrides,
 } from '../utils/floorDesignVenueOverrides';
+import {
+  buildFloorDesignTableOverrideStorageKey,
+  normalizeFloorDesignTableOverrides,
+  persistFloorDesignTableOverrides,
+  readFloorDesignTableOverrides,
+} from '../utils/floorDesignTableOverrides';
 import { buildWeddingFloorPrintHTML } from '../utils/floorPrintHTMLBuilder';
 import { openPrintDocument } from '../utils/printWindow';
 import {
@@ -65,11 +71,13 @@ export default function FloorDesignExportModal({
   const [preview, setPreview] = useState(null);
   const [labelOverrides, setLabelOverrides] = useState({});
   const [venueOverrides, setVenueOverrides] = useState({});
+  const [tableOverrides, setTableOverrides] = useState({});
   const [activeDrag, setActiveDrag] = useState(null);
   const [isExporting, setIsExporting] = useState(false);
   const [previewZoom, setPreviewZoom] = useState(1);
   const labelOverrideCount = Object.keys(labelOverrides).length;
   const venueOverrideCount = Object.keys(venueOverrides).length;
+  const tableOverrideCount = Object.keys(tableOverrides).length;
   const isStale = preview && (
     preview.settings.layoutMode !== draftSettings.layoutMode ||
     preview.settings.horizontal !== draftSettings.horizontal ||
@@ -78,6 +86,7 @@ export default function FloorDesignExportModal({
     preview.settings.showTableOccupancy !== draftSettings.showTableOccupancy
   );
   const canExport = preview && !isStale && !isExporting;
+  const tableDragEnabled = preview?.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID && !isStale;
   const model = preview?.artifact.layoutModel ?? null;
   const hasWarnings = (model?.warnings?.length ?? 0) > 0;
   const spacingMetrics = model?.spacingMetrics ?? null;
@@ -88,12 +97,12 @@ export default function FloorDesignExportModal({
   const helperText = useMemo(() => {
     if (!preview) {
       return draftSettings.layoutMode === LAYOUT_MODE_ALIGNED_GRID
-        ? '依據設定調整會重新整理輸出桌距，但不會修改互動畫布位置。'
+        ? '依據設定調整會重新整理輸出桌距，產生預覽後可拖曳桌子微調；不會修改互動畫布位置。'
         : '保留原有桌距會依互動畫布比例輸出；間距設定只作為匯出風險門檻。';
     }
     if (isStale) return '預覽設定已變更，請重新產生預覽；下載與列印會等到預覽更新後才開放。';
     return preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID
-      ? '目前預覽已依據設定調整桌距；互動畫布位置不會被修改。'
+      ? '目前預覽已依據設定調整桌距；可拖曳桌子微調匯出位置，互動畫布不會被修改。'
       : '目前預覽已保留原有桌距；間距設定作為警示門檻，不會重新排列桌位。';
   }, [draftSettings.layoutMode, isStale, preview]);
 
@@ -105,6 +114,7 @@ export default function FloorDesignExportModal({
     showTableOccupancy: settings.showTableOccupancy,
     labelOverrides: overrides.label ?? {},
     venueElementOverrides: overrides.venue ?? {},
+    tableOverrides: settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID ? (overrides.table ?? {}) : {},
     canvasWidth,
     canvasHeight,
   });
@@ -124,7 +134,7 @@ export default function FloorDesignExportModal({
       persistFloorDesignLabelOverrides(current.storageKeys.label, normalized);
       return {
         ...current,
-        artifact: buildArtifact(current.date, current.settings, { label: normalized, venue: venueOverrides }),
+        artifact: buildArtifact(current.date, current.settings, { label: normalized, venue: venueOverrides, table: tableOverrides }),
       };
     });
   };
@@ -138,7 +148,21 @@ export default function FloorDesignExportModal({
       persistFloorDesignVenueOverrides(current.storageKeys.venue, normalized);
       return {
         ...current,
-        artifact: buildArtifact(current.date, current.settings, { label: labelOverrides, venue: normalized }),
+        artifact: buildArtifact(current.date, current.settings, { label: labelOverrides, venue: normalized, table: tableOverrides }),
+      };
+    });
+  };
+
+  const applyTableOverrides = overrides => {
+    const normalized = normalizeFloorDesignTableOverrides(overrides);
+    setTableOverrides(normalized);
+    setPreview(current => {
+      if (!current) return current;
+
+      persistFloorDesignTableOverrides(current.storageKeys.table, normalized);
+      return {
+        ...current,
+        artifact: buildArtifact(current.date, current.settings, { label: labelOverrides, venue: venueOverrides, table: normalized }),
       };
     });
   };
@@ -151,18 +175,23 @@ export default function FloorDesignExportModal({
       const storageKeys = {
         label: buildFloorDesignLabelOverrideStorageKey(layoutSignature),
         venue: buildFloorDesignVenueOverrideStorageKey(layoutSignature),
+        table: buildFloorDesignTableOverrideStorageKey(layoutSignature),
       };
       
       const storedLabelOverrides = readFloorDesignLabelOverrides(storageKeys.label);
       const storedVenueOverrides = readFloorDesignVenueOverrides(storageKeys.venue);
+      const storedTableOverrides = draftSettings.layoutMode === LAYOUT_MODE_ALIGNED_GRID
+        ? readFloorDesignTableOverrides(storageKeys.table)
+        : {};
       
-      const hasStoredOverrides = Object.keys(storedLabelOverrides).length > 0 || Object.keys(storedVenueOverrides).length > 0;
+      const hasStoredOverrides = Object.keys(storedLabelOverrides).length > 0 || Object.keys(storedVenueOverrides).length > 0 || Object.keys(storedTableOverrides).length > 0;
       const artifact = hasStoredOverrides
-        ? buildArtifact(date, draftSettings, { label: storedLabelOverrides, venue: storedVenueOverrides })
+        ? buildArtifact(date, draftSettings, { label: storedLabelOverrides, venue: storedVenueOverrides, table: storedTableOverrides })
         : baseArtifact;
 
       setLabelOverrides(storedLabelOverrides);
       setVenueOverrides(storedVenueOverrides);
+      setTableOverrides(storedTableOverrides);
       setPreview({
         artifact,
         date,
@@ -201,6 +230,7 @@ export default function FloorDesignExportModal({
           showTableOccupancy: preview.settings.showTableOccupancy,
           labelOverrides,
           venueElementOverrides: venueOverrides,
+          tableOverrides: preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID ? tableOverrides : {},
           canvasWidth,
           canvasHeight,
         },
@@ -284,6 +314,26 @@ export default function FloorDesignExportModal({
         });
         return;
       }
+
+      if (preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID) {
+        const tableNode = event.target.closest('.wfp-design-table');
+        if (tableNode) {
+          const tableId = tableNode.getAttribute('data-table-id');
+          const tableBox = findTableBox(preview.artifact.layoutModel, tableId);
+          const point = getSvgPointFromEvent(event, previewPaperRef.current);
+          if (!tableId || !tableBox || !point) return;
+
+          event.preventDefault();
+          event.currentTarget.setPointerCapture?.(event.pointerId);
+          setActiveDrag({
+            type: 'table',
+            id: tableId,
+            pointerId: event.pointerId,
+            offsetX: point.x - tableBox.x,
+            offsetY: point.y - tableBox.y,
+          });
+        }
+      }
     }
   };
 
@@ -323,6 +373,20 @@ export default function FloorDesignExportModal({
         ...venueOverrides,
         [activeDrag.id]: nextPoint,
       });
+    } else if (activeDrag.type === 'table' && preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID) {
+      const tableBox = findTableBox(preview.artifact.layoutModel, activeDrag.id);
+      const nextPoint = clampOverridePoint(
+        {
+          x: point.x - activeDrag.offsetX,
+          y: point.y - activeDrag.offsetY,
+        },
+        tableBox,
+        preview.artifact.layoutModel?.contentFrame
+      );
+      applyTableOverrides({
+        ...tableOverrides,
+        [activeDrag.id]: nextPoint,
+      });
     }
   };
 
@@ -343,6 +407,11 @@ export default function FloorDesignExportModal({
     applyVenueOverrides({});
   };
 
+  const handleResetTableOverrides = () => {
+    if (activeDrag?.type === 'table') setActiveDrag(null);
+    applyTableOverrides({});
+  };
+
   const changePreviewZoom = delta => {
     setPreviewZoom(current => clampPreviewZoom(current + delta));
   };
@@ -356,7 +425,7 @@ export default function FloorDesignExportModal({
             <h2 id="floor-export-title">{exportConfig.title}</h2>
             <p>{exportConfig.description}</p>
           </div>
-          <button className="btn btn-ghost" type="button" onClick={onClose} aria-label="關閉桌次圖預覽">
+          <button className="btn btn-ghost" type="button" onClick={onClose} aria-label="關閉桌次圖預覽" data-tour="floor-preview-close">
             關閉
           </button>
         </header>
@@ -391,35 +460,39 @@ export default function FloorDesignExportModal({
               </label>
             </fieldset>
 
-            <label className="floor-export-modal__field" htmlFor="floor-preview-min-gap-x">
-              <span>左右最小間距</span>
-              <strong>{draftSettings.horizontal} mm</strong>
-              <input
-                id="floor-preview-min-gap-x"
-                type="range"
-                min="0"
-                max="40"
-                step="1"
-                value={draftSettings.horizontal}
-                onInput={event => handleSettingChange('horizontal', Number(event.target.value))}
-                onChange={event => handleSettingChange('horizontal', Number(event.target.value))}
-              />
-            </label>
+            {draftSettings.layoutMode === LAYOUT_MODE_ALIGNED_GRID && (
+              <div className="floor-export-modal__spacing-controls" aria-label="桌距設定">
+                <label className="floor-export-modal__field" htmlFor="floor-preview-min-gap-x">
+                  <span>左右最小間距</span>
+                  <strong>{draftSettings.horizontal} mm</strong>
+                  <input
+                    id="floor-preview-min-gap-x"
+                    type="range"
+                    min="0"
+                    max="40"
+                    step="1"
+                    value={draftSettings.horizontal}
+                    onInput={event => handleSettingChange('horizontal', Number(event.target.value))}
+                    onChange={event => handleSettingChange('horizontal', Number(event.target.value))}
+                  />
+                </label>
 
-            <label className="floor-export-modal__field" htmlFor="floor-preview-min-gap-y">
-              <span>上下最小間距</span>
-              <strong>{draftSettings.vertical} mm</strong>
-              <input
-                id="floor-preview-min-gap-y"
-                type="range"
-                min="0"
-                max="16"
-                step="1"
-                value={draftSettings.vertical}
-                onInput={event => handleSettingChange('vertical', Number(event.target.value))}
-                onChange={event => handleSettingChange('vertical', Number(event.target.value))}
-              />
-            </label>
+                <label className="floor-export-modal__field" htmlFor="floor-preview-min-gap-y">
+                  <span>上下最小間距</span>
+                  <strong>{draftSettings.vertical} mm</strong>
+                  <input
+                    id="floor-preview-min-gap-y"
+                    type="range"
+                    min="0"
+                    max="16"
+                    step="1"
+                    value={draftSettings.vertical}
+                    onInput={event => handleSettingChange('vertical', Number(event.target.value))}
+                    onChange={event => handleSettingChange('vertical', Number(event.target.value))}
+                  />
+                </label>
+              </div>
+            )}
 
             <label className="floor-export-modal__field" htmlFor="floor-preview-name-font-scale">
               <span>姓名字體大小</span>
@@ -452,39 +525,55 @@ export default function FloorDesignExportModal({
               {helperText}
             </p>
 
-            <button className="btn btn-secondary" type="button" onClick={handleGeneratePreview}>
+            <button className="btn btn-secondary" type="button" onClick={handleGeneratePreview} data-tour="floor-preview-generate">
               產生預覽
             </button>
 
             {preview && (
               <div className="floor-export-modal__manual-adjust" aria-label="版面位置微調">
-                <div>
+                <div className="floor-export-modal__manual-adjust-section">
                   <strong>姓名位置微調</strong>
                   <span>直接拖曳預覽圖上的姓名框，匯出會使用調整後的位置。</span>
+                  <small>已手動調整 {labelOverrideCount} 個姓名</small>
+                  <button
+                    className="btn btn-ghost"
+                    type="button"
+                    onClick={handleResetLabelOverrides}
+                    disabled={labelOverrideCount === 0}
+                  >
+                    重設姓名位置
+                  </button>
                 </div>
-                <small>已手動調整 {labelOverrideCount} 個姓名</small>
-                <button
-                  className="btn btn-ghost"
-                  type="button"
-                  onClick={handleResetLabelOverrides}
-                  disabled={labelOverrideCount === 0}
-                >
-                  重設姓名位置
-                </button>
 
-                <div style={{ marginTop: '1rem' }}>
+                {preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID && (
+                  <div className="floor-export-modal__manual-adjust-section">
+                    <strong>桌子位置微調</strong>
+                    <span>直接拖曳預覽圖上的桌子，匯出會使用調整後的位置。</span>
+                    <small>已手動調整 {tableOverrideCount} 張桌子</small>
+                    <button
+                      className="btn btn-ghost"
+                      type="button"
+                      onClick={handleResetTableOverrides}
+                      disabled={tableOverrideCount === 0}
+                    >
+                      重設桌子位置
+                    </button>
+                  </div>
+                )}
+
+                <div className="floor-export-modal__manual-adjust-section">
                   <strong>場地物件位置微調</strong>
                   <span>直接拖曳預覽圖上的場地物件（灰色區塊），匯出會使用調整後的位置。</span>
+                  <small>已手動調整 {venueOverrideCount} 個物件</small>
+                  <button
+                    className="btn btn-ghost"
+                    type="button"
+                    onClick={handleResetVenueOverrides}
+                    disabled={venueOverrideCount === 0}
+                  >
+                    重設物件位置
+                  </button>
                 </div>
-                <small>已手動調整 {venueOverrideCount} 個物件</small>
-                <button
-                  className="btn btn-ghost"
-                  type="button"
-                  onClick={handleResetVenueOverrides}
-                  disabled={venueOverrideCount === 0}
-                >
-                  重設物件位置
-                </button>
               </div>
             )}
 
@@ -570,7 +659,9 @@ export default function FloorDesignExportModal({
               <>
                 <div className="floor-export-modal__preview-toolbar">
                   <p className="floor-export-modal__preview-hint">
-                    姓名位置可拖曳：在預覽圖上移動姓名框，匯出會套用調整後的位置。
+                    {preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID
+                      ? '姓名、桌子與場地物件可拖曳：在預覽圖上微調位置，匯出會套用調整後的位置。'
+                      : '姓名與場地物件可拖曳：保留原有桌距時，桌子位置沿用互動畫布比例。'}
                   </p>
                   <div className="floor-export-modal__zoom-controls" aria-label="預覽圖縮放控制">
                     <button
@@ -601,7 +692,7 @@ export default function FloorDesignExportModal({
                 </div>
                 <div
                   ref={previewPaperRef}
-                  className={activeDrag ? 'floor-export-modal__paper is-dragging-label' : 'floor-export-modal__paper'}
+                  className={buildPreviewPaperClassName(activeDrag, tableDragEnabled)}
                   style={{ '--floor-preview-zoom': previewZoom }}
                   onPointerDown={handlePreviewPointerDown}
                   onPointerMove={handlePreviewPointerMove}
@@ -623,8 +714,8 @@ export default function FloorDesignExportModal({
           <button className="btn btn-secondary" type="button" onClick={hasWarnings ? handleReturnToAdjust : onClose}>
             {hasWarnings ? '返回調整' : '取消'}
           </button>
-          <button className="btn btn-primary" type="button" onClick={handleExport} disabled={!canExport}>
-            {isExporting ? '處理中…' : hasWarnings ? `仍要${exportConfig.actionLabel}` : exportConfig.actionLabel}
+          <button className="btn btn-primary" type="button" onClick={handleExport} disabled={!canExport} data-tour="floor-preview-download">
+            {isExporting ? '處理中…' : !preview ? '請點選產生預覽' : hasWarnings ? `仍要${exportConfig.actionLabel}` : exportConfig.actionLabel}
           </button>
         </footer>
       </div>
@@ -645,6 +736,35 @@ function findVenueElementBox(layoutModel, venueId) {
 
   const element = (layoutModel?.venueElements ?? []).find(el => el.id === venueId);
   return element?.printBox ?? null;
+}
+
+function findTableBox(layoutModel, tableId) {
+  if (!tableId) return null;
+
+  const table = (layoutModel?.tables ?? []).find(item => item.id === tableId);
+  const position = table?.printPosition;
+  if (!position) return null;
+
+  const radius = Number.isFinite(position.seatOrbitRadius)
+    ? position.seatOrbitRadius
+    : position.radius;
+  const diameter = radius * 2;
+
+  return {
+    x: position.centerX - radius,
+    y: position.centerY - radius,
+    width: diameter,
+    height: diameter,
+  };
+}
+
+function buildPreviewPaperClassName(activeDrag, tableDragEnabled) {
+  return [
+    'floor-export-modal__paper',
+    tableDragEnabled ? 'floor-export-modal__paper--table-draggable' : '',
+    activeDrag ? 'is-dragging-preview' : '',
+    activeDrag ? `is-dragging-${activeDrag.type}` : '',
+  ].filter(Boolean).join(' ');
 }
 
 function getSvgPointFromEvent(event, container) {

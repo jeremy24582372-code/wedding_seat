@@ -376,6 +376,12 @@ function checkPortableSnapshotContract() {
     'wedding-floor-label-overrides:phase4-layout': JSON.stringify({
       g1: { x: 10.1254, y: 20.9876 },
     }),
+    'wedding-floor-venue-overrides:phase4-layout': JSON.stringify({
+      entry: { x: 33.3333, y: 44.4444 },
+    }),
+    'wedding-floor-table-overrides:phase4-layout': JSON.stringify({
+      t1: { x: 55.5555, y: 66.6666 },
+    }),
   });
   const snapshot = buildPortableSnapshot(sampleState, workspaceSettings, storage);
   const restored = normalizePortableSnapshot(snapshot, {
@@ -394,6 +400,16 @@ function checkPortableSnapshotContract() {
   assert.deepEqual(restored.localStorage.floorDesignLabelOverrides, {
     'wedding-floor-label-overrides:phase4-layout': {
       g1: { x: 10.125, y: 20.988 },
+    },
+  });
+  assert.deepEqual(restored.localStorage.floorDesignVenueOverrides, {
+    'wedding-floor-venue-overrides:phase4-layout': {
+      entry: { x: 33.333, y: 44.444 },
+    },
+  });
+  assert.deepEqual(restored.localStorage.floorDesignTableOverrides, {
+    'wedding-floor-table-overrides:phase4-layout': {
+      t1: { x: 55.556, y: 66.667 },
     },
   });
 }

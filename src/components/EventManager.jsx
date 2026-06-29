@@ -163,7 +163,7 @@ export default function EventManager({
   };
 
   return (
-    <section className={['event-manager', isExpanded ? 'event-manager--expanded' : 'event-manager--collapsed'].join(' ')} aria-label="活動管理">
+    <section className={['event-manager', isExpanded ? 'event-manager--expanded' : 'event-manager--collapsed'].join(' ')} aria-label="活動管理" data-tour="activity-management">
       {!isExpanded ? (
         <button
           className="event-manager__compact"

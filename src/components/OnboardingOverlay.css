@@ -1,156 +1,182 @@
-/* ============================================================
-   PUBLIC ENTRY OVERLAY — Local-first desktop onboarding
-   ============================================================ */
-
 .onboarding-overlay {
   position: fixed;
   inset: 0;
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  z-index: 9000;
+  pointer-events: none;
+  font: inherit;
+}
+
+.onboarding-overlay--dialog {
+  display: grid;
+  place-items: center;
   padding: var(--space-6);
-  animation: onboarding-fade-in 0.24s var(--ease-out);
+  pointer-events: auto;
 }
 
-@keyframes onboarding-fade-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
+.onboarding-overlay__dialog-backdrop,
+.onboarding-overlay__fallback-mask,
+.onboarding-overlay__mask {
+  position: fixed;
+  background: oklch(18% 0.012 82 / 0.58);
+  backdrop-filter: blur(3px);
 }
 
-.onboarding-overlay__backdrop {
-  position: absolute;
+.onboarding-overlay__dialog-backdrop,
+.onboarding-overlay__fallback-mask {
   inset: 0;
-  background: oklch(20% 0.01 82 / 0.48);
-  backdrop-filter: blur(6px);
 }
 
-.onboarding-overlay__card {
+.onboarding-overlay__dialog-card,
+.onboarding-overlay__tour-card {
   position: relative;
   display: grid;
   gap: var(--space-4);
-  width: min(680px, calc(100vw - 64px));
-  background: var(--color-bg-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card-hover), 0 24px 64px oklch(30% 0.02 82 / 0.3);
-  padding: var(--space-8) var(--space-7) var(--space-6);
-  text-align: left;
-  animation: onboarding-card-enter 0.28s var(--ease-out);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-card-hover), 0 26px 70px oklch(24% 0.02 82 / 0.34);
 }
 
-@keyframes onboarding-card-enter {
-  from { opacity: 0; transform: translateY(12px) scale(0.98); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
+.onboarding-overlay__dialog-card {
+  width: min(620px, calc(100vw - 48px));
+  padding: var(--space-7);
+}
+
+.onboarding-overlay__tour-card {
+  position: fixed;
+  z-index: 9020;
+  padding: var(--space-5);
+  pointer-events: auto;
+}
+
+.onboarding-overlay__copy {
+  display: grid;
+  gap: var(--space-3);
 }
 
 .onboarding-overlay__step-mark {
-  display: inline-grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
+  display: inline-flex;
+  width: max-content;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 0 var(--space-3);
   border: 1px solid color-mix(in oklch, var(--color-accent), white 52%);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--color-accent-dim);
   color: var(--color-accent);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   font-weight: 850;
   font-variant-numeric: tabular-nums;
-}
-
-.onboarding-overlay__kicker {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-weight: 800;
-  letter-spacing: 0;
-  text-transform: uppercase;
+  line-height: 1;
 }
 
 .onboarding-overlay__title {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: clamp(1.8rem, 4vw, 2.55rem);
-  line-height: 1.02;
+  font-size: var(--text-2xl);
+  line-height: 1.2;
+  letter-spacing: 0;
 }
 
 .onboarding-overlay__body {
-  max-width: 60ch;
   margin: 0;
   color: var(--color-text-secondary);
-  font-size: var(--text-base);
-  line-height: 1.65;
+  font-size: var(--text-sm);
+  line-height: 1.7;
 }
 
-.onboarding-overlay__entry-actions {
+.onboarding-overlay__form-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
-  margin-top: var(--space-1);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  padding-top: var(--space-1);
 }
 
-.onboarding-overlay__entry-btn {
-  justify-content: center;
-  min-height: 44px;
-}
-
-.onboarding-overlay__dots {
-  display: flex;
+.onboarding-overlay__field {
+  display: grid;
   gap: var(--space-2);
-  margin-top: var(--space-1);
 }
 
-.onboarding-overlay__dot {
-  width: 28px;
-  height: 4px;
-  border-radius: var(--radius-full);
-  background: var(--color-border);
-  transition: background var(--transition-fast), width var(--transition-fast);
+.onboarding-overlay__field span {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 800;
 }
 
-.onboarding-overlay__dot--active {
-  width: 42px;
-  background: var(--color-accent);
+.onboarding-overlay__field input {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-card);
+  color: var(--color-text-primary);
+  padding: 0 var(--space-3);
+  font: inherit;
+  font-size: var(--text-sm);
 }
 
-.onboarding-overlay__actions {
+.onboarding-overlay__field input:focus {
+  border-color: var(--color-accent);
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
+.onboarding-overlay__dialog-actions {
   display: flex;
   justify-content: space-between;
-  align-items: center;
   gap: var(--space-3);
+  padding-top: var(--space-2);
 }
 
-.onboarding-overlay__nav {
-  display: flex;
-  gap: var(--space-2);
-}
-
-.onboarding-overlay__btn {
-  min-width: 86px;
+.onboarding-overlay__dialog-actions .btn {
+  min-width: 128px;
   justify-content: center;
+}
+
+.onboarding-overlay__mask {
+  z-index: 9001;
+  pointer-events: none;
+}
+
+.onboarding-overlay__spotlight {
+  position: fixed;
+  z-index: 9010;
+  border: 2px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  box-shadow:
+    0 0 0 4px color-mix(in oklch, var(--color-accent), transparent 76%),
+    0 12px 34px oklch(30% 0.03 82 / 0.22);
+  pointer-events: none;
+}
+
+.onboarding-overlay__missing {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
 }
 
 @media (max-width: 720px) {
-  .onboarding-overlay__card {
-    width: min(520px, calc(100vw - 32px));
-    padding: var(--space-6) var(--space-5);
+  .onboarding-overlay--dialog {
+    padding: var(--space-4);
   }
 
-  .onboarding-overlay__entry-actions {
+  .onboarding-overlay__dialog-card {
+    width: min(520px, calc(100vw - 32px));
+    padding: var(--space-5);
+  }
+
+  .onboarding-overlay__form-grid {
     grid-template-columns: 1fr;
   }
 
-  .onboarding-overlay__actions {
+  .onboarding-overlay__dialog-actions {
     align-items: stretch;
     flex-direction: column-reverse;
   }
 
-  .onboarding-overlay__nav,
-  .onboarding-overlay__btn {
+  .onboarding-overlay__dialog-actions .btn {
     width: 100%;
-  }
-
-  .onboarding-overlay__nav {
-    flex-direction: column-reverse;
   }
 }

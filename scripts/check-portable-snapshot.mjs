@@ -7,9 +7,13 @@ import {
   PORTABLE_SNAPSHOT_VERSION,
 } from '../src/utils/portableSnapshot.js';
 import { LABEL_OVERRIDE_STORAGE_PREFIX } from '../src/utils/floorDesignLabelOverrides.js';
+import { VENUE_OVERRIDE_STORAGE_PREFIX } from '../src/utils/floorDesignVenueOverrides.js';
+import { TABLE_OVERRIDE_STORAGE_PREFIX } from '../src/utils/floorDesignTableOverrides.js';
 
 const IMPORTED_AT = '2026-06-18T10:30:00.000Z';
 const LABEL_OVERRIDE_KEY = `${LABEL_OVERRIDE_STORAGE_PREFIX}sample-layout`;
+const VENUE_OVERRIDE_KEY = `${VENUE_OVERRIDE_STORAGE_PREFIX}sample-layout`;
+const TABLE_OVERRIDE_KEY = `${TABLE_OVERRIDE_STORAGE_PREFIX}sample-layout`;
 
 function seatArray(...ids) {
   return Array.from({ length: 10 }, (_, index) => ids[index] ?? null);
@@ -165,6 +169,12 @@ function assertStatePartition(state, label) {
       g1: { x: 11.1234, y: 22.5678 },
       g2: { x: 31, y: 42 },
     }),
+    [VENUE_OVERRIDE_KEY]: JSON.stringify({
+      entry: { x: 12.3456, y: 23.4567 },
+    }),
+    [TABLE_OVERRIDE_KEY]: JSON.stringify({
+      t1: { x: 45.6789, y: 56.7891 },
+    }),
     'unrelated-key': JSON.stringify({ ignored: true }),
   });
   const snapshot = buildPortableSnapshot(state, workspaceSettings, storage);
@@ -181,6 +191,16 @@ function assertStatePartition(state, label) {
       g2: { x: 31, y: 42 },
     },
   });
+  assert.deepEqual(snapshot.localStorage.floorDesignVenueOverrides, {
+    [VENUE_OVERRIDE_KEY]: {
+      entry: { x: 12.346, y: 23.457 },
+    },
+  });
+  assert.deepEqual(snapshot.localStorage.floorDesignTableOverrides, {
+    [TABLE_OVERRIDE_KEY]: {
+      t1: { x: 45.679, y: 56.789 },
+    },
+  });
 
   const restored = normalizePortableSnapshot(parsePortableSnapshot(JSON.stringify(snapshot)), {
     importedAt: IMPORTED_AT,
@@ -194,6 +214,8 @@ function assertStatePartition(state, label) {
   assert.deepEqual(restored.appState.tablePositions, state.tablePositions);
   assert.deepEqual(restored.appState.lockedAssignments, state.lockedAssignments);
   assert.deepEqual(restored.localStorage.floorDesignLabelOverrides, snapshot.localStorage.floorDesignLabelOverrides);
+  assert.deepEqual(restored.localStorage.floorDesignVenueOverrides, snapshot.localStorage.floorDesignVenueOverrides);
+  assert.deepEqual(restored.localStorage.floorDesignTableOverrides, snapshot.localStorage.floorDesignTableOverrides);
   assertStatePartition(restored.appState, 'portable snapshot round trip');
 }
 
@@ -212,6 +234,8 @@ function assertStatePartition(state, label) {
   });
   assert.equal(restored.workspaceSettings.floorPlan.zoom, 0.85);
   assert.deepEqual(restored.localStorage.floorDesignLabelOverrides, {});
+  assert.deepEqual(restored.localStorage.floorDesignVenueOverrides, {});
+  assert.deepEqual(restored.localStorage.floorDesignTableOverrides, {});
   assertStatePartition(restored.appState, 'legacy JSON import');
 }
 

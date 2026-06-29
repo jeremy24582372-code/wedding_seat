@@ -1,8 +1,30 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import PlannerTabs from './PlannerTabs';
 import DonatePanel from './DonatePanel';
 import { formatCoupleNames } from '../utils/workspaceSettings';
 import './AppShell.css';
+
+const LEGAL_NOTICES = {
+  terms: {
+    title: '使用條款',
+    paragraphs: [
+      '本網站為免費提供之婚禮座位安排工具，使用者可自行輸入、匯入、編輯與匯出座位資料。',
+      '使用者自行輸入或匯入之賓客資料、桌次資料與座位安排內容，仍由使用者自行管理與負責，本網站作者不主張該等資料之權利。',
+      '本網站僅作為座位安排輔助工具，不保證所有資料、排版、匯出結果或瀏覽器儲存狀態在任何環境下皆完全正確或永久保存。使用者應自行備份重要資料。',
+      '未經網站作者書面同意，不得將本網站之程式碼、介面、文字、圖示、功能流程或其他內容重製、改作、散布、轉售、上架為其他服務，或作為商業用途。',
+    ],
+  },
+  privacy: {
+    title: '隱私權說明',
+    paragraphs: [
+      '本網站重視使用者與賓客資料隱私。',
+      '本網站設計上不要求註冊帳號，也不主動將使用者輸入的賓客名單、桌次資料、座位安排內容上傳至網站作者之伺服器。',
+      '使用者輸入的資料主要儲存在使用者自己的瀏覽器或裝置中。若使用者清除瀏覽器資料、更換裝置或使用不同瀏覽器，資料可能無法保留，請自行匯出備份。',
+      '若使用者使用 Google Sheet 匯入功能，相關資料之讀取與權限仍依 Google 服務與使用者授權設定為準。',
+      '本網站可能因網站託管服務、瀏覽器、第三方工具或金流服務產生必要的技術性紀錄，例如 IP、瀏覽器資訊、交易紀錄或錯誤紀錄；此類資料依各服務提供者之政策處理。',
+    ],
+  },
+};
 
 export default function AppShell({
   activeTab,
@@ -15,10 +37,14 @@ export default function AppShell({
   saveFailure,
   onRetrySave,
   onDismissSaveFailure,
+  isOnboardingActive = false,
+  onStartOnboarding,
+  onSkipOnboarding,
   children,
 }) {
   const [retrying, setRetrying] = useState(false);
   const [donateOpen, setDonateOpen] = useState(() => hasDonateReturnParams());
+  const [legalDialog, setLegalDialog] = useState(null);
   const donateButtonRef = useRef(null);
   const donatePopoverRef = useRef(null);
   const storageTone = saveFailure
@@ -42,6 +68,20 @@ export default function AppShell({
     }
   };
 
+  const handleOpenLegalDialog = (dialogName) => {
+    setDonateOpen(false);
+    setLegalDialog(dialogName);
+  };
+
+  const handleTourButtonClick = () => {
+    if (isOnboardingActive) {
+      onSkipOnboarding?.();
+      return;
+    }
+    setDonateOpen(false);
+    setLegalDialog(null);
+    onStartOnboarding?.();
+  };
 
   useEffect(() => {
     if (!donateOpen) return undefined;
@@ -77,7 +117,7 @@ export default function AppShell({
   }, [donateOpen]);
 
   return (
-    <div id="root-layout" className="app-shell">
+    <div id="root-layout" className={`app-shell${isOnboardingActive ? ' app-shell--onboarding-active' : ''}`}>
       <header className="app-shell__header">
         <div className="app-shell__brand-block">
           <span className="app-shell__brand-mark" aria-hidden="true" />
@@ -90,6 +130,13 @@ export default function AppShell({
         </div>
 
         <div className="app-shell__status-group" aria-label="系統狀態">
+          <button
+            className={`app-shell__tour-button${isOnboardingActive ? ' app-shell__tour-button--active' : ''}`}
+            type="button"
+            onClick={handleTourButtonClick}
+          >
+            {isOnboardingActive ? '跳過新手引導' : '新手引導'}
+          </button>
           <div className="app-shell__donate-menu">
             <button
               ref={donateButtonRef}
@@ -128,8 +175,8 @@ export default function AppShell({
           ) : (
             <span className="app-shell__saved">尚未儲存</span>
           )}
-          <span className="app-shell__saved">
-            {lastBackupExportedAt ? `上次備份 ${formatSaved(lastBackupExportedAt)}` : '尚未匯出備份'}
+          <span className="app-shell__saved" data-tour="backup-warning">
+            {lastBackupExportedAt ? `上次備份 ${formatSaved(lastBackupExportedAt)}` : '尚未備份'}
           </span>
         </div>
       </header>
@@ -154,8 +201,127 @@ export default function AppShell({
       <PlannerTabs tabs={tabs} activeTab={activeTab} onChange={onTabChange} />
 
       <div className="app-shell__main">
-        {children}
+        <div className="app-shell__content">
+          {children}
+        </div>
+
+        <footer className="app-shell__legal-footer" aria-label="網站權利聲明">
+          <div className="app-shell__legal-copy">
+            <p className="app-shell__legal-copyright">© 2026 Jeremy. All rights reserved.</p>
+            <p className="app-shell__legal-rights">
+              本網站之程式碼、介面設計、文字內容、圖示、流程設計與相關素材，除另有標示外，均由網站作者保有相關權利。未經授權，不得重製、改作、散布、公開傳輸或作為商業用途。
+            </p>
+          </div>
+          <nav className="app-shell__legal-links" aria-label="法律資訊">
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => handleOpenLegalDialog('terms')}
+            >
+              使用條款
+            </button>
+            <span aria-hidden="true">｜</span>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => handleOpenLegalDialog('privacy')}
+            >
+              隱私權說明
+            </button>
+          </nav>
+        </footer>
       </div>
+      {legalDialog ? (
+        <LegalNoticeDialog
+          notice={LEGAL_NOTICES[legalDialog]}
+          onClose={() => setLegalDialog(null)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function LegalNoticeDialog({ notice, onClose }) {
+  const titleId = useId();
+  const descId = useId();
+  const panelRef = useRef(null);
+  const closeRef = useRef(null);
+
+  useEffect(() => {
+    const previousActiveElement = document.activeElement;
+    closeRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (previousActiveElement instanceof HTMLElement) {
+        previousActiveElement.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+
+  const handleKeyDown = (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      onClose();
+      return;
+    }
+
+    if (event.key !== 'Tab') return;
+
+    const focusable = panelRef.current?.querySelectorAll(
+      'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+    );
+    if (!focusable?.length) return;
+
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  const handleBackdropPointerDown = (event) => {
+    if (event.target === event.currentTarget) {
+      onClose();
+    }
+  };
+
+  return (
+    <div
+      className="app-shell__legal-dialog"
+      role="presentation"
+      onKeyDown={handleKeyDown}
+      onPointerDown={handleBackdropPointerDown}
+    >
+      <section
+        ref={panelRef}
+        className="app-shell__legal-dialog-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+      >
+        <header className="app-shell__legal-dialog-header">
+          <div>
+            <p className="app-shell__legal-dialog-kicker">法律資訊</p>
+            <h2 id={titleId}>{notice.title}</h2>
+          </div>
+        </header>
+
+        <div id={descId} className="app-shell__legal-dialog-body">
+          {notice.paragraphs.map(paragraph => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+        </div>
+
+        <footer className="app-shell__legal-dialog-footer">
+          <button ref={closeRef} className="btn btn-secondary" type="button" onClick={onClose}>
+            關閉
+          </button>
+        </footer>
+      </section>
     </div>
   );
 }

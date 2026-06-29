@@ -209,6 +209,8 @@ function assertStatePartition(state, label) {
   };
   const storage = createMemoryStorage({
     'wedding-floor-label-overrides:test-layout': JSON.stringify({ g1: { x: 10.4, y: 20.6 } }),
+    'wedding-floor-venue-overrides:test-layout': JSON.stringify({ entry: { x: 30.4, y: 40.6 } }),
+    'wedding-floor-table-overrides:test-layout': JSON.stringify({ t1: { x: 50.4, y: 60.6 } }),
   });
   const portableSnapshot = buildPortableSnapshot(state, workspaceSettings, storage);
   const portableRestored = normalizePortableSnapshot(JSON.parse(JSON.stringify(portableSnapshot)), {
@@ -224,6 +226,16 @@ function assertStatePartition(state, label) {
     portableRestored.localStorage.floorDesignLabelOverrides,
     { 'wedding-floor-label-overrides:test-layout': { g1: { x: 10.4, y: 20.6 } } },
     'Portable snapshot must preserve local label overrides'
+  );
+  assert.deepEqual(
+    portableRestored.localStorage.floorDesignVenueOverrides,
+    { 'wedding-floor-venue-overrides:test-layout': { entry: { x: 30.4, y: 40.6 } } },
+    'Portable snapshot must preserve local venue overrides'
+  );
+  assert.deepEqual(
+    portableRestored.localStorage.floorDesignTableOverrides,
+    { 'wedding-floor-table-overrides:test-layout': { t1: { x: 50.4, y: 60.6 } } },
+    'Portable snapshot must preserve local table overrides'
   );
   assertStatePartition(portableRestored.appState, 'portable JSON snapshot round trip');
 }

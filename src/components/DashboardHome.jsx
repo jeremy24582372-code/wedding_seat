@@ -66,7 +66,7 @@ export default function DashboardHome({
 
       <MetricRail metrics={dashboard.metrics} label="排座統計" />
 
-      <section className="dashboard-home__local-notice" aria-label="本機資料提醒">
+      <section className="dashboard-home__local-notice" aria-label="本機資料提醒" data-tour="backup">
         <div className="dashboard-home__local-notice-copy">
           <h2>資料只保存在此瀏覽器</h2>
           <p>目前活動只存在這台桌面瀏覽器。清除瀏覽器資料、改用其他裝置或無痕視窗時，都可能看不到這份排座資料。</p>
@@ -76,7 +76,7 @@ export default function DashboardHome({
           </div>
         </div>
         <div className="dashboard-home__local-notice-actions">
-          <span>{dashboard.backupReminder.shouldRemind ? dashboard.backupReminder.message : (lastBackupExportedAt ? `上次備份 ${formatSaved(lastBackupExportedAt)}` : '尚未匯出備份')}</span>
+          <span>{dashboard.backupReminder.shouldRemind ? dashboard.backupReminder.message : (lastBackupExportedAt ? `上次備份 ${formatSaved(lastBackupExportedAt)}` : '尚未備份')}</span>
           <button className="btn btn-primary" type="button" onClick={onExportPortableSnapshot}>立即備份</button>
           <button className="btn btn-secondary" type="button" onClick={onImportPortableSnapshot}>匯入備份</button>
           <button className="btn btn-ghost dashboard-home__danger-action" type="button" onClick={onClearCurrentEvent}>清除目前活動資料</button>
@@ -112,7 +112,7 @@ export default function DashboardHome({
           tableCapacity={dashboard.tableCapacity}
         />
 
-        <section className="dashboard-home__panel dashboard-home__panel--couple" aria-label="新人名稱設定">
+        <section className="dashboard-home__panel dashboard-home__panel--couple" aria-label="新人名稱設定" data-tour="newlywed-setting">
           <div className="dashboard-home__panel-head">
             <h2 className="dashboard-home__section-title">新人設定</h2>
             <div className="dashboard-home__couple-preview" aria-label="目前新人名稱">
@@ -253,7 +253,7 @@ function formatEventSummary(event) {
 function getPrimaryAction({ stats, importLoading, onImport, onGoToSeats, onExportFloorPDF }) {
   if (stats.partyTotal === 0) {
     return {
-      label: importLoading ? '匯入中' : '匯入清單',
+      label: importLoading ? '匯入中' : '匯入賓客',
       onClick: onImport,
       disabled: importLoading,
     };

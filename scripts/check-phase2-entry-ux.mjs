@@ -16,48 +16,104 @@ function assertIncludes(source, fragments, message) {
 const appSource = read('src/App.jsx');
 const appShellSource = read('src/components/AppShell.jsx');
 const dashboardSource = read('src/components/DashboardHome.jsx');
+const eventManagerSource = read('src/components/EventManager.jsx');
+const plannerTabsSource = read('src/components/PlannerTabs.jsx');
+const toolbarSource = read('src/components/Toolbar.jsx');
+const floorModalSource = read('src/components/FloorDesignExportModal.jsx');
 const onboardingSource = read('src/components/OnboardingOverlay.jsx');
 const onboardingCss = read('src/components/OnboardingOverlay.css');
 const dashboardCss = read('src/components/DashboardHome.css');
 
+const stepIds = [...onboardingSource.matchAll(/id: '([^']+)'/g)].map(match => match[1]);
+assert.deepEqual(stepIds, [
+  'newlywed-setting',
+  'activity-management',
+  'main-menu',
+  'seat-map',
+  'import-example',
+  'export-menu-png',
+  'floor-design-png',
+  'floor-preview-generate',
+  'floor-preview-download',
+  'floor-preview-close',
+  'backup-warning',
+  'export-menu-backup',
+  'portable-snapshot-export',
+], 'Onboarding guided tour must keep the approved 13-step sequence');
+
 assertIncludes(onboardingSource, [
-  '公開版歡迎頁',
-  'Wedding Seating 本機版',
-  '建立活動',
-  '開啟目前活動',
-  '開啟空白活動',
-  '匯入備份',
-  '桌面瀏覽器',
-  '匯出完整快照',
-  'onImportBackup',
-], 'Phase 2 welcome entry must expose create/open/import-backup actions and desktop Local-first copy');
+  'wedding-seat-onboarding-done',
+  '先設定新人名稱',
+  '新郎名稱',
+  '新娘名稱',
+  '跳過新手引導',
+  '下一步',
+  'getBoundingClientRect',
+  'scrollIntoView',
+  'ResizeObserver',
+  "MEASURE_EVENTS = ['resize', 'scroll']",
+  'TARGET_MISSING_SKIP_MS',
+  'findTourElement',
+  'closest?.(`[data-tour="${activeStep.target}"]`)',
+], 'OnboardingOverlay must implement first-step required form, localStorage key, spotlight measurement, and safe missing-target handling');
+
+assert.equal(
+  /Wedding Seating 本機版|建立活動|開啟空白活動|onImportBackup|onboarding-overlay__entry-actions|onboarding-overlay__entry-btn/.test(onboardingSource),
+  false,
+  'OnboardingOverlay must not retain the old centered welcome modal actions'
+);
 
 assert.equal(
   /🎉|📋|🖱|🪑|💾/.test(onboardingSource),
   false,
-  'Phase 2 welcome entry must not use emoji icons'
+  'Onboarding guided tour must not use emoji icons'
 );
 
 assertIncludes(onboardingCss, [
+  '.onboarding-overlay__dialog-card',
+  '.onboarding-overlay__mask',
+  '.onboarding-overlay__spotlight',
+  '.onboarding-overlay__tour-card',
   '.onboarding-overlay__step-mark',
-  '.onboarding-overlay__entry-actions',
-  '.onboarding-overlay__entry-btn',
-], 'Phase 2 welcome entry CSS must style the entry actions and non-emoji step marker');
+], 'Onboarding CSS must style the first-step dialog, dimmed masks, spotlight frame, floating card, and step marker');
 
 assertIncludes(appSource, [
-  'LAST_BACKUP_EXPORTED_STORAGE_KEY',
-  'lastBackupExportedAt',
-  'handlePortableSnapshotExported',
-  'onPortableSnapshotExported: handlePortableSnapshotExported',
-  'hasExistingData',
-  'onImportBackup={handleOpenSnapshotImport}',
-], 'App must wire last backup time and welcome import-backup entry');
+  'ONBOARDING_STORAGE_KEY',
+  'onboardingRunId',
+  'onboardingActive',
+  'finishOnboarding',
+  'startOnboarding',
+  'skipConfirm',
+  'onGoToTab={setActiveTab}',
+  'onFinish={finishOnboarding}',
+], 'App must wire manual/automatic onboarding state, completion persistence, and no-confirm example import while touring');
 
 assertIncludes(appShellSource, [
-  'lastBackupExportedAt',
+  'isOnboardingActive',
+  'onStartOnboarding',
+  'onSkipOnboarding',
+  '新手引導',
+  '跳過新手引導',
+  'data-tour="backup-warning"',
+  '尚未備份',
   '上次備份',
-  '尚未匯出備份',
-], 'AppShell must display last local save and backup status');
+], 'AppShell must expose the tour button beside Donate and the backup warning tour target');
+
+assertIncludes(`${eventManagerSource}\n${plannerTabsSource}\n${toolbarSource}\n${floorModalSource}\n${dashboardSource}`, [
+  'data-tour="activity-management"',
+  'data-tour="main-menu"',
+  "data-tour={tab.id === 'seating' ? 'seat-map' : undefined}",
+  'data-tour="import-list"',
+  'data-tour="import-example"',
+  'data-tour="export-menu"',
+  'dataTour="floor-design-png"',
+  'data-tour="floor-preview-generate"',
+  'data-tour="floor-preview-download"',
+  'data-tour="floor-preview-close"',
+  'dataTour="portable-snapshot-export"',
+  'data-tour="backup"',
+  'data-tour="newlywed-setting"',
+], 'Tour targets must be attached to the actual DOM controls and dashboard panels');
 
 assertIncludes(dashboardSource, [
   '資料只保存在此瀏覽器',

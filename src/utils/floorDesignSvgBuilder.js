@@ -368,6 +368,7 @@ function renderTableCore(table, variant, showTableOccupancy) {
   const accents = (geometry.accents ?? [])
     .map(shape => renderShape(shape, 'wfp-design-table-accent', 'aria-hidden="true"'))
     .join('');
+  const medallion = renderMainMedallion(table, variant);
   const count = showTableOccupancy
     ? '<text class="wfp-design-table-count" x="' + formatNumber(centerX) + '" y="' + formatNumber(centerY + coreRadius * 0.44) + '">' + table.occupancy + ' / ' + table.capacity + '</text>'
     : '';
@@ -378,6 +379,7 @@ function renderTableCore(table, variant, showTableOccupancy) {
     '      ' + renderShape(orbitShape, 'wfp-design-table-orbit', 'aria-hidden="true"'),
     '      ' + renderShape(surfaceShape, 'wfp-design-table-center'),
     '      ' + accents,
+    '      ' + medallion,
     '      <text class="wfp-design-table-label" x="' + formatNumber(centerX) + '" y="' + formatNumber(labelY) + '">' + attr(displayTableLabel(table.label)) + '</text>',
     '      ' + count,
     '    </g>',
@@ -400,7 +402,6 @@ function renderTable(table, hasExplicitMainTable, showTableOccupancy) {
       ${dots}
       ${connectors}
       ${renderTableCore(table, variant, showTableOccupancy)}
-      ${renderMainMedallion(table, variant)}
       ${labels}
     </g>`;
 }
@@ -556,9 +557,6 @@ function renderStyles() {
         text-anchor: middle;
         dominant-baseline: central;
       }
-      .wfp-design-table--main .wfp-design-table-label { font-size: 4.3px; }
-      .wfp-design-table--main .wfp-design-table-label,
-      .wfp-design-table--main .wfp-design-table-count { opacity: 0; }
       .wfp-design-table-count {
         fill: var(--wfp-gold-ink);
         font-size: 2.8px;

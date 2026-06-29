@@ -89,6 +89,25 @@ function assertAllPairScaleFactorsMatch(model, label) {
   });
 }
 
+function assertTableSeatOrbitsInsideContentFrame(model) {
+  const frame = model.contentFrame;
+
+  model.tables.forEach(table => {
+    const radius = table.printPosition.seatOrbitRadius ?? table.printPosition.radius;
+    const rect = {
+      x: table.printPosition.centerX - radius,
+      y: table.printPosition.centerY - radius,
+      width: radius * 2,
+      height: radius * 2,
+    };
+
+    assert.ok(rect.x >= frame.x - 0.001, `${table.id} visible table left must stay inside content frame`);
+    assert.ok(rect.y >= frame.y - 0.001, `${table.id} visible table top must stay inside content frame`);
+    assert.ok(rect.x + rect.width <= frame.x + frame.width + 0.001, `${table.id} visible table right must stay inside content frame`);
+    assert.ok(rect.y + rect.height <= frame.y + frame.height + 0.001, `${table.id} visible table bottom must stay inside content frame`);
+  });
+}
+
 function assertAllPairVectorsUseUniformTransform(model, label) {
   const scale = model.positionTransform.scalePxToMm;
   const toleranceMm = 0.002;
@@ -800,6 +819,70 @@ function checkTableTypesProduceDistinctGeometry() {
   assert.ok(model.layoutSignature.includes('t-long@long@'), 'Layout signature must include table type changes');
 }
 
+function checkAlignedTableOverridesAffectOnlyExportPrintPositions() {
+  const state = {
+    guests: [],
+    tables: [
+      makeTable('t1', '1桌'),
+      makeTable('t2', '2桌'),
+      makeTable('t3', '3桌'),
+    ],
+    tablePositions: {
+      t1: { x: 240, y: 360 },
+      t2: { x: 640, y: 360 },
+      t3: { x: 1040, y: 360 },
+    },
+    unassignedGuestIds: [],
+    partyRows: [],
+  };
+  const base = buildFloorDesignLayoutModel(state, {
+    layoutMode: 'aligned-grid',
+    minHorizontalTableGapMm: 12,
+    minVerticalTableGapMm: 8,
+  });
+  const baseTable = base.tables.find(table => table.id === 't1');
+  const visibleRadius = baseTable.printPosition.seatOrbitRadius ?? baseTable.printPosition.radius;
+  const baseVisibleBox = {
+    x: baseTable.printPosition.centerX - visibleRadius,
+    y: baseTable.printPosition.centerY - visibleRadius,
+    diameter: visibleRadius * 2,
+  };
+  const target = {
+    x: Math.min(
+      base.contentFrame.x + base.contentFrame.width - baseVisibleBox.diameter - 1,
+      baseVisibleBox.x + 6
+    ),
+    y: Math.min(
+      base.contentFrame.y + base.contentFrame.height - baseVisibleBox.diameter - 1,
+      baseVisibleBox.y + 8
+    ),
+  };
+  const adjusted = buildFloorDesignLayoutModel(state, {
+    layoutMode: 'aligned-grid',
+    minHorizontalTableGapMm: 12,
+    minVerticalTableGapMm: 8,
+    tableOverrides: {
+      t1: target,
+    },
+  });
+  const adjustedTable = adjusted.tables.find(table => table.id === 't1');
+
+  const adjustedRadius = adjustedTable.printPosition.seatOrbitRadius ?? adjustedTable.printPosition.radius;
+  assert.equal(adjustedTable.printPosition.centerX - adjustedRadius, target.x);
+  assert.equal(adjustedTable.printPosition.centerY - adjustedRadius, target.y);
+  assert.notEqual(adjusted.layoutSignature, base.layoutSignature);
+  assert.match(adjusted.layoutSignature, /tableOverrides:t1:/);
+  assertTableSeatOrbitsInsideContentFrame(adjusted);
+
+  const sourcePosition = buildFloorDesignLayoutModel(state, {
+    layoutMode: 'source-position',
+    tableOverrides: {
+      t1: target,
+    },
+  });
+  assert.equal(sourcePosition.tableOverrideSignature, 'none');
+  assert.match(sourcePosition.layoutSignature, /tableOverrides:none/);
+}
 function checkEmptyStateDoesNotCrash() {
   const model = buildFloorDesignLayoutModel({
     guests: [],
@@ -828,6 +911,7 @@ checkAutoSpacingPreservesCanvasTopology();
 checkVenueElementsStayCanvasAnchoredDuringAlignedSpacing();
 checkVenueObjectSizingFontAndEditedTableGeometryExport();
 checkTableTypesProduceDistinctGeometry();
+checkAlignedTableOverridesAffectOnlyExportPrintPositions();
 checkEmptyStateDoesNotCrash();
 
 console.log('Floor design source-position layout checks passed');

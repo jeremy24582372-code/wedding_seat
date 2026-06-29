@@ -5,6 +5,14 @@ import {
   normalizeFloorDesignLabelOverrideStore,
   readAllFloorDesignLabelOverrides,
 } from './floorDesignLabelOverrides.js';
+import {
+  normalizeFloorDesignVenueOverrideStore,
+  readAllFloorDesignVenueOverrides,
+} from './floorDesignVenueOverrides.js';
+import {
+  normalizeFloorDesignTableOverrideStore,
+  readAllFloorDesignTableOverrides,
+} from './floorDesignTableOverrides.js';
 import { normalizeWorkspaceSettings } from './workspaceSettings.js';
 
 export const PORTABLE_SNAPSHOT_KIND = 'wedding-seating-portable-snapshot';
@@ -28,6 +36,8 @@ export function buildPortableSnapshot(state, workspaceSettings = {}, storageAdap
     workspaceSettings: normalizeWorkspaceSettings(workspaceSettings),
     localStorage: {
       floorDesignLabelOverrides: readAllFloorDesignLabelOverrides(storageAdapter),
+      floorDesignVenueOverrides: readAllFloorDesignVenueOverrides(storageAdapter),
+      floorDesignTableOverrides: readAllFloorDesignTableOverrides(storageAdapter),
     },
   };
 }
@@ -142,6 +152,12 @@ function buildNormalizedSnapshotResult({
     localStorage: {
       floorDesignLabelOverrides: normalizeFloorDesignLabelOverrideStore(
         localStorage?.floorDesignLabelOverrides
+      ),
+      floorDesignVenueOverrides: normalizeFloorDesignVenueOverrideStore(
+        localStorage?.floorDesignVenueOverrides
+      ),
+      floorDesignTableOverrides: normalizeFloorDesignTableOverrideStore(
+        localStorage?.floorDesignTableOverrides
       ),
     },
   };

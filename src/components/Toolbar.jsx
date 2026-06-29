@@ -4,6 +4,7 @@ import { VENUE_ELEMENT_TYPES } from '../utils/constants';
 
 export default function Toolbar({
   onImport,
+  onUseExample,
   onAddTable,
   addTableDisabled = false,
   addTableDisabledReason = '',
@@ -39,6 +40,11 @@ export default function Toolbar({
   const handleImportClick = (fn) => {
     fn();
     closeMenus();
+  };
+
+  const handleUseExample = () => {
+    closeMenus();
+    onUseExample?.();
   };
 
   const handleCreateVenueElement = (type) => {
@@ -145,9 +151,20 @@ export default function Toolbar({
             onClick={onImport}
             disabled={importLoading}
             id="btn-import-sheets"
-            aria-label="開啟匯入清單窗格"
+            aria-label="開啟匯入賓客窗格"
+            data-tour="import-list"
           >
-            {importLoading ? '匯入中…' : '匯入清單'}
+            {importLoading ? '匯入中…' : '匯入賓客'}
+          </button>
+          <button
+            className="btn btn-secondary toolbar__btn"
+            onClick={handleUseExample}
+            disabled={!onUseExample}
+            id="btn-use-example"
+            aria-label="建立匿名匯入範例活動"
+            data-tour="import-example"
+          >
+            匯入範例
           </button>
         </ToolbarGroup>
 
@@ -184,6 +201,7 @@ export default function Toolbar({
               id="btn-export"
               aria-haspopup="true"
               aria-expanded={exportOpen}
+              data-tour="export-menu"
             >
               匯出
             </button>
@@ -193,9 +211,9 @@ export default function Toolbar({
                 <ExportItem id="btn-export-csv" onClick={() => handleExportClick(onExportCSV)}>匯出 Excel</ExportItem>
                 <ExportItem id="btn-export-pdf" onClick={() => handleExportClick(onExportPDF)}>座位清單 PDF</ExportItem>
                 <ExportItem id="btn-export-floor-pdf" onClick={() => handleExportClick(onExportFloorPDF)}>桌次圖 PDF</ExportItem>
-                <ExportItem id="btn-export-floor-design-png" onClick={() => handleExportClick(onExportFloorDesignPNG)}>座位圖設計圖 PNG</ExportItem>
-                <ExportItem id="btn-export-floor-design-svg" onClick={() => handleExportClick(onExportFloorDesignSVG)}>座位圖設計圖 SVG</ExportItem>
-                <ExportItem id="btn-export-portable-snapshot" onClick={() => handleExportClick(onExportPortableSnapshot)}>匯出完整快照</ExportItem>
+                <ExportItem id="btn-export-floor-design-png" dataTour="floor-design-png" onClick={() => handleExportClick(onExportFloorDesignPNG)}>桌次圖 PNG</ExportItem>
+                <ExportItem id="btn-export-floor-design-svg" onClick={() => handleExportClick(onExportFloorDesignSVG)}>桌次圖 SVG</ExportItem>
+                <ExportItem id="btn-export-portable-snapshot" dataTour="portable-snapshot-export" onClick={() => handleExportClick(onExportPortableSnapshot)}>匯出完整快照</ExportItem>
               </div>
             ) : null}
           </div>
@@ -214,10 +232,11 @@ function ToolbarGroup({ label, children }) {
   );
 }
 
-function ExportItem({ id, onClick, children }) {
+function ExportItem({ id, dataTour, onClick, children }) {
   return (
-    <button type="button" className="toolbar__export-item" onClick={onClick} role="menuitem" id={id}>
+    <button type="button" className="toolbar__export-item" onClick={onClick} role="menuitem" id={id} data-tour={dataTour}>
       {children}
     </button>
   );
 }
+

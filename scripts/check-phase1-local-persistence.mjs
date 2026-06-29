@@ -99,7 +99,7 @@ assertIncludes(`${appSource}\n${appShellSource}\n${dashboardHomeSource}\n${toolb
   '本機已啟用',
   '本機儲存失敗',
   '此瀏覽器 IndexedDB',
-  '匯入清單',
+  '匯入賓客',
   '匯出完整快照',
   '匯入完整快照',
 ], 'Public UI must expose local storage status, Google Sheets import, and portable backup actions');

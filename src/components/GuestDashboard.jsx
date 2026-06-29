@@ -88,7 +88,7 @@ export default function GuestDashboard({
         </div>
         <div className="guest-dashboard__command-actions">
           <button className="btn btn-secondary" type="button" onClick={onImport} disabled={importLoading}>
-            {importLoading ? '匯入中' : '匯入清單'}
+            {importLoading ? '匯入中' : '匯入賓客'}
           </button>
           <button className="btn btn-primary" type="button" onClick={onOpenAddGuest}>
             新增賓客

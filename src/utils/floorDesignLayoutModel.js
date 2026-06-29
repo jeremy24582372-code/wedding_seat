@@ -26,9 +26,9 @@ export const FLOOR_DESIGN_PAGE = {
 
 export const FLOOR_DESIGN_CONTENT_FRAME = {
   x: 14,
-  y: 78,
+  y: 68,
   width: 182,
-  height: 188,
+  height: 198,
 };
 
 export const FLOOR_DESIGN_SOURCE_TABLE_GEOMETRY = {
@@ -119,6 +119,28 @@ export function normalizeVenueElementOverrides(value) {
   );
 }
 
+function normalizeTableOverrides(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([tableId, point]) =>
+        typeof tableId === 'string' &&
+        tableId.trim() &&
+        point &&
+        isFiniteNumber(point.x) &&
+        isFiniteNumber(point.y)
+      )
+      .map(([tableId, point]) => [
+        tableId,
+        {
+          x: round(point.x),
+          y: round(point.y),
+        },
+      ])
+  );
+}
+
 function buildLabelOverrideSignature(labelOverrides) {
   const entries = Object.entries(labelOverrides ?? {});
   if (entries.length === 0) return 'none';
@@ -131,6 +153,16 @@ function buildLabelOverrideSignature(labelOverrides) {
 
 function buildVenueElementOverrideSignature(venueOverrides) {
   const entries = Object.entries(venueOverrides ?? {});
+  if (entries.length === 0) return 'none';
+
+  return entries
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([id, point]) => `${id}:${round(point.x)},${round(point.y)}`)
+    .join('|');
+}
+
+function buildTableOverrideSignature(tableOverrides) {
+  const entries = Object.entries(tableOverrides ?? {});
   if (entries.length === 0) return 'none';
 
   return entries
@@ -190,13 +222,13 @@ function buildVenueElementLayouts(entries, transform, overrides = {}) {
       centerX: round(element.x + element.width / 2),
       centerY: round(element.y + element.height / 2),
     };
-    
+
     // Use manual override point if available, otherwise transform original source point
     const override = overrides[element.id];
-    const printTopLeft = override 
-      ? { x: override.x, y: override.y } 
+    const printTopLeft = override
+      ? { x: override.x, y: override.y }
       : transformPoint({ x: element.x, y: element.y }, transform);
-      
+
     const printWidth = round(element.width * transform.scalePxToMm);
     const printHeight = round(element.height * transform.scalePxToMm);
     const printCenter = {
@@ -1401,6 +1433,7 @@ function buildLayoutSignature({
   showTableOccupancy,
   labelOverrideSignature = 'none',
   venueOverrideSignature = 'none',
+  tableOverrideSignature = 'none',
   tables,
   venueElements = [],
 }) {
@@ -1429,6 +1462,8 @@ function buildLayoutSignature({
     `nameScale:${guestNameFontScale}`,
     `showCount:${showTableOccupancy}`,
     `labelOverrides:${labelOverrideSignature}`,
+    `venueOverrides:${venueOverrideSignature}`,
+    `tableOverrides:${tableOverrideSignature}`,
     `venues:${venueSignature}`,
     tableSignature,
   ].join('::');
@@ -1466,6 +1501,8 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
   const showTableOccupancy = options.showTableOccupancy !== false;
   const layoutMode = normalizeLayoutMode(options);
   const autoSpacing = layoutMode === LAYOUT_MODE_ALIGNED_GRID;
+  const tableOverrides = autoSpacing ? normalizeTableOverrides(options.tableOverrides) : {};
+  const tableOverrideSignature = buildTableOverrideSignature(tableOverrides);
 
   const tableGeometry = {
     ...FLOOR_DESIGN_SOURCE_TABLE_GEOMETRY,
@@ -1517,11 +1554,21 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     );
   const printCenters = spacingSolution.centers;
   const hasExplicitMainTable = tableEntries.some(table => isExplicitMainTableLabel(table.label));
-  const printCentroid = buildCentroid(printCenters);
   const venueElements = buildVenueElementLayouts(venueEntries, transform, venueElementOverrides);
+  const resolvedPrintCenters = tableEntries.map((table, index) => {
+    const override = tableOverrides[table.id];
+    if (!override) return printCenters[index];
+
+    const center = {
+      x: override.x + printSpacingRadius,
+      y: override.y + printSpacingRadius,
+    };
+    return clampCenterToFrame(center, printSpacingRadius, contentFrame);
+  });
+  const printCentroid = buildCentroid(resolvedPrintCenters);
 
   const tables = tableEntries.map((table, index) => {
-    const printCenterPoint = printCenters[index];
+    const printCenterPoint = resolvedPrintCenters[index];
     const printCenter = {
       x: round(printCenterPoint.x),
       y: round(printCenterPoint.y),
@@ -1578,6 +1625,19 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     };
   });
 
+  const resolvedAxisSpacing = {
+    horizontal: measureAxisLaneSpacing(
+      tables.map(table => table.printPosition.centerX),
+      printSpacingRadius,
+      minHorizontalTableGapMm
+    ),
+    vertical: measureAxisLaneSpacing(
+      tables.map(table => table.printPosition.centerY),
+      printSpacingRadius,
+      minVerticalTableGapMm
+    ),
+  };
+
   const model = {
     page: { ...FLOOR_DESIGN_PAGE },
     sourceCanvas,
@@ -1594,11 +1654,14 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     labelOverrideSignature,
     venueElementOverrides,
     venueOverrideSignature,
+    tableOverrides,
+    tableOverrideSignature,
     showTableOccupancy,
     axisSpacing: {
       horizontal: spacingSolution.horizontal,
       vertical: spacingSolution.vertical,
     },
+    resolvedAxisSpacing,
     positionTransform: {
       ...transform,
       minTableGapMm,
@@ -1621,8 +1684,8 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
 
   model.spacingMetrics = {
     ...evaluateLayoutSpacing(tables),
-    minimumHorizontalTableGapMm: spacingSolution.horizontal.actualMinimumGapMm,
-    minimumVerticalTableGapMm: spacingSolution.vertical.actualMinimumGapMm,
+    minimumHorizontalTableGapMm: resolvedAxisSpacing.horizontal.actualMinimumGapMm,
+    minimumVerticalTableGapMm: resolvedAxisSpacing.vertical.actualMinimumGapMm,
   };
   const unsatisfiedConstraints = [
     model.spacingMetrics.collisionCount > 0 ? 'label-collision' : null,
@@ -1630,8 +1693,8 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
       model.spacingMetrics.minimumTableGapMm < minTableGapMm - 0.01
       ? 'minimum-table-gap'
       : null,
-    autoSpacing && !spacingSolution.horizontal.satisfied ? 'horizontal-spacing' : null,
-    autoSpacing && !spacingSolution.vertical.satisfied ? 'vertical-spacing' : null,
+    autoSpacing && !resolvedAxisSpacing.horizontal.satisfied ? 'horizontal-spacing' : null,
+    autoSpacing && !resolvedAxisSpacing.vertical.satisfied ? 'vertical-spacing' : null,
   ].filter(Boolean);
   const unresolved = unsatisfiedConstraints.length > 0;
   model.warnings = unresolved
@@ -1656,6 +1719,8 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     baseLayoutSignature: buildLayoutSignature({
       ...model,
       labelOverrideSignature: 'none',
+      venueOverrideSignature: 'none',
+      tableOverrideSignature: 'none',
     }),
     layoutSignature: buildLayoutSignature(model),
   };

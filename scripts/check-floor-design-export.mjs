@@ -218,7 +218,7 @@ function checkSvgExportContract() {
     layoutModel.tables.every(tableLayout => tableLayout.positionSource === 'stored'),
     'Stored tablePositions must be the SVG export source of truth'
   );
-  assert.equal(layoutModel.contentFrame.y, 78, 'Design content frame must start below the compact header area');
+  assert.equal(layoutModel.contentFrame.y, 68, 'Design content frame must move upward to reduce blank space below the header');
   assert.equal(
     layoutModel.contentFrame.y + layoutModel.contentFrame.height,
     266,

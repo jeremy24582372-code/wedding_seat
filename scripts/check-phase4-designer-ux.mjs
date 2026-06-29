@@ -38,6 +38,10 @@ const donatePanelSource = read('../src/components/DonatePanel.jsx');
 const donatePanelCss = read('../src/components/DonatePanel.css');
 const errorBoundarySource = read('../src/components/ErrorBoundary.jsx');
 const appCss = read('../src/App.css');
+const onboardingSource = read('../src/components/OnboardingOverlay.jsx');
+const onboardingCss = read('../src/components/OnboardingOverlay.css');
+const plannerTabsSource = read('../src/components/PlannerTabs.jsx');
+const eventManagerSource = read('../src/components/EventManager.jsx');
 
 assert.equal(
   /window\.confirm\s*\(/.test(`${useExportSource}\n${lockedMovesSource}`),
@@ -96,6 +100,9 @@ assertIncludes(appSource, [
   'parsePortableSnapshot',
   'normalizePortableSnapshot',
   'replaceAllFloorDesignLabelOverrides',
+  'replaceAllFloorDesignVenueOverrides',
+  'replaceAllFloorDesignTableOverrides',
+  '匯出微調',
   'isEncryptedPortableSnapshotFileName(file.name)',
   'decryptSnapshotFileText(fileText)',
   'accept="application/json,.json,.encrypted"',
@@ -111,8 +118,8 @@ assert.equal(
 );
 
 assertIncludes(toolbarSource, [
-  '開啟匯入清單窗格',
-  '匯入清單',
+  '開啟匯入賓客窗格',
+  '匯入賓客',
   'onExportPortableSnapshot',
   'onImportPortableSnapshot',
   '匯出完整快照',
@@ -165,7 +172,7 @@ assert.equal(
   'FloorPlan canvas must keep a dedicated square venue object style'
 );
 assertIncludes(dashboardHomeSource, [
-  '匯入清單',
+  '匯入賓客',
   'onExportPortableSnapshot',
   'onImportPortableSnapshot',
   '匯出完整快照',
@@ -208,7 +215,7 @@ assertIncludes(`${importGuestsModalSource}\n${pastedGuestRowsSource}`, [
   'MIN_GRID_ROWS',
   'handleSpreadsheetPaste',
   'overlayDraftRows',
-  '匯入清單',
+  '匯入賓客',
   '貼上、檢查，再匯入',
   '姓名',
   '關係分類',
@@ -270,6 +277,14 @@ assertIncludes(floorModalSource, [
   'normalizeFloorDesignExportSettings',
   '保留原有桌距',
   '依據設定調整',
+  '姓名、桌子與場地物件可拖曳',
+  '姓名與場地物件可拖曳',
+  '重設桌子位置',
+  'floorDesignTableOverrides',
+  'buildFloorDesignTableOverrideStorageKey',
+  'tableOverrides',
+  'wfp-design-table',
+  'floor-export-modal__spacing-controls',
   '返回調整',
   '仍要',
   'source-position',
@@ -307,6 +322,10 @@ assertIncludes(floorModalCss, [
   '.floor-export-modal__risk',
   '.floor-export-modal__risk-metrics',
   '.floor-export-modal__risk-list',
+  '.floor-export-modal__spacing-controls',
+  '.floor-export-modal__manual-adjust-section',
+  '.floor-export-modal__paper--table-draggable .wfp-design-table',
+  '.floor-export-modal__paper.is-dragging-table .wfp-design-table',
 ], 'FloorDesignExportModal CSS must style mode selection, risk summary, and warning metrics');
 
 assertExcludes(useExportSource, [
@@ -357,26 +376,71 @@ assertIncludes(appShellSource, [
   '贊助',
   '本機已啟用',
 ], 'AppShell must expose Donate as a header popover button before the local status pill');
+assertIncludes(appShellSource, [
+  'isOnboardingActive',
+  '新手引導',
+  '跳過新手引導',
+  'data-tour="backup-warning"',
+  '尚未備份',
+], 'AppShell must expose the onboarding control beside Donate and the backup tour target');
+assertIncludes(`${onboardingSource}\n${onboardingCss}\n${plannerTabsSource}\n${eventManagerSource}\n${toolbarSource}\n${floorModalSource}`, [
+  'wedding-seat-onboarding-done',
+  'ResizeObserver',
+  'getBoundingClientRect',
+  'scrollIntoView',
+  '.onboarding-overlay__spotlight',
+  'data-tour="activity-management"',
+  'data-tour="main-menu"',
+  "data-tour={tab.id === 'seating' ? 'seat-map' : undefined}",
+  'data-tour="import-example"',
+  'data-tour="export-menu"',
+  'dataTour="floor-design-png"',
+  'data-tour="floor-preview-generate"',
+  'data-tour="floor-preview-download"',
+  'data-tour="floor-preview-close"',
+  'dataTour="portable-snapshot-export"',
+], 'Designer UX check must cover the spotlight guided tour contract and DOM targets');
 assertIncludes(donatePanelSource, [
-  'qrcode',
-  'PRESET_AMOUNTS = [66, 168, 520, 1314]',
+  'QRCODE_66.png',
+  'URL_66.txt?raw',
+  'QRCODE_168.png',
+  'URL_168.txt?raw',
+  'QRCODE_520.png',
+  'URL_520.txt?raw',
+  'QRCODE_1314.png',
+  'URL_1314.txt?raw',
+  'DONATE_OPTIONS',
+  'normalizeEcpayUrl',
   'donate-panel',
   'data-autofocus',
   'aria-pressed',
   '支持開發者',
   '關閉支持開發者',
   '不會讀取或上傳活動、賓客、桌次、座位圖或備份資料。',
+  '使用手機付款可以掃描此 QR Code',
   'Apple Pay QR Code',
-  'QRCode.toString',
-  "url.searchParams.set('donate', 'apple-pay')",
+  'selectedDonateOption.qrCodeSrc',
+  'selectedDonateOption.paymentUrl',
+  'target="_blank"',
+  'rel="noreferrer"',
   'jeremy24582372@gmail.com',
   '前往綠界付款',
-], 'DonatePanel must use the support-developer copy, four fixed presets, Apple Pay QR, and contact info');
+], 'DonatePanel must use ECPay amount assets, fixed presets, Apple Pay QR, and contact info');
 assertExcludes(donatePanelSource, [
   '自願贊助',
   '自訂金額',
   'donate-custom-amount',
-], 'DonatePanel must remove the old voluntary-donate copy and custom amount input');
+  'donate-payment-method',
+  '<select',
+  '<option',
+  '付款方式',
+  '信用卡',
+  'paymentMethod',
+  'QRCode.toString',
+  "fetch('/api/donate/create'",
+  'submitCheckoutForm',
+  '建立訂單中',
+], 'DonatePanel must remove custom amount input, payment-method choice, generated QR, and UI checkout creation');
 assert.equal(
   /Firebase|firebaseStatus|useFirebaseStatus|performManualSave|manualSave|btn-sync-sheets|同步試算表|同步到試算表/.test(`${appSource}\n${appShellSource}\n${dashboardHomeSource}\n${toolbarSource}\n${errorBoundarySource}`),
   false,
@@ -404,16 +468,21 @@ assertIncludes(donatePanelCss, [
   '.donate-panel',
   '.donate-panel__presets',
   'grid-template-columns: repeat(4, minmax(0, 1fr))',
-  '.donate-panel__field select',
+  '.donate-panel__qr-note',
   '.donate-panel__qr',
   '.donate-panel__qr-frame',
+  '.donate-panel__checkout-link',
   '.donate-panel__contact',
+  'object-fit: contain',
   'var(--color-accent)',
   'var(--focus-ring)',
 ], 'DonatePanel CSS must be component-owned, token-based, and support fixed presets plus Apple Pay QR');
 assertExcludes(donatePanelCss, [
+  '.donate-panel__field',
+  'select',
+  '.donate-panel__qr-placeholder',
   '.donate-panel__field input',
-], 'DonatePanel CSS must not retain custom amount input styling');
+], 'DonatePanel CSS must not retain payment-method or custom amount input styling');
 
 assertIncludes(errorBoundarySource, [
   'handleReset',
