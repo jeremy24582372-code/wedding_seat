@@ -171,6 +171,7 @@ export default function EventManager({
           onClick={handleToggleExpanded}
           aria-expanded="false"
           aria-controls="event-manager-panel"
+          data-tour="activity-management-expand"
         >
           <span className="event-manager__compact-title">活動管理</span>
           <span className="event-manager__compact-current">
@@ -213,6 +214,7 @@ export default function EventManager({
               type="button"
               onClick={handleOpenCreateDialog}
               disabled={!canUseActions || !onCreateEvent}
+              data-tour="activity-management-create"
             >
               {busyAction === 'create' ? '建立中' : '建立活動'}
             </button>
@@ -247,6 +249,7 @@ export default function EventManager({
               className="btn btn-ghost"
               type="button"
               onClick={handleToggleExpanded}
+              data-tour="activity-management-collapse"
             >
               收合
             </button>
@@ -384,6 +387,7 @@ function ActivityDetailsDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descId}
+        data-tour="activity-management-dialog"
       >
         <header className="event-manager__dialog-header">
           <div>
@@ -397,6 +401,7 @@ function ActivityDetailsDialog({
             onClick={onCancel}
             disabled={busy}
             aria-label={isEditMode ? '關閉編輯活動視窗' : '關閉建立活動視窗'}
+            data-tour="activity-management-dialog-close"
           >
             關閉
           </button>
@@ -489,7 +494,12 @@ function ActivityDetailsDialog({
             <button className="btn btn-secondary" type="button" onClick={onCancel} disabled={busy}>
               取消
             </button>
-            <button className="btn btn-primary" type="submit" disabled={busy}>
+            <button
+              className="btn btn-primary"
+              type="submit"
+              disabled={busy}
+              data-tour="activity-management-dialog-submit"
+            >
               {busy ? busyLabel : submitLabel}
             </button>
           </footer>

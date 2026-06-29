@@ -15,11 +15,35 @@ const TOUR_STEPS = [
   },
   {
     id: 'activity-management',
-    target: 'activity-management',
+    target: 'activity-management-expand',
     tab: 'overview',
     title: '活動管理',
-    body: '這裡會顯示目前使用中的活動。新手引導會直接使用當前活動，之後也可以在這裡切換或新增活動。',
-    preventDefault: true,
+    body: '這裡會顯示目前使用中的活動。請點選「展開」來查看更多選項或新增活動。',
+    preventDefault: false,
+    simulateClickOnNext: true,
+  },
+  {
+    id: 'activity-management-create',
+    target: 'activity-management-create',
+    tab: 'overview',
+    title: '建立活動',
+    body: '展開後，請點選「建立活動」來新增專屬於你的排座位活動。',
+    preventDefault: false,
+    advanceDelay: 220,
+    simulateClickOnNext: true,
+    simulateClickOnPrev: 'activity-management-collapse',
+    preferredPosition: 'bottom',
+  },
+  {
+    id: 'activity-management-dialog',
+    target: 'activity-management-dialog',
+    tab: 'overview',
+    title: '活動基本資料',
+    body: '在這裡填寫活動名稱、日期與場地等資訊。',
+    preventDefault: false,
+    disableClickAdvance: true,
+    simulateClickOnPrev: 'activity-management-dialog-close',
+    simulateClickOnNext: 'activity-management-dialog-submit',
   },
   {
     id: 'main-menu',
@@ -28,6 +52,7 @@ const TOUR_STEPS = [
     title: '上方選單',
     body: '上方分頁是主要工作流程入口。依序從總覽、賓客、群組到座位圖完成排座。',
     preventDefault: true,
+    hidePrev: true,
   },
   {
     id: 'seat-map',
@@ -44,6 +69,8 @@ const TOUR_STEPS = [
     title: '匯入範例',
     body: '請點選「匯入範例」。系統會建立匿名範例活動，方便你先熟悉座位圖與匯出流程。',
     advanceDelay: 520,
+    simulateClickOnNext: true,
+    preferredPosition: 'bottom',
   },
   {
     id: 'export-menu-png',
@@ -52,6 +79,9 @@ const TOUR_STEPS = [
     title: '開啟匯出選單',
     body: '請點選「匯出」打開輸出選單。桌次圖與完整快照都會從這裡操作。',
     advanceDelay: 160,
+    hidePrev: true,
+    simulateClickOnNext: true,
+    preferredPosition: 'bottom',
   },
   {
     id: 'floor-design-png',
@@ -60,6 +90,8 @@ const TOUR_STEPS = [
     title: '選擇桌次圖 PNG',
     body: '請選擇「桌次圖 PNG」。這會開啟桌次圖預覽，讓你先檢查版面再下載。',
     advanceDelay: 300,
+    simulateClickOnNext: true,
+    simulateClickOnPrev: 'export-menu',
   },
   {
     id: 'floor-preview-generate',
@@ -69,6 +101,8 @@ const TOUR_STEPS = [
     body: '請往下查看設定區，點選「產生預覽」。預覽完成後才會開放下載。',
     scrollBlock: 'center',
     advanceDelay: 360,
+    simulateClickOnNext: true,
+    simulateClickOnPrev: ['floor-preview-close', 'export-menu'],
   },
   {
     id: 'floor-preview-download',
@@ -78,6 +112,7 @@ const TOUR_STEPS = [
     body: '如果預覽出現版面提醒，按「仍要下載 PNG」即可確認下載。',
     scrollBlock: 'nearest',
     advanceDelay: 260,
+    preferredPosition: 'top',
   },
   {
     id: 'floor-preview-close',
@@ -86,6 +121,7 @@ const TOUR_STEPS = [
     title: '關閉預覽',
     body: '下載流程完成後，點選「關閉」回到座位圖工作區。',
     advanceDelay: 240,
+    simulateClickOnNext: true,
   },
   {
     id: 'backup-warning',
@@ -94,6 +130,7 @@ const TOUR_STEPS = [
     title: '注意尚未備份',
     body: '資料只保存在這台瀏覽器。看到「尚未備份」時，代表這份活動還沒有匯出完整快照。',
     preventDefault: true,
+    preferredPosition: 'bottom',
   },
   {
     id: 'export-menu-backup',
@@ -102,6 +139,8 @@ const TOUR_STEPS = [
     title: '再次開啟匯出',
     body: '請再次點選「匯出」。接下來會示範如何保存完整快照。',
     advanceDelay: 160,
+    simulateClickOnNext: true,
+    preferredPosition: 'bottom',
   },
   {
     id: 'portable-snapshot-export',
@@ -153,6 +192,39 @@ export default function OnboardingOverlay({
       return current + 1;
     });
   }, [finish]);
+
+  const goPrev = useCallback(() => {
+    if (activeStep.simulateClickOnPrev) {
+      const targets = Array.isArray(activeStep.simulateClickOnPrev)
+        ? activeStep.simulateClickOnPrev
+        : [activeStep.simulateClickOnPrev];
+      
+      targets.forEach(targetName => {
+        const element = findTourElement(
+          typeof targetName === 'string' ? targetName : activeStep.target
+        );
+        if (element && typeof element.click === 'function') {
+          element.click();
+        }
+      });
+    }
+    setTargetRect(null);
+    setMissingTarget(false);
+    setStepIndex(current => Math.max(0, current - 1));
+  }, [activeStep]);
+
+  const handleNextClick = useCallback(() => {
+    if (activeStep.simulateClickOnNext) {
+      const targetName = typeof activeStep.simulateClickOnNext === 'string'
+        ? activeStep.simulateClickOnNext
+        : activeStep.target;
+      const element = findTourElement(targetName);
+      if (element && typeof element.click === 'function') {
+        element.click();
+      }
+    }
+    goNext();
+  }, [activeStep, goNext]);
 
   const advanceAfterAction = useCallback((delay = 160) => {
     if (advancingRef.current) return;
@@ -246,6 +318,8 @@ export default function OnboardingOverlay({
         event.stopPropagation();
       }
 
+      if (activeStep.disableClickAdvance) return;
+
       advanceAfterAction(activeStep.advanceDelay);
     };
 
@@ -255,8 +329,8 @@ export default function OnboardingOverlay({
 
   const cardPosition = useMemo(() => {
     if (!targetRect) return null;
-    return getCardPosition(targetRect);
-  }, [targetRect]);
+    return getCardPosition(targetRect, activeStep.preferredPosition);
+  }, [targetRect, activeStep.preferredPosition]);
 
   const updateDraftName = (field, value) => {
     setDraftNames(current => ({ ...current, [field]: value }));
@@ -311,7 +385,6 @@ export default function OnboardingOverlay({
 
   return (
     <div className="onboarding-overlay onboarding-overlay--spotlight" aria-live="polite">
-      {targetRect ? <SpotlightMask rect={targetRect} /> : <div className="onboarding-overlay__fallback-mask" />}
       {targetRect ? <div className="onboarding-overlay__spotlight" style={rectStyle(targetRect)} aria-hidden="true" /> : null}
       <section
         className="onboarding-overlay__tour-card"
@@ -321,6 +394,18 @@ export default function OnboardingOverlay({
       >
         <StepHeader stepIndex={stepIndex} stepCount={stepCount} title={activeStep.title} body={activeStep.body} />
         {missingTarget ? <p className="onboarding-overlay__missing">找不到目標時會自動前往下一步。</p> : null}
+        <footer className="onboarding-overlay__tour-actions">
+          {!activeStep.hidePrev ? (
+            <button className="btn btn-ghost" type="button" onClick={goPrev}>
+              上一步
+            </button>
+          ) : (
+            <div aria-hidden="true" />
+          )}
+          <button className="btn btn-primary" type="button" onClick={handleNextClick}>
+            {stepIndex >= stepCount - 1 ? '完成' : '下一步'}
+          </button>
+        </footer>
       </section>
     </div>
   );
@@ -338,23 +423,7 @@ function StepHeader({ stepIndex, stepCount, title, body }) {
   );
 }
 
-function SpotlightMask({ rect }) {
-  const viewportWidth = window.innerWidth;
-  const viewportHeight = window.innerHeight;
-  const topHeight = Math.max(0, rect.top);
-  const bottomTop = Math.min(viewportHeight, rect.top + rect.height);
-  const leftWidth = Math.max(0, rect.left);
-  const rightLeft = Math.min(viewportWidth, rect.left + rect.width);
-
-  return (
-    <>
-      <div className="onboarding-overlay__mask" style={{ left: 0, top: 0, width: viewportWidth, height: topHeight }} />
-      <div className="onboarding-overlay__mask" style={{ left: 0, top: bottomTop, width: viewportWidth, height: Math.max(0, viewportHeight - bottomTop) }} />
-      <div className="onboarding-overlay__mask" style={{ left: 0, top: rect.top, width: leftWidth, height: rect.height }} />
-      <div className="onboarding-overlay__mask" style={{ left: rightLeft, top: rect.top, width: Math.max(0, viewportWidth - rightLeft), height: rect.height }} />
-    </>
-  );
-}
+// SpotlightMask removed as we are using pure highlight without masks.
 
 function findTourElement(targetName) {
   if (!targetName || typeof document === 'undefined') return null;
@@ -386,14 +455,37 @@ function rectStyle(rect) {
   };
 }
 
-function getCardPosition(rect) {
+function getCardPosition(rect, preferredPosition) {
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
   const cardWidth = Math.min(360, viewportWidth - 32);
+  const cardHeightEstimate = 260;
   const gap = 14;
   const canUseRight = rect.left + rect.width + gap + cardWidth <= viewportWidth - 16;
   const canUseLeft = rect.left - gap - cardWidth >= 16;
-  const top = clamp(rect.top, 16, viewportHeight - 224);
+  const top = clamp(rect.top, 16, viewportHeight - cardHeightEstimate);
+
+  if (preferredPosition === 'bottom') {
+    const belowTop = rect.top + rect.height + gap;
+    if (belowTop + cardHeightEstimate <= viewportHeight) {
+      return {
+        left: `${clamp(rect.left, 16, viewportWidth - cardWidth - 16)}px`,
+        top: `${belowTop}px`,
+        width: `${cardWidth}px`,
+      };
+    }
+  }
+
+  if (preferredPosition === 'top') {
+    const aboveTop = rect.top - gap - cardHeightEstimate;
+    if (aboveTop >= 16) {
+      return {
+        left: `${clamp(rect.left, 16, viewportWidth - cardWidth - 16)}px`,
+        top: `${aboveTop}px`,
+        width: `${cardWidth}px`,
+      };
+    }
+  }
 
   if (canUseRight) {
     return { left: `${rect.left + rect.width + gap}px`, top: `${top}px`, width: `${cardWidth}px` };
@@ -403,14 +495,14 @@ function getCardPosition(rect) {
     return { left: `${rect.left - gap - cardWidth}px`, top: `${top}px`, width: `${cardWidth}px` };
   }
 
-  const aboveTop = rect.top - gap - 184;
-  if (aboveTop >= 16) {
-    return { left: `${clamp(rect.left, 16, viewportWidth - cardWidth - 16)}px`, top: `${aboveTop}px`, width: `${cardWidth}px` };
+  const aboveTopFallback = rect.top - gap - cardHeightEstimate;
+  if (aboveTopFallback >= 16) {
+    return { left: `${clamp(rect.left, 16, viewportWidth - cardWidth - 16)}px`, top: `${aboveTopFallback}px`, width: `${cardWidth}px` };
   }
 
   return {
     left: `${clamp(rect.left, 16, viewportWidth - cardWidth - 16)}px`,
-    top: `${Math.min(viewportHeight - 216, rect.top + rect.height + gap)}px`,
+    top: `${Math.min(viewportHeight - cardHeightEstimate, rect.top + rect.height + gap)}px`,
     width: `${cardWidth}px`,
   };
 }
