@@ -660,7 +660,7 @@ export default function FloorDesignExportModal({
                 <div className="floor-export-modal__preview-toolbar">
                   <p className="floor-export-modal__preview-hint">
                     {preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID
-                      ? '姓名與場地物件可拖到列印日期下方約 2mm；桌子可拖曳但仍限制在內容區，匯出會套用調整後的位置。'
+                      ? '姓名、場地物件、桌子可以用滑鼠移動，匯出會套用調整後的位置'
                       : '姓名與場地物件可拖到列印日期下方約 2mm；保留原有桌距時，桌子位置沿用互動畫布比例。'}
                   </p>
                   <div className="floor-export-modal__zoom-controls" aria-label="預覽圖縮放控制">
