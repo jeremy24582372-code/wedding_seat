@@ -8,7 +8,7 @@
   border-bottom: 1px solid var(--color-border);
   flex-shrink: 0;
   position: relative;
-  z-index: 100;
+  z-index: var(--z-toolbar);
 }
 
 .toolbar__context {
@@ -80,7 +80,7 @@
 .toolbar__btn-tooltip-wrap--active::after {
   position: absolute;
   left: 50%;
-  z-index: 240;
+  z-index: var(--z-toolbar-tooltip);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--transition-fast), transform var(--transition-fast);
@@ -137,7 +137,7 @@
   right: 0;
   min-width: 224px;
   overflow: hidden;
-  z-index: 200;
+  z-index: var(--z-toolbar-menu);
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-lg);
   background: var(--color-bg-card);
@@ -224,5 +224,11 @@
     left: 0;
     right: auto;
     min-width: min(240px, calc(100vw - var(--space-8)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toolbar__export-menu {
+    animation: none;
   }
 }

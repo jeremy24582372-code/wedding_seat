@@ -17,6 +17,11 @@ import {
   normalizeSeatingStateFromFirebase,
   removeTableFromState,
 } from '../src/utils/seatingIntegrity.js';
+import {
+  MAX_CANVAS_SIZE,
+  MAX_VENUE_LABEL_FONT_SIZE,
+  normalizeVenueLabelFontSize,
+} from '../src/utils/constants.js';
 
 const projectRoot = process.cwd();
 const read = path => readFileSync(resolve(projectRoot, path), 'utf8');
@@ -168,6 +173,34 @@ assert.deepEqual(
   ['venue:legacy-square', 'venue:v2', 'table:t1', 'table:t2'],
   'legacy square layer refs must survive venue normalization'
 );
+
+const largeVenueState = normalizeSeatingStateFromFirebase({
+  guests: [],
+  tables,
+  venueElements: [
+    { id: 'wide-stage', label: '舞台', type: 'rectangle', x: 180, y: 90, width: 2400, height: 1400, labelFontSize: MAX_VENUE_LABEL_FONT_SIZE },
+    { id: 'oversized', label: '超大物件', type: 'rectangle', x: 9999, y: 9999, width: 9999, height: 9999, labelFontSize: 9999 },
+  ],
+  tablePositions: {},
+  unassignedGuestIds: [],
+  partyRows: [],
+  guestGroups: [],
+  seatingRules: {},
+  lockedAssignments: {},
+  canvasLayerOrder: [venueRef('wide-stage'), venueRef('oversized'), tableRef('t1'), tableRef('t2')],
+});
+const wideStage = largeVenueState.venueElements.find(element => element.id === 'wide-stage');
+const oversizedVenue = largeVenueState.venueElements.find(element => element.id === 'oversized');
+assert.equal(wideStage.width, 2400, 'venue object width above the old 1200 cap must survive state normalization');
+assert.equal(wideStage.height, 1400, 'venue object height above the old 800 cap must survive state normalization');
+assert.equal(wideStage.labelFontSize, MAX_VENUE_LABEL_FONT_SIZE, 'venue object title font-size max must survive state normalization');
+assert.equal(oversizedVenue.width, MAX_CANVAS_SIZE, 'venue object width must still be protected by the global canvas maximum');
+assert.equal(oversizedVenue.height, MAX_CANVAS_SIZE, 'venue object height must still be protected by the global canvas maximum');
+assert.equal(oversizedVenue.x, MAX_CANVAS_SIZE, 'venue object x position must still be protected by the global canvas maximum');
+assert.equal(oversizedVenue.y, MAX_CANVAS_SIZE, 'venue object y position must still be protected by the global canvas maximum');
+assert.equal(oversizedVenue.labelFontSize, MAX_VENUE_LABEL_FONT_SIZE, 'venue object title font-size must clamp to the shared larger max');
+assert.equal(normalizeVenueLabelFontSize(9999), MAX_VENUE_LABEL_FONT_SIZE, 'venue label font-size normalizer must share the same larger max');
+
 const afterRemove = removeTableFromState({
   guests: [],
   tables,
@@ -220,6 +253,7 @@ const appSource = read('src/App.jsx');
 const floorPlanSource = read('src/components/FloorPlan.jsx');
 const seatingStateSource = read('src/hooks/useSeatingState.js');
 const floorPlanCss = read('src/components/FloorPlan.css');
+const designTokens = read('src/design-tokens.css');
 assert.ok(appSource.includes('canvasLayerOrder={state.canvasLayerOrder ?? []}'), 'App should pass canvasLayerOrder into FloorPlan');
 assert.ok(appSource.includes('onReorderCanvasLayer={reorderCanvasLayer}'), 'App should pass the reorder action into FloorPlan');
 assert.ok(appSource.includes('state.canvasLayerOrder'), 'App undo capture dependencies should include canvasLayerOrder');
@@ -228,8 +262,13 @@ assert.ok(floorPlanSource.includes("onReorderCanvasLayer(item.ref, 'top')"), 'La
 assert.ok(floorPlanSource.includes('getLayerZIndex(CANVAS_LAYER_TABLE, table.id'), 'Table z-index should come from layer order');
 assert.ok(floorPlanSource.includes('getLayerZIndex(CANVAS_LAYER_VENUE, element.id'), 'Venue z-index should come from layer order');
 assert.ok(floorPlanCss.includes('.floor-plan__layer-panel'), 'FloorPlan CSS should style the layer panel');
-assert.ok(floorPlanCss.includes('z-index: 5000; /* above canvas layers */'), 'Smart guides should remain above canvas layers');
+assert.ok(designTokens.includes('--z-canvas-guide: 5000;'), 'Smart guide z-index token should stay above canvas layers');
+assert.ok(floorPlanCss.includes('z-index: var(--z-canvas-guide); /* above canvas layers */'), 'Smart guides should use the named layer token above canvas layers');
 assert.equal(seatingStateSource.includes("mode: 'below-tables'"), false, 'New objects should not be routed below tables');
 assert.equal(seatingStateSource.includes("mode: 'above-source'"), false, 'Duplicated objects should not be inserted below the current top');
+assert.ok(seatingStateSource.includes('MAX_VENUE_ELEMENT_WIDTH'), 'useSeatingState should clamp venue width through canvas-size constants');
+assert.ok(seatingStateSource.includes('MAX_VENUE_ELEMENT_HEIGHT'), 'useSeatingState should clamp venue height through canvas-size constants');
+assert.equal(/clampVenueNumber\(input\.width, 48, 1200/.test(seatingStateSource), false, 'useSeatingState must not keep the old 1200 venue width cap');
+assert.equal(/clampVenueNumber\(input\.height, 32, 800/.test(seatingStateSource), false, 'useSeatingState must not keep the old 800 venue height cap');
 
 console.log('Canvas layer order smoke passed.');

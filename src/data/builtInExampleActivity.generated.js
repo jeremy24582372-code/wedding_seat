@@ -14,7 +14,7 @@ const builtInExampleActivity = {
     "guests": [
       {
         "id": "example-guest-001",
-        "name": "範例賓客 01",
+        "name": "賓客01",
         "tableId": "example-table-001",
         "category": "新郎親友",
         "source": "import",
@@ -25,7 +25,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-002",
-        "name": "範例賓客 02",
+        "name": "賓客02",
         "tableId": "example-table-001",
         "category": "新郎親友",
         "source": "manual",
@@ -36,7 +36,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-003",
-        "name": "範例賓客 03",
+        "name": "賓客03",
         "tableId": "example-table-004",
         "category": "新郎親友",
         "source": "import",
@@ -47,7 +47,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-004",
-        "name": "範例賓客 04",
+        "name": "賓客04",
         "tableId": "example-table-004",
         "category": "新郎親友",
         "source": "import",
@@ -58,7 +58,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-005",
-        "name": "範例賓客 05",
+        "name": "賓客05",
         "tableId": "example-table-001",
         "category": "新娘親友",
         "source": "import",
@@ -69,7 +69,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-006",
-        "name": "範例賓客 06",
+        "name": "賓客06",
         "tableId": "example-table-001",
         "category": "新郎親友",
         "source": "import",
@@ -80,7 +80,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-007",
-        "name": "範例賓客 07",
+        "name": "賓客07",
         "tableId": "example-table-004",
         "category": "新郎親友",
         "source": "import",
@@ -91,7 +91,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-008",
-        "name": "範例賓客 08",
+        "name": "賓客08",
         "tableId": "example-table-004",
         "category": "新郎親友",
         "source": "import",
@@ -102,7 +102,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-009",
-        "name": "範例賓客 09",
+        "name": "賓客09",
         "tableId": "example-table-004",
         "category": "新郎親友",
         "source": "import",
@@ -113,7 +113,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-010",
-        "name": "範例賓客 10",
+        "name": "賓客10",
         "tableId": "example-table-004",
         "category": "新郎親友",
         "source": "import",
@@ -124,7 +124,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-011",
-        "name": "範例賓客 11",
+        "name": "賓客11",
         "tableId": "example-table-004",
         "category": "新郎親友",
         "source": "import",
@@ -135,7 +135,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-012",
-        "name": "範例賓客 12",
+        "name": "賓客12",
         "tableId": "example-table-004",
         "category": "新郎親友",
         "source": "import",
@@ -146,7 +146,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-013",
-        "name": "範例賓客 13",
+        "name": "賓客13",
         "tableId": "example-table-004",
         "category": "新郎親友",
         "source": "import",
@@ -157,7 +157,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-014",
-        "name": "範例賓客 14",
+        "name": "賓客14",
         "tableId": "example-table-005",
         "category": "新郎親友",
         "source": "import",
@@ -168,7 +168,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-015",
-        "name": "範例賓客 15",
+        "name": "賓客15",
         "tableId": "example-table-005",
         "category": "新郎親友",
         "source": "import",
@@ -179,7 +179,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-016",
-        "name": "範例賓客 16",
+        "name": "賓客16",
         "tableId": "example-table-006",
         "category": "新郎親友",
         "source": "import",
@@ -190,7 +190,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-017",
-        "name": "範例賓客 17",
+        "name": "賓客17",
         "tableId": "example-table-006",
         "category": "新郎親友",
         "source": "import",
@@ -201,7 +201,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-018",
-        "name": "範例賓客 18",
+        "name": "賓客18",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -212,7 +212,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-019",
-        "name": "範例賓客 19",
+        "name": "賓客19",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -223,7 +223,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-020",
-        "name": "範例賓客 20",
+        "name": "賓客20",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -234,7 +234,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-021",
-        "name": "範例賓客 21",
+        "name": "賓客21",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -245,7 +245,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-022",
-        "name": "範例賓客 22",
+        "name": "賓客22",
         "tableId": "example-table-001",
         "category": "新娘親友",
         "source": "import",
@@ -256,7 +256,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-023",
-        "name": "範例賓客 23",
+        "name": "賓客23",
         "tableId": "example-table-001",
         "category": "新娘親友",
         "source": "import",
@@ -267,7 +267,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-024",
-        "name": "範例賓客 24",
+        "name": "賓客24",
         "tableId": null,
         "category": "新郎親友",
         "source": "import",
@@ -278,7 +278,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-025",
-        "name": "範例賓客 25",
+        "name": "賓客25",
         "tableId": null,
         "category": "新郎親友",
         "source": "import",
@@ -289,7 +289,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-026",
-        "name": "範例賓客 26",
+        "name": "賓客26",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -300,7 +300,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-027",
-        "name": "範例賓客 27",
+        "name": "賓客27",
         "tableId": "example-table-007",
         "category": "新郎親友",
         "source": "import",
@@ -311,7 +311,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-028",
-        "name": "範例賓客 28",
+        "name": "賓客28",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -322,7 +322,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-029",
-        "name": "範例賓客 29",
+        "name": "賓客29",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -333,7 +333,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-030",
-        "name": "範例賓客 30",
+        "name": "賓客30",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -344,7 +344,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-031",
-        "name": "範例賓客 31",
+        "name": "賓客31",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -355,7 +355,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-032",
-        "name": "範例賓客 32",
+        "name": "賓客32",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -366,7 +366,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-033",
-        "name": "範例賓客 33",
+        "name": "賓客33",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -377,7 +377,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-034",
-        "name": "範例賓客 34",
+        "name": "賓客34",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -388,7 +388,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-035",
-        "name": "範例賓客 35",
+        "name": "賓客35",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -399,7 +399,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-036",
-        "name": "範例賓客 36",
+        "name": "賓客36",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -410,7 +410,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-037",
-        "name": "範例賓客 37",
+        "name": "賓客37",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -421,7 +421,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-038",
-        "name": "範例賓客 38",
+        "name": "賓客38",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -432,7 +432,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-039",
-        "name": "範例賓客 39",
+        "name": "賓客39",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -443,7 +443,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-040",
-        "name": "範例賓客 40",
+        "name": "賓客40",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -454,7 +454,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-041",
-        "name": "範例賓客 41",
+        "name": "賓客41",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -465,7 +465,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-042",
-        "name": "範例賓客 42",
+        "name": "賓客42",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -476,7 +476,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-043",
-        "name": "範例賓客 43",
+        "name": "賓客43",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -487,7 +487,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-044",
-        "name": "範例賓客 44",
+        "name": "賓客44",
         "tableId": "example-table-001",
         "category": "新娘親友",
         "source": "import",
@@ -498,7 +498,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-045",
-        "name": "範例賓客 45",
+        "name": "賓客45",
         "tableId": "example-table-001",
         "category": "新娘親友",
         "source": "import",
@@ -509,7 +509,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-046",
-        "name": "範例賓客 46",
+        "name": "賓客46",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -520,7 +520,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-047",
-        "name": "範例賓客 47",
+        "name": "賓客47",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -531,7 +531,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-048",
-        "name": "範例賓客 48",
+        "name": "賓客48",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -542,7 +542,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-049",
-        "name": "範例賓客 49",
+        "name": "賓客49",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -553,7 +553,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-050",
-        "name": "範例賓客 50",
+        "name": "賓客50",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -564,7 +564,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-051",
-        "name": "範例賓客 51",
+        "name": "賓客51",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -575,7 +575,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-052",
-        "name": "範例賓客 52",
+        "name": "賓客52",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -586,7 +586,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-053",
-        "name": "範例賓客 53",
+        "name": "賓客53",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -597,7 +597,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-054",
-        "name": "範例賓客 54",
+        "name": "賓客54",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -608,7 +608,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-055",
-        "name": "範例賓客 55",
+        "name": "賓客55",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -619,7 +619,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-056",
-        "name": "範例賓客 56",
+        "name": "賓客56",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -630,7 +630,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-057",
-        "name": "範例賓客 57",
+        "name": "賓客57",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -641,7 +641,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-058",
-        "name": "範例賓客 58",
+        "name": "賓客58",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -652,7 +652,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-059",
-        "name": "範例賓客 59",
+        "name": "賓客59",
         "tableId": null,
         "category": "新郎親友",
         "source": "import",
@@ -663,7 +663,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-060",
-        "name": "範例賓客 60",
+        "name": "賓客60",
         "tableId": null,
         "category": "新郎親友",
         "source": "import",
@@ -674,7 +674,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-061",
-        "name": "範例賓客 61",
+        "name": "賓客61",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -685,7 +685,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-062",
-        "name": "範例賓客 62",
+        "name": "賓客62",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -696,7 +696,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-063",
-        "name": "範例賓客 63",
+        "name": "賓客63",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -707,7 +707,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-064",
-        "name": "範例賓客 64",
+        "name": "賓客64",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -718,7 +718,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-065",
-        "name": "範例賓客 65",
+        "name": "賓客65",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -729,7 +729,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-066",
-        "name": "範例賓客 66",
+        "name": "賓客66",
         "tableId": "example-table-004",
         "category": "新郎親友",
         "source": "import",
@@ -740,7 +740,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-067",
-        "name": "範例賓客 67",
+        "name": "賓客67",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -751,7 +751,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-068",
-        "name": "範例賓客 68",
+        "name": "賓客68",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -762,7 +762,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-069",
-        "name": "範例賓客 69",
+        "name": "賓客69",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -773,7 +773,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-070",
-        "name": "範例賓客 70",
+        "name": "賓客70",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -784,7 +784,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-071",
-        "name": "範例賓客 71",
+        "name": "賓客71",
         "tableId": null,
         "category": "新郎親友",
         "source": "import",
@@ -795,7 +795,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-072",
-        "name": "範例賓客 72",
+        "name": "賓客72",
         "tableId": null,
         "category": "新郎親友",
         "source": "import",
@@ -806,7 +806,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-073",
-        "name": "範例賓客 73",
+        "name": "賓客73",
         "tableId": null,
         "category": "新郎親友",
         "source": "import",
@@ -817,7 +817,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-guest-074",
-        "name": "範例賓客 74",
+        "name": "賓客74",
         "tableId": null,
         "category": "新娘親友",
         "source": "import",
@@ -1347,7 +1347,7 @@ const builtInExampleActivity = {
     "partyRows": [
       {
         "id": "example-party-001",
-        "sourceName": "範例賓客 03",
+        "sourceName": "賓客03",
         "category": "新郎親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1359,7 +1359,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-002",
-        "sourceName": "範例賓客 04",
+        "sourceName": "賓客04",
         "category": "新郎親友",
         "tableLabel": "",
         "headcount": 2,
@@ -1372,7 +1372,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-003",
-        "sourceName": "範例賓客 01",
+        "sourceName": "賓客01",
         "category": "新郎親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1384,7 +1384,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-004",
-        "sourceName": "範例賓客 05",
+        "sourceName": "賓客05",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1396,7 +1396,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-005",
-        "sourceName": "範例賓客 06",
+        "sourceName": "賓客06",
         "category": "新郎親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1408,7 +1408,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-006",
-        "sourceName": "範例賓客 08",
+        "sourceName": "賓客08",
         "category": "新郎親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1420,7 +1420,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-007",
-        "sourceName": "範例賓客 09",
+        "sourceName": "賓客09",
         "category": "新郎親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1432,7 +1432,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-008",
-        "sourceName": "範例賓客 10",
+        "sourceName": "賓客10",
         "category": "新郎親友",
         "tableLabel": "",
         "headcount": 2,
@@ -1445,7 +1445,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-009",
-        "sourceName": "範例賓客 12",
+        "sourceName": "賓客12",
         "category": "新郎親友",
         "tableLabel": "",
         "headcount": 2,
@@ -1458,7 +1458,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-010",
-        "sourceName": "範例賓客 14",
+        "sourceName": "賓客14",
         "category": "新郎親友",
         "tableLabel": "",
         "headcount": 2,
@@ -1471,7 +1471,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-011",
-        "sourceName": "範例賓客 16",
+        "sourceName": "賓客16",
         "category": "新郎親友",
         "tableLabel": "",
         "headcount": 2,
@@ -1484,7 +1484,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-012",
-        "sourceName": "範例賓客 18",
+        "sourceName": "賓客18",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1496,7 +1496,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-013",
-        "sourceName": "範例賓客 19",
+        "sourceName": "賓客19",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1508,7 +1508,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-014",
-        "sourceName": "範例賓客 20",
+        "sourceName": "賓客20",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1520,7 +1520,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-015",
-        "sourceName": "範例賓客 21",
+        "sourceName": "賓客21",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1532,7 +1532,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-016",
-        "sourceName": "範例賓客 44",
+        "sourceName": "賓客44",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 4,
@@ -1547,7 +1547,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-017",
-        "sourceName": "範例賓客 24",
+        "sourceName": "賓客24",
         "category": "新郎親友",
         "tableLabel": "",
         "headcount": 2,
@@ -1560,7 +1560,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-018",
-        "sourceName": "範例賓客 26",
+        "sourceName": "賓客26",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1572,7 +1572,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-019",
-        "sourceName": "範例賓客 27",
+        "sourceName": "賓客27",
         "category": "新郎親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1584,7 +1584,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-020",
-        "sourceName": "範例賓客 28",
+        "sourceName": "賓客28",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1596,7 +1596,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-021",
-        "sourceName": "範例賓客 29",
+        "sourceName": "賓客29",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1608,7 +1608,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-022",
-        "sourceName": "範例賓客 30",
+        "sourceName": "賓客30",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 2,
@@ -1621,7 +1621,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-023",
-        "sourceName": "範例賓客 32",
+        "sourceName": "賓客32",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1633,7 +1633,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-024",
-        "sourceName": "範例賓客 33",
+        "sourceName": "賓客33",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1645,7 +1645,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-025",
-        "sourceName": "範例賓客 34",
+        "sourceName": "賓客34",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1657,7 +1657,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-026",
-        "sourceName": "範例賓客 35",
+        "sourceName": "賓客35",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1669,7 +1669,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-027",
-        "sourceName": "範例賓客 36",
+        "sourceName": "賓客36",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1681,7 +1681,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-028",
-        "sourceName": "範例賓客 37",
+        "sourceName": "賓客37",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1693,7 +1693,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-029",
-        "sourceName": "範例賓客 38",
+        "sourceName": "賓客38",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1705,7 +1705,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-030",
-        "sourceName": "範例賓客 39",
+        "sourceName": "賓客39",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1717,7 +1717,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-031",
-        "sourceName": "範例賓客 40",
+        "sourceName": "賓客40",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1729,7 +1729,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-032",
-        "sourceName": "範例賓客 41",
+        "sourceName": "賓客41",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 2,
@@ -1742,7 +1742,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-033",
-        "sourceName": "範例賓客 43",
+        "sourceName": "賓客43",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1754,7 +1754,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-034",
-        "sourceName": "範例賓客 46",
+        "sourceName": "賓客46",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1766,7 +1766,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-035",
-        "sourceName": "範例賓客 47",
+        "sourceName": "賓客47",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1778,7 +1778,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-036",
-        "sourceName": "範例賓客 48",
+        "sourceName": "賓客48",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1790,7 +1790,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-037",
-        "sourceName": "範例賓客 49",
+        "sourceName": "賓客49",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1802,7 +1802,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-038",
-        "sourceName": "範例賓客 50",
+        "sourceName": "賓客50",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 2,
@@ -1815,7 +1815,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-039",
-        "sourceName": "範例賓客 52",
+        "sourceName": "賓客52",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1827,7 +1827,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-040",
-        "sourceName": "範例賓客 53",
+        "sourceName": "賓客53",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 2,
@@ -1840,7 +1840,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-041",
-        "sourceName": "範例賓客 55",
+        "sourceName": "賓客55",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 2,
@@ -1853,7 +1853,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-042",
-        "sourceName": "範例賓客 57",
+        "sourceName": "賓客57",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 2,
@@ -1866,7 +1866,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-043",
-        "sourceName": "範例賓客 59",
+        "sourceName": "賓客59",
         "category": "新郎親友",
         "tableLabel": "",
         "headcount": 2,
@@ -1879,7 +1879,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-044",
-        "sourceName": "範例賓客 61",
+        "sourceName": "賓客61",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 2,
@@ -1892,7 +1892,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-045",
-        "sourceName": "範例賓客 63",
+        "sourceName": "賓客63",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1904,7 +1904,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-046",
-        "sourceName": "範例賓客 64",
+        "sourceName": "賓客64",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 2,
@@ -1917,7 +1917,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-047",
-        "sourceName": "範例賓客 66",
+        "sourceName": "賓客66",
         "category": "新郎親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1929,7 +1929,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-048",
-        "sourceName": "範例賓客 67",
+        "sourceName": "賓客67",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1941,7 +1941,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-049",
-        "sourceName": "範例賓客 68",
+        "sourceName": "賓客68",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 2,
@@ -1954,7 +1954,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-050",
-        "sourceName": "範例賓客 70",
+        "sourceName": "賓客70",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,
@@ -1966,7 +1966,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-051",
-        "sourceName": "範例賓客 71",
+        "sourceName": "賓客71",
         "category": "新郎親友",
         "tableLabel": "",
         "headcount": 3,
@@ -1980,7 +1980,7 @@ const builtInExampleActivity = {
       },
       {
         "id": "example-party-052",
-        "sourceName": "範例賓客 74",
+        "sourceName": "賓客74",
         "category": "新娘親友",
         "tableLabel": "",
         "headcount": 1,

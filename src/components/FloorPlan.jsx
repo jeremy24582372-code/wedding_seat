@@ -6,6 +6,8 @@ import {
   DEFAULT_CANVAS_HEIGHT,
   DEFAULT_VENUE_LABEL_FONT_SIZE,
   MAX_VENUE_LABEL_FONT_SIZE,
+  MIN_VENUE_ELEMENT_HEIGHT,
+  MIN_VENUE_ELEMENT_WIDTH,
   MIN_VENUE_LABEL_FONT_SIZE,
   defaultTablePosition,
   isRotatableTableType,
@@ -91,6 +93,14 @@ export default function FloorPlan({
   const renameInputRef = useRef(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [layerOpen, setLayerOpen] = useState(false);
+  const toggleHelpPanel = () => {
+    setLayerOpen(false);
+    setHelpOpen(open => !open);
+  };
+  const toggleLayerPanel = () => {
+    setHelpOpen(false);
+    setLayerOpen(open => !open);
+  };
   const [venueDrag, setVenueDrag] = useState(null);
   const [venueResize, setVenueResize] = useState(null);
   const [venueRotate, setVenueRotate] = useState(null);
@@ -352,27 +362,26 @@ export default function FloorPlan({
     let nextY = startY;
 
     if (corner === 'se') {
-      nextWidth = Math.max(48, Math.min(1200, startWidth + ldx));
-      nextHeight = Math.max(32, Math.min(800, startHeight + ldy));
+      nextWidth = clampVenueElementDimension(startWidth + ldx, MIN_VENUE_ELEMENT_WIDTH, canvasWidth, startWidth);
+      nextHeight = clampVenueElementDimension(startHeight + ldy, MIN_VENUE_ELEMENT_HEIGHT, canvasHeight, startHeight);
     } else if (corner === 'sw') {
-      nextWidth = Math.max(48, Math.min(1200, startWidth - ldx));
-      nextHeight = Math.max(32, Math.min(800, startHeight + ldy));
-      nextX = startX + dx - (nextWidth - startWidth) * Math.cos((venueResize.rotation ?? 0) * Math.PI / 180) * -1 + dx;
+      nextWidth = clampVenueElementDimension(startWidth - ldx, MIN_VENUE_ELEMENT_WIDTH, canvasWidth, startWidth);
+      nextHeight = clampVenueElementDimension(startHeight + ldy, MIN_VENUE_ELEMENT_HEIGHT, canvasHeight, startHeight);
       // For simplicity, anchor at center for non-SE corners
       const wDelta = startWidth - nextWidth;
       const rotRad = (venueResize.rotation ?? 0) * Math.PI / 180;
       nextX = startX + wDelta * Math.cos(rotRad);
       nextY = startY + wDelta * Math.sin(rotRad);
     } else if (corner === 'ne') {
-      nextWidth = Math.max(48, Math.min(1200, startWidth + ldx));
-      nextHeight = Math.max(32, Math.min(800, startHeight - ldy));
+      nextWidth = clampVenueElementDimension(startWidth + ldx, MIN_VENUE_ELEMENT_WIDTH, canvasWidth, startWidth);
+      nextHeight = clampVenueElementDimension(startHeight - ldy, MIN_VENUE_ELEMENT_HEIGHT, canvasHeight, startHeight);
       const hDelta = startHeight - nextHeight;
       const rotRad = (venueResize.rotation ?? 0) * Math.PI / 180;
       nextX = startX - hDelta * Math.sin(rotRad);
       nextY = startY + hDelta * Math.cos(rotRad);
     } else if (corner === 'nw') {
-      nextWidth = Math.max(48, Math.min(1200, startWidth - ldx));
-      nextHeight = Math.max(32, Math.min(800, startHeight - ldy));
+      nextWidth = clampVenueElementDimension(startWidth - ldx, MIN_VENUE_ELEMENT_WIDTH, canvasWidth, startWidth);
+      nextHeight = clampVenueElementDimension(startHeight - ldy, MIN_VENUE_ELEMENT_HEIGHT, canvasHeight, startHeight);
       const wDelta = startWidth - nextWidth;
       const hDelta = startHeight - nextHeight;
       const rotRad = (venueResize.rotation ?? 0) * Math.PI / 180;
@@ -380,28 +389,43 @@ export default function FloorPlan({
       nextY = startY + wDelta * Math.sin(rotRad) + hDelta * Math.cos(rotRad);
     }
 
+    const nextBox = clampVenueElementBox({
+      x: nextX,
+      y: nextY,
+      width: nextWidth,
+      height: nextHeight,
+    }, canvasWidth, canvasHeight);
+
     setVenueResize(current => {
       if (!current || current.pointerId !== event.pointerId) return current;
-      return { ...current, currentWidth: nextWidth, currentHeight: nextHeight, currentX: nextX, currentY: nextY };
+      return {
+        ...current,
+        currentWidth: nextBox.width,
+        currentHeight: nextBox.height,
+        currentX: nextBox.x,
+        currentY: nextBox.y,
+      };
     });
-  }, [venueResize, zoom]);
+  }, [canvasHeight, canvasWidth, venueResize, zoom]);
 
   const handleVenueResizeUp = useCallback((event) => {
     if (!venueResize || venueResize.pointerId !== event.pointerId) return;
     event.stopPropagation();
     event.currentTarget.releasePointerCapture?.(event.pointerId);
 
-    const finalWidth = Math.round(venueResize.currentWidth ?? venueResize.startWidth);
-    const finalHeight = Math.round(venueResize.currentHeight ?? venueResize.startHeight);
-    const finalX = Math.round(venueResize.currentX ?? venueResize.startX);
-    const finalY = Math.round(venueResize.currentY ?? venueResize.startY);
+    const finalBox = clampVenueElementBox({
+      x: venueResize.currentX ?? venueResize.startX,
+      y: venueResize.currentY ?? venueResize.startY,
+      width: venueResize.currentWidth ?? venueResize.startWidth,
+      height: venueResize.currentHeight ?? venueResize.startHeight,
+    }, canvasWidth, canvasHeight);
 
-    if (finalWidth !== venueResize.startWidth || finalHeight !== venueResize.startHeight
-        || finalX !== venueResize.startX || finalY !== venueResize.startY) {
-      onUpdateVenueElement?.(venueResize.id, { width: finalWidth, height: finalHeight, x: finalX, y: finalY });
+    if (finalBox.width !== venueResize.startWidth || finalBox.height !== venueResize.startHeight
+        || finalBox.x !== venueResize.startX || finalBox.y !== venueResize.startY) {
+      onUpdateVenueElement?.(venueResize.id, finalBox);
     }
     setVenueResize(null);
-  }, [onUpdateVenueElement, venueResize]);
+  }, [canvasHeight, canvasWidth, onUpdateVenueElement, venueResize]);
 
   // ── Venue element rotate ──────────────────────────────────
   const handleVenueRotateStart = useCallback((event, element) => {
@@ -884,7 +908,7 @@ export default function FloorPlan({
           <button
             className="floor-plan__help-trigger"
             type="button"
-            onClick={() => setHelpOpen(open => !open)}
+            onClick={toggleHelpPanel}
             aria-expanded={helpOpen}
             aria-controls="floor-plan-help-panel"
           >
@@ -893,7 +917,7 @@ export default function FloorPlan({
           <button
             className="floor-plan__layer-trigger"
             type="button"
-            onClick={() => setLayerOpen(open => !open)}
+            onClick={toggleLayerPanel}
             aria-expanded={layerOpen}
             aria-controls="floor-plan-layer-panel"
           >
@@ -1364,7 +1388,7 @@ export default function FloorPlan({
                   aria-label={tablesLocked ? `${table.label} 位置已鎖定` : `移動 ${table.label}`}
                 >
                   <span className="floor-plan__drag-icon" style={{ flexShrink: 0 }}>
-                    {tablesLocked ? '鎖' : '拖'}
+                    {tablesLocked ? '已鎖' : '移動'}
                   </span>
                   {renamingTableId === table.id ? (
                     <input
@@ -1390,7 +1414,7 @@ export default function FloorPlan({
                       title="點擊改名"
                     >
                       {table.label}
-                      <span className="floor-plan__edit-hint">改</span>
+                      <span className="floor-plan__edit-hint">改名</span>
                     </span>
                   )}
                 </div>
@@ -1484,6 +1508,38 @@ function getPointerAngleDegrees(point, centerX, centerY) {
 
 function normalizeAngleDelta(value) {
   return ((value + 540) % 360) - 180;
+}
+
+function clampVenueElementDimension(value, min, max, fallback) {
+  const parsed = Number(value);
+  const parsedMax = Number(max);
+  const safeMax = Number.isFinite(parsedMax) ? Math.max(min, parsedMax) : min;
+  if (!Number.isFinite(parsed)) return Math.min(safeMax, Math.max(min, Math.round(fallback ?? min)));
+  return Math.min(safeMax, Math.max(min, Math.round(parsed)));
+}
+
+function clampVenueElementBox(element, canvasWidth, canvasHeight) {
+  const width = clampVenueElementDimension(
+    element.width,
+    MIN_VENUE_ELEMENT_WIDTH,
+    canvasWidth,
+    160
+  );
+  const height = clampVenueElementDimension(
+    element.height,
+    MIN_VENUE_ELEMENT_HEIGHT,
+    canvasHeight,
+    64
+  );
+  const maxX = Math.max(0, Math.round((canvasWidth ?? 0) - width));
+  const maxY = Math.max(0, Math.round((canvasHeight ?? 0) - height));
+
+  return {
+    x: Math.min(maxX, Math.max(0, Math.round(element.x ?? 0))),
+    y: Math.min(maxY, Math.max(0, Math.round(element.y ?? 0))),
+    width,
+    height,
+  };
 }
 
 function clampVenueElementPosition(element, canvasWidth, canvasHeight) {

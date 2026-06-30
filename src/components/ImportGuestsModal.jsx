@@ -476,7 +476,6 @@ export default function ImportGuestsModal({
           <section className="import-guests-modal__requirements" aria-label="匯入欄位需求">
             <div className="import-guests-modal__section-head">
               <h3>需要的資料欄位</h3>
-              <span>可有標題列</span>
             </div>
             <p className="import-guests-modal__field-summary">{REQUIRED_FIELD_SUMMARY}</p>
 
@@ -496,6 +495,7 @@ export default function ImportGuestsModal({
           <section className="import-guests-modal__sheets" aria-label="Google Sheets 與檔案匯入">
             <div className="import-guests-modal__section-head">
               <h3>Google Sheets 匯入</h3>
+              <span>可有標題列</span>
             </div>
             <label className="import-guests-modal__url-field" htmlFor="manual-import-sheets-url">
               <span>Apps Script Web App URL</span>

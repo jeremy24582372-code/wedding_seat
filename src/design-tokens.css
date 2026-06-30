@@ -1,19 +1,23 @@
-@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap');
-
 /* ============================================================
    DESIGN TOKENS
    ============================================================ */
 :root {
+  /* Product token contract
+   * Semantic colors and z-index values are defined here first.
+   * Component CSS should prefer these tokens over one-off literals.
+   */
+
   /* Backgrounds */
   --color-bg-base:       oklch(97.5% 0.012 82);
   --color-bg-surface:    oklch(99% 0.006 82 / 0.9);
+  --color-bg-panel:      var(--color-bg-surface);
   --color-bg-card:       oklch(99.6% 0.004 82);
   --color-bg-card-hover: oklch(97.2% 0.014 82);
   --color-bg-input:      oklch(99% 0.006 82);
   --color-bg-overlay:    oklch(22% 0.026 42 / 0.42);
   --color-bg-canvas:     oklch(95.5% 0.014 82);
 
-  /* Accent — restrained deep rose + warm gold */
+  /* Accent */
   --color-accent:       oklch(47% 0.135 18);
   --color-accent-light: oklch(58% 0.11 18);
   --color-accent-dim:   oklch(94% 0.045 18);
@@ -39,6 +43,11 @@
   --color-drop-active: oklch(48% 0.12 205);
   --color-drop-active-bg: oklch(93% 0.045 205);
   --color-full-table: oklch(93% 0.045 25);
+  --color-status-neutral: var(--color-text-muted);
+  --color-status-info: var(--color-drop-active);
+  --color-status-success: var(--color-success);
+  --color-status-warning: var(--color-warning);
+  --color-status-danger: var(--color-danger);
 
   /* Guest Category Colors — WCAG AA + Colorblind-safe */
   --color-cat-groom:     oklch(43% 0.13 260);
@@ -55,8 +64,8 @@
   /* Typography
    * 中文 Fallback 順序：繁體優先 (JhengHei / PingFang TC)，次為簡體，再回退 system-ui
    */
-  --font-display: 'Geist', 'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', system-ui, sans-serif;
-  --font-body:    'Geist', 'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', system-ui, sans-serif;
+  --font-display: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', sans-serif;
+  --font-body:    system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', sans-serif;
 
   --text-xs:   0.75rem;
   --text-sm:   0.875rem;
@@ -101,4 +110,22 @@
   /* Layout */
   --sidebar-width: 360px;
   --toolbar-height: 64px;
+
+  /* Layering */
+  --z-canvas-base: 0;
+  --z-canvas-floating: 20;
+  --z-canvas-guide: 5000;
+  --z-canvas-tip: 5200;
+  --z-canvas-selection: 5300;
+  --z-shell-header: 320;
+  --z-shell-popover: 340;
+  --z-modal: 520;
+  --z-toolbar: 100;
+  --z-toolbar-tooltip: 240;
+  --z-toolbar-menu: 260;
+  --z-drag-overlay: 9999;
+  --z-tour-overlay: 9000;
+  --z-tour-mask: 9005;
+  --z-tour-spotlight: 9010;
+  --z-tour-card: 9020;
 }

@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import {
+  MAX_VENUE_LABEL_FONT_SIZE,
+  normalizeVenueLabelFontSize,
+} from '../src/utils/constants.js';
 
 function read(path) {
   return readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -171,6 +175,38 @@ assert.equal(
   true,
   'FloorPlan canvas must keep a dedicated square venue object style'
 );
+assert.equal(
+  MAX_VENUE_LABEL_FONT_SIZE,
+  36,
+  'Venue object title font-size control must allow larger object labels'
+);
+assert.ok(
+  MAX_VENUE_LABEL_FONT_SIZE > (26.4 * 96 / 72),
+  'Venue object title font-size max must be slightly larger than the wedding floor chart title'
+);
+assert.equal(
+  normalizeVenueLabelFontSize(999),
+  MAX_VENUE_LABEL_FONT_SIZE,
+  'Venue object title font-size normalization must clamp to the shared max'
+);
+assertIncludes(floorPlanSource, [
+  'MAX_VENUE_LABEL_FONT_SIZE',
+  'max={MAX_VENUE_LABEL_FONT_SIZE}',
+  'aria-label="場地物件標題文字大小"',
+  'aria-label="場地物件標題文字大小數值"',
+], 'FloorPlan venue title font-size controls must use the shared larger max and accessible labels');
+assertIncludes(floorPlanSource, [
+  'MIN_VENUE_ELEMENT_WIDTH',
+  'MIN_VENUE_ELEMENT_HEIGHT',
+  'clampVenueElementBox',
+  'clampVenueElementDimension(startWidth + ldx, MIN_VENUE_ELEMENT_WIDTH, canvasWidth',
+  'clampVenueElementDimension(startHeight + ldy, MIN_VENUE_ELEMENT_HEIGHT, canvasHeight',
+], 'FloorPlan venue object resize must use current canvas dimensions instead of fixed legacy caps');
+assert.equal(
+  /Math\.min\(1200|Math\.min\(800/.test(floorPlanSource),
+  false,
+  'FloorPlan venue object resize must not keep fixed 1200/800 caps'
+);
 assertIncludes(dashboardHomeSource, [
   '匯入賓客',
   'onExportPortableSnapshot',
@@ -277,8 +313,10 @@ assertIncludes(floorModalSource, [
   'normalizeFloorDesignExportSettings',
   '保留原有桌距',
   '依據設定調整',
-  '姓名、桌子與場地物件可拖曳',
-  '姓名與場地物件可拖曳',
+  '姓名與場地物件可拖到列印日期下方約 2mm',
+  '桌子仍限制在內容區',
+  'getManualAdjustmentFrame(preview.artifact.layoutModel)',
+  'preview.artifact.layoutModel?.contentFrame',
   '重設桌子位置',
   'floorDesignTableOverrides',
   'buildFloorDesignTableOverrideStorageKey',
@@ -289,7 +327,11 @@ assertIncludes(floorModalSource, [
   '仍要',
   'source-position',
   'aligned-grid',
-], 'FloorDesignExportModal must expose explicit layout modes and keep warning risk decisions for visual exports');
+], 'FloorDesignExportModal must expose explicit layout modes, header-adjacent manual adjustment, and warning risk decisions for visual exports');
+assertExcludes(floorModalSource, [
+  '姓名、桌子與場地物件可拖曳',
+  '姓名與場地物件可拖曳：',
+], 'FloorDesignExportModal copy must not imply tables share the relaxed header-adjacent movement boundary');
 assertIncludes(workspaceSettingsSource, [
   "layoutMode: 'aligned-grid'",
   'horizontal: 31',
@@ -399,7 +441,11 @@ assertIncludes(`${onboardingSource}\n${onboardingCss}\n${plannerTabsSource}\n${e
   'data-tour="floor-preview-download"',
   'data-tour="floor-preview-close"',
   'dataTour="portable-snapshot-export"',
-], 'Designer UX check must cover the spotlight guided tour contract and DOM targets');
+], 'Designer UX check must cover the highlight-only guided tour contract and DOM targets');
+assertExcludes(`${onboardingSource}\n${onboardingCss}`, [
+  'maskStyles(',
+  '.onboarding-overlay__mask',
+], 'Designer UX guided tour must not use dimmed mask blocks around the spotlight target');
 assertIncludes(donatePanelSource, [
   'QRCODE_66.png',
   'URL_66.txt?raw',
@@ -462,9 +508,9 @@ assertIncludes(appShellCss, [
   '.app-shell__donate-menu',
   '.app-shell__donate-button',
   '.app-shell__donate-popover',
-  'z-index: 320',
-  'z-index: 340',
-], 'AppShell CSS must style persistent save failure state and Donate popover placement above seating toolbar');
+  'z-index: var(--z-shell-header)',
+  'z-index: var(--z-shell-popover)',
+], 'AppShell CSS must style persistent save failure state and Donate popover placement above seating toolbar with named z-index tokens');
 assertIncludes(donatePanelCss, [
   '.donate-panel',
   '.donate-panel__presets',

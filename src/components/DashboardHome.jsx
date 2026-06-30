@@ -69,7 +69,7 @@ export default function DashboardHome({
       <section className="dashboard-home__local-notice" aria-label="本機資料提醒" data-tour="backup">
         <div className="dashboard-home__local-notice-copy">
           <h2>資料只保存在此瀏覽器</h2>
-          <p>目前活動只存在這台桌面瀏覽器。清除瀏覽器資料、改用其他裝置或無痕視窗時，都可能看不到這份排座資料。</p>
+          <p>目前活動只存在這台桌面瀏覽器。請定期備份；清除瀏覽器資料或改用其他裝置時，可能看不到這份排座資料。</p>
           <div className="dashboard-home__local-event" aria-label="目前活動摘要">
             <strong>{currentEvent?.name ?? '未命名活動'}</strong>
             <span>{currentEventSummary}</span>
@@ -78,9 +78,31 @@ export default function DashboardHome({
         <div className="dashboard-home__local-notice-actions">
           <span>{dashboard.backupReminder.shouldRemind ? dashboard.backupReminder.message : (lastBackupExportedAt ? `上次備份 ${formatSaved(lastBackupExportedAt)}` : '尚未備份')}</span>
           <button className="btn btn-primary" type="button" onClick={onExportPortableSnapshot}>立即備份</button>
-          <button className="btn btn-secondary" type="button" onClick={onImportPortableSnapshot}>匯入備份</button>
-          <button className="btn btn-ghost dashboard-home__danger-action" type="button" onClick={onClearCurrentEvent}>清除目前活動資料</button>
-          <button className="btn btn-ghost dashboard-home__danger-action" type="button" onClick={onClearAllLocalData}>清除所有本機資料</button>
+        </div>
+      </section>
+
+      <section className="dashboard-home__data-safety" aria-label="資料安全">
+        <div className="dashboard-home__data-safety-copy">
+          <h2>資料安全</h2>
+          <p>備份、還原與清除資料集中在這裡，避免和日常排座操作混在一起。</p>
+        </div>
+        <div className="dashboard-home__data-safety-actions">
+          <button className="dashboard-home__data-card" type="button" onClick={onExportPortableSnapshot}>
+            <span>匯出完整快照</span>
+            <small>搬移到其他電腦使用，可選擇加密保護</small>
+          </button>
+          <button className="dashboard-home__data-card" type="button" onClick={onImportPortableSnapshot}>
+            <span>匯入備份</span>
+            <small>匯入完整快照，還原資料與畫布設定</small>
+          </button>
+          <button className="dashboard-home__data-card dashboard-home__data-card--danger dashboard-home__danger-action" type="button" onClick={onClearCurrentEvent}>
+            <span>清除目前活動資料</span>
+            <small>只清除此活動，保留其他本機活動</small>
+          </button>
+          <button className="dashboard-home__data-card dashboard-home__data-card--danger dashboard-home__danger-action" type="button" onClick={onClearAllLocalData}>
+            <span>清除所有本機資料</span>
+            <small>清空此瀏覽器中的婚禮排座資料</small>
+          </button>
         </div>
       </section>
 
@@ -165,14 +187,7 @@ export default function DashboardHome({
               <span>匯出設計圖</span>
               <small>產出可分享的婚禮桌次圖</small>
             </button>
-            <button className="dashboard-home__action" type="button" onClick={onExportPortableSnapshot}>
-              <span>匯出完整快照</span>
-              <small>搬移到其他電腦使用，可選擇加密保護</small>
-            </button>
-            <button className="dashboard-home__action" type="button" onClick={onImportPortableSnapshot}>
-              <span>匯入完整快照</span>
-              <small>還原資料與畫布設定</small>
-            </button>
+
           </div>
         </section>
 
@@ -203,7 +218,9 @@ export default function DashboardHome({
           <ul className="dashboard-home__task-list">
             {dashboard.tasks.map(task => (
               <li className={`dashboard-home__task dashboard-home__task--${task.state}`} key={task.label}>
-                <span className="dashboard-home__task-dot" aria-hidden="true" />
+                <span className={`dashboard-home__task-state dashboard-home__task-state--${task.state}`} aria-label={`狀態：${formatTaskState(task.state)}`}>
+                  {formatTaskState(task.state)}
+                </span>
                 <div>
                   <strong>{task.label}</strong>
                   <span>{task.detail}</span>
@@ -351,6 +368,19 @@ function countIncompleteParties(state) {
     const assignedTables = new Set(tableIds.filter(Boolean));
     return (assignedCount > 0 && assignedCount < tableIds.length) || assignedTables.size > 1;
   }).length;
+}
+
+function formatTaskState(state) {
+  switch (state) {
+    case 'done':
+      return '完成';
+    case 'warning':
+      return '處理';
+    case 'notice':
+      return '留意';
+    default:
+      return '檢查';
+  }
 }
 
 function formatConflictSummary(summary) {

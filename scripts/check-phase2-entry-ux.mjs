@@ -13,6 +13,11 @@ function assertIncludes(source, fragments, message) {
   assert.deepEqual(missing, [], message);
 }
 
+function assertExcludes(source, fragments, message) {
+  const present = fragments.filter(fragment => source.includes(fragment));
+  assert.deepEqual(present, [], message);
+}
+
 const appSource = read('src/App.jsx');
 const appShellSource = read('src/components/AppShell.jsx');
 const dashboardSource = read('src/components/DashboardHome.jsx');
@@ -73,11 +78,15 @@ assert.equal(
 
 assertIncludes(onboardingCss, [
   '.onboarding-overlay__dialog-card',
-  '.onboarding-overlay__mask',
+  '.onboarding-overlay__dialog-backdrop',
   '.onboarding-overlay__spotlight',
   '.onboarding-overlay__tour-card',
   '.onboarding-overlay__step-mark',
-], 'Onboarding CSS must style the first-step dialog, dimmed masks, spotlight frame, floating card, and step marker');
+], 'Onboarding CSS must style the first-step dialog, modal backdrop, highlight-only spotlight frame, floating card, and step marker');
+assertExcludes(`${onboardingSource}\n${onboardingCss}`, [
+  'maskStyles(',
+  '.onboarding-overlay__mask',
+], 'Onboarding spotlight steps must not render or style dimmed mask blocks');
 
 assertIncludes(appSource, [
   'ONBOARDING_STORAGE_KEY',

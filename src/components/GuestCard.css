@@ -179,7 +179,7 @@
   background: var(--color-bg-card-hover) !important;
   transform: scale(1.04) rotate(1.5deg);
   cursor: grabbing;
-  z-index: 9999;
+  z-index: var(--z-drag-overlay);
 }
 
 /* ── Action buttons group ──────────────────────────────────── */
@@ -263,3 +263,10 @@
   display: none;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .guest-card,
+  .guest-card__delete-btn--confirm {
+    animation: none;
+    transition: none;
+  }
+}

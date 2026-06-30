@@ -975,7 +975,6 @@ function buildUseExampleConfirmConfig() {
       '會建立新的本機活動，並切換到座位圖工作區。',
       '會套用匿名範例的畫布、桌位與桌次圖輸出設定。',
       '會清除已儲存的 Google Apps Script URL 與公開 Google Sheets URL。',
-      '範例內不包含原始賓客姓名、飲食備註、活動日期、場地名稱或 URL。',
     ],
     cancelLabel: '取消',
     confirmLabel: '匯入範例',

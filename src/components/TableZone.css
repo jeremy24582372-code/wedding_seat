@@ -817,3 +817,12 @@
   line-height: 1.35;
   padding: 2px var(--space-1) 0;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .table-zone--drag-over,
+  .table-zone--drop-ready .table-zone__seat--empty,
+  .table-zone__seat--just-placed,
+  .table-zone__seat-delete--confirm {
+    animation: none;
+  }
+}

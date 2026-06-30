@@ -354,3 +354,11 @@
 .unassigned-pool__item:focus:not(:focus-visible) {
   outline: none;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .unassigned-pool__body--drop-active,
+  .unassigned-pool__body--drop-active::after,
+  .unassigned-pool__batch-bar {
+    animation: none;
+  }
+}

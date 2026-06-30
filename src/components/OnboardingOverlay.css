@@ -1,7 +1,7 @@
 .onboarding-overlay {
   position: fixed;
   inset: 0;
-  z-index: 9000;
+  z-index: var(--z-tour-overlay);
   pointer-events: none;
   font: inherit;
 }
@@ -41,7 +41,7 @@
 
 .onboarding-overlay__tour-card {
   position: fixed;
-  z-index: 9020;
+  z-index: var(--z-tour-card);
   padding: var(--space-6);
   pointer-events: auto;
 }
@@ -160,28 +160,23 @@
   border-top: 1px solid color-mix(in oklch, var(--color-border), transparent 40%);
 }
 
-.onboarding-overlay__mask {
-  position: fixed;
-  z-index: 9005;
-  background: oklch(18% 0.012 82 / 0.46);
-  backdrop-filter: blur(1px);
-  pointer-events: none;
-}
 
 .onboarding-overlay__spotlight {
   position: fixed;
-  z-index: 9010;
-  border: 4px solid var(--color-accent);
+  z-index: var(--z-tour-spotlight);
+  border: 3px solid var(--color-accent);
   border-radius: var(--radius-md);
-  box-shadow: 0 0 16px var(--color-accent-glow), inset 0 0 8px var(--color-accent-glow);
+  outline: 2px solid color-mix(in oklch, var(--color-bg-surface), transparent 18%);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px color-mix(in oklch, var(--color-accent), transparent 82%), 0 0 24px var(--color-accent-glow), inset 0 0 10px var(--color-accent-glow);
   pointer-events: none;
   animation: spotlight-pulse 2s infinite;
 }
 
 @keyframes spotlight-pulse {
-  0% { box-shadow: 0 0 16px var(--color-accent-glow), inset 0 0 8px var(--color-accent-glow); }
-  50% { box-shadow: 0 0 24px var(--color-accent), inset 0 0 12px var(--color-accent); }
-  100% { box-shadow: 0 0 16px var(--color-accent-glow), inset 0 0 8px var(--color-accent-glow); }
+  0% { box-shadow: 0 0 0 6px color-mix(in oklch, var(--color-accent), transparent 82%), 0 0 24px var(--color-accent-glow), inset 0 0 10px var(--color-accent-glow); }
+  50% { box-shadow: 0 0 0 8px color-mix(in oklch, var(--color-accent), transparent 76%), 0 0 32px var(--color-accent), inset 0 0 12px var(--color-accent); }
+  100% { box-shadow: 0 0 0 6px color-mix(in oklch, var(--color-accent), transparent 82%), 0 0 24px var(--color-accent-glow), inset 0 0 10px var(--color-accent-glow); }
 }
 
 .onboarding-overlay__missing {
@@ -216,5 +211,11 @@
   .onboarding-overlay__dialog-actions .btn,
   .onboarding-overlay__tour-actions .btn {
     width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-overlay__spotlight {
+    animation: none;
   }
 }

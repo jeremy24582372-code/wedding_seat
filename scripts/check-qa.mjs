@@ -17,6 +17,7 @@ const nodeGates = [
   ['Phase 3 auto-seat and groups', 'scripts/check-phase3-auto-seat-groups.mjs'],
   ['Phase 4 export contract', 'scripts/check-phase4-export-contract.mjs'],
   ['Phase 4 designer UX', 'scripts/check-phase4-designer-ux.mjs'],
+  ['Taste UI review improvement', 'scripts/check-taste-ui-gate.mjs'],
   ['Table geometry visual sync', 'scripts/check-table-geometry.mjs'],
   ['Custom table shape editor', 'scripts/check-custom-table-shape.mjs'],
   ['Portable snapshot import/export', 'scripts/check-portable-snapshot.mjs'],

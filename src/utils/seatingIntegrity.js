@@ -1,5 +1,10 @@
 import {
   DEFAULT_TABLE_CAPACITY,
+  MAX_CANVAS_SIZE,
+  MAX_VENUE_ELEMENT_HEIGHT,
+  MAX_VENUE_ELEMENT_WIDTH,
+  MIN_VENUE_ELEMENT_HEIGHT,
+  MIN_VENUE_ELEMENT_WIDTH,
   defaultTablePosition,
   normalizeCategory,
   normalizeTableCapacity,
@@ -158,6 +163,12 @@ function normalizeTablePositions(positions, validTableIds) {
   }, {});
 }
 
+function clampVenueNumber(value, min, max, fallback) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(parsed)));
+}
+
 function normalizeVenueElements(value) {
   return listValues(value)
     .map((element, index) => {
@@ -176,10 +187,10 @@ function normalizeVenueElements(value) {
         id,
         type,
         label,
-        x: Number.isFinite(x) ? x : 120,
-        y: Number.isFinite(y) ? y : 120,
-        width: Number.isFinite(width) && width > 0 ? width : 160,
-        height: Number.isFinite(height) && height > 0 ? height : 64,
+        x: clampVenueNumber(x, 0, MAX_CANVAS_SIZE, 120),
+        y: clampVenueNumber(y, 0, MAX_CANVAS_SIZE, 120),
+        width: clampVenueNumber(width, MIN_VENUE_ELEMENT_WIDTH, MAX_VENUE_ELEMENT_WIDTH, 160),
+        height: clampVenueNumber(height, MIN_VENUE_ELEMENT_HEIGHT, MAX_VENUE_ELEMENT_HEIGHT, 64),
         rotation: Number.isFinite(rotation) ? ((rotation % 360) + 360) % 360 : 0,
         labelFontSize: normalizeVenueLabelFontSize(element?.labelFontSize),
         locked: element?.locked === true,

@@ -2,6 +2,11 @@ import { useCallback, useMemo } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import {
   DEFAULT_TABLE_CAPACITY,
+  MAX_CANVAS_SIZE,
+  MAX_VENUE_ELEMENT_HEIGHT,
+  MAX_VENUE_ELEMENT_WIDTH,
+  MIN_VENUE_ELEMENT_HEIGHT,
+  MIN_VENUE_ELEMENT_WIDTH,
   normalizeCategory,
   normalizeTableCapacity,
   normalizeTableRotation,
@@ -398,8 +403,8 @@ export function useSeatingState() {
         ...source,
         id: uuidv4(),
         label: String(source.label ?? '場地元素') + ' 複本',
-        x: clampVenueNumber((source.x ?? 120) + 28, 0, 6000, 148),
-        y: clampVenueNumber((source.y ?? 120) + 28, 0, 6000, 148),
+        x: clampVenueNumber((source.x ?? 120) + 28, 0, MAX_CANVAS_SIZE, 148),
+        y: clampVenueNumber((source.y ?? 120) + 28, 0, MAX_CANVAS_SIZE, 148),
         locked: false,
       });
       return {
@@ -784,10 +789,10 @@ function buildVenueElement(input = {}) {
     id: input.id ?? uuidv4(),
     type,
     label: String(input.label ?? defaults.label).trim() || defaults.label,
-    x: clampVenueNumber(input.x, 0, 6000, defaults.x),
-    y: clampVenueNumber(input.y, 0, 6000, defaults.y),
-    width: clampVenueNumber(input.width, 48, 1200, defaults.width),
-    height: clampVenueNumber(input.height, 32, 800, defaults.height),
+    x: clampVenueNumber(input.x, 0, MAX_CANVAS_SIZE, defaults.x),
+    y: clampVenueNumber(input.y, 0, MAX_CANVAS_SIZE, defaults.y),
+    width: clampVenueNumber(input.width, MIN_VENUE_ELEMENT_WIDTH, MAX_VENUE_ELEMENT_WIDTH, defaults.width),
+    height: clampVenueNumber(input.height, MIN_VENUE_ELEMENT_HEIGHT, MAX_VENUE_ELEMENT_HEIGHT, defaults.height),
     rotation: Number.isFinite(rawRotation) ? ((rawRotation % 360) + 360) % 360 : 0,
     labelFontSize: normalizeVenueLabelFontSize(input.labelFontSize),
     locked: input.locked === true,

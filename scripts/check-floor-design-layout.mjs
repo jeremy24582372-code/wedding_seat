@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { defaultTablePosition } from '../src/utils/constants.js';
+import {
+  MAX_VENUE_LABEL_FONT_SIZE,
+  defaultTablePosition,
+} from '../src/utils/constants.js';
 import { buildFloorDesignLayoutModel } from '../src/utils/floorDesignLayoutModel.js';
 
 const DISTANCE_RATIO_TOLERANCE = 0.01;
@@ -151,6 +154,27 @@ function assertFrameInsidePage(model, label) {
   assert.ok(frame.y + frame.height <= page.height + 0.001, `${label} content frame height must stay inside page`);
 }
 
+function assertManualAdjustmentFrame(model, label) {
+  const frame = model.contentFrame;
+  const manualFrame = model.manualAdjustmentFrame;
+  const headerMetrics = model.headerMetrics;
+
+  assert.ok(manualFrame, `${label} must expose a manual adjustment frame`);
+  assert.ok(headerMetrics, `${label} must expose header metrics for the print-date boundary`);
+  assert.equal(manualFrame.x, frame.x, `${label} manual frame must use the content frame left edge`);
+  assert.equal(manualFrame.width, frame.width, `${label} manual frame must use the content frame width`);
+  assert.ok(manualFrame.y < frame.y, `${label} manual frame top must sit above the content frame`);
+  assert.ok(
+    manualFrame.y >= headerMetrics.metaTextBottomY + headerMetrics.manualAdjustmentClearanceMm - 0.001,
+    `${label} manual frame top must stay below the print-date row clearance`
+  );
+  assert.ok(
+    manualFrame.y + manualFrame.height <= frame.y + frame.height + 0.001,
+    `${label} manual frame bottom must not exceed the content frame bottom`
+  );
+  assert.match(model.layoutSignature, /manualFrame:[\d.,]+/);
+}
+
 function checkCanvasSizeDrivesExportFrame() {
   const fixtures = [
     { width: 1850, height: 2400 },
@@ -175,6 +199,7 @@ function checkCanvasSizeDrivesExportFrame() {
     assert.equal(model.sourceCanvas.height, height, `${label} source canvas height must sync`);
     assertPageMatchesCanvas(model.page, width, height, label);
     assertFrameInsidePage(model, label);
+    assertManualAdjustmentFrame(model, label);
     assert.match(model.layoutSignature, new RegExp(`canvas:${width}x${height}`));
     assert.match(model.layoutSignature, /page:[\d.]+x[\d.]+:(portrait|landscape)/);
     assert.match(model.baseLayoutSignature, new RegExp(`canvas:${width}x${height}`));
@@ -274,7 +299,7 @@ function checkStoredPositionsRemainSourceOfTruth() {
   assertAllPairScaleFactorsMatch(model, 'stored position model');
   assertAllPairVectorsUseUniformTransform(model, 'stored position model');
   assertTablesInsideContentFrame(model);
-  assert.match(model.layoutSignature, /floor-design-layout-v11/);
+  assert.match(model.layoutSignature, /floor-design-layout-v12/);
   assert.match(model.layoutSignature, /mode:source-position/);
   assert.match(model.layoutSignature, /t10@round@stored/);
 }
@@ -790,8 +815,8 @@ function checkVenueObjectSizingFontAndEditedTableGeometryExport() {
       'custom-edited': { x: 780, y: 940 },
     },
     venueElements: [
-      { id: 'entry', type: 'rectangle', label: '入口', x: 360, y: 360, width: 320, height: 140, labelFontSize: 28, rotation: 35 },
-      { id: 'stage-label', type: 'rectangle', label: '舞台', x: 340, y: 90, width: 980, height: 72, labelFontSize: 24 },
+      { id: 'entry', type: 'rectangle', label: '入口', x: 360, y: 360, width: 320, height: 140, labelFontSize: MAX_VENUE_LABEL_FONT_SIZE, rotation: 35 },
+      { id: 'stage-label', type: 'rectangle', label: '舞台', x: 180, y: 90, width: 1500, height: 72, labelFontSize: 24 },
       { id: 'small-label', type: 'pillar', label: '小字', x: 1080, y: 980, width: 92, height: 92, labelFontSize: 10 },
     ],
     unassignedGuestIds: [],
@@ -805,9 +830,13 @@ function checkVenueObjectSizingFontAndEditedTableGeometryExport() {
 
   assert.equal(entry.sourceBox.width, 320, 'Resized venue object width must remain in export source box');
   assert.equal(entry.sourceBox.height, 140, 'Resized venue object height must remain in export source box');
-  assert.equal(entry.labelFontSize, 28, 'Venue label font size must be carried into the export model');
+  assert.equal(entry.labelFontSize, MAX_VENUE_LABEL_FONT_SIZE, 'Venue label font size must carry the larger max into the export model');
+  assert.ok(
+    entry.labelFontSize > (26.4 * 96 / 72),
+    'Venue label font size max must be larger than the wedding floor chart title reference'
+  );
   assert.equal(stage.label, '舞台', 'User-created venue object labeled 舞台 must remain in the export model');
-  assert.equal(stage.sourceBox.width, 980, 'Stage-labeled venue object width must export from the canvas state');
+  assert.equal(stage.sourceBox.width, 1500, 'Stage-labeled venue object width above the old 1200 cap must export from the canvas state');
   assert.ok(
     entry.printLabelFontSize > smallLabel.printLabelFontSize,
     'Larger venue label font size must produce a larger print font size'
@@ -932,6 +961,46 @@ function checkAlignedTableOverridesAffectOnlyExportPrintPositions() {
   assert.equal(sourcePosition.tableOverrideSignature, 'none');
   assert.match(sourcePosition.layoutSignature, /tableOverrides:none/);
 }
+function checkManualAdjustmentsCanReachPrintDateBoundary() {
+  const state = {
+    guests: [makeGuest('g-manual', '上移賓客', '新郎親友', 't1')],
+    tables: [makeTable('t1', '2桌', ['g-manual'])],
+    tablePositions: {
+      t1: { x: 760, y: 920 },
+    },
+    venueElements: [
+      { id: 'entrance-sign', type: 'rectangle', label: '入口', x: 420, y: 420, width: 180, height: 72, labelFontSize: 24 },
+    ],
+    unassignedGuestIds: [],
+    partyRows: [],
+  };
+  const base = buildFloorDesignLayoutModel(state);
+  const manualFrame = base.manualAdjustmentFrame;
+  const target = {
+    x: manualFrame.x + 2,
+    y: manualFrame.y,
+  };
+  const adjusted = buildFloorDesignLayoutModel(state, {
+    labelOverrides: {
+      'g-manual': target,
+    },
+    venueElementOverrides: {
+      'entrance-sign': target,
+    },
+  });
+  const label = adjusted.tables[0].seatLabels.find(item => item.guestId === 'g-manual');
+  const venue = adjusted.venueElements.find(item => item.id === 'entrance-sign');
+
+  assertManualAdjustmentFrame(base, 'manual adjustment fixture');
+  assert.ok(base.tables[0].seatLabels.every(item => item.labelBox.y >= base.contentFrame.y - 0.001));
+  assertAlmostEqual(label.labelBox.y, target.y, 'Manual label override must be allowed above the content frame');
+  assertAlmostEqual(venue.printBox.y, target.y, 'Manual venue override must be allowed above the content frame');
+  assert.ok(label.labelBox.y < adjusted.contentFrame.y, 'Manual label override should sit in the header-adjacent area');
+  assert.ok(venue.printBox.y < adjusted.contentFrame.y, 'Manual venue override should sit in the header-adjacent area');
+  assert.match(adjusted.layoutSignature, /labelOverrides:g-manual:/);
+  assert.match(adjusted.layoutSignature, /venueOverrides:entrance-sign:/);
+}
+
 function checkEmptyStateDoesNotCrash() {
   const model = buildFloorDesignLayoutModel({
     guests: [],
@@ -962,6 +1031,7 @@ checkVenueElementsStayCanvasAnchoredDuringAlignedSpacing();
 checkVenueObjectSizingFontAndEditedTableGeometryExport();
 checkTableTypesProduceDistinctGeometry();
 checkAlignedTableOverridesAffectOnlyExportPrintPositions();
+checkManualAdjustmentsCanReachPrintDateBoundary();
 checkEmptyStateDoesNotCrash();
 
 console.log('Floor design source-position layout checks passed');

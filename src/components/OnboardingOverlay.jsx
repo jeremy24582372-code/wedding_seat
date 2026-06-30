@@ -385,14 +385,7 @@ export default function OnboardingOverlay({
 
   return (
     <div className="onboarding-overlay onboarding-overlay--spotlight" aria-live="polite">
-      {targetRect ? (
-        <>
-          {maskStyles(targetRect).map((style, index) => (
-            <div key={index} className="onboarding-overlay__mask" style={style} aria-hidden="true" />
-          ))}
-          <div className="onboarding-overlay__spotlight" style={rectStyle(targetRect)} aria-hidden="true" />
-        </>
-      ) : null}
+      {targetRect ? <div className="onboarding-overlay__spotlight" style={rectStyle(targetRect)} aria-hidden="true" /> : null}
       <section
         className="onboarding-overlay__tour-card"
         style={cardPosition ?? undefined}
@@ -451,19 +444,6 @@ function buildSpotlightRect(rect) {
   };
 }
 
-function maskStyles(rect) {
-  const viewportWidth = window.innerWidth;
-  const viewportHeight = window.innerHeight;
-  const bottomTop = rect.top + rect.height;
-  const rightLeft = rect.left + rect.width;
-
-  return [
-    { left: '0px', top: '0px', width: '100vw', height: `${Math.max(0, rect.top)}px` },
-    { left: '0px', top: `${bottomTop}px`, width: '100vw', height: `${Math.max(0, viewportHeight - bottomTop)}px` },
-    { left: '0px', top: `${rect.top}px`, width: `${Math.max(0, rect.left)}px`, height: `${Math.max(0, rect.height)}px` },
-    { left: `${rightLeft}px`, top: `${rect.top}px`, width: `${Math.max(0, viewportWidth - rightLeft)}px`, height: `${Math.max(0, rect.height)}px` },
-  ].filter(style => Number.parseFloat(style.width) > 0 && Number.parseFloat(style.height) > 0);
-}
 
 function rectStyle(rect) {
   return {

@@ -97,13 +97,13 @@ export default function FloorDesignExportModal({
   const helperText = useMemo(() => {
     if (!preview) {
       return draftSettings.layoutMode === LAYOUT_MODE_ALIGNED_GRID
-        ? '依據設定調整會重新整理輸出桌距，產生預覽後可拖曳桌子微調；不會修改互動畫布位置。'
-        : '保留原有桌距會依互動畫布比例輸出；間距設定只作為匯出風險門檻。';
+        ? '依據設定調整會重新整理輸出桌距；姓名與場地物件可拖到列印日期下方約 2mm，桌子仍限制在內容區。'
+        : '保留原有桌距會依互動畫布比例輸出；姓名與場地物件可拖到列印日期下方約 2mm。';
     }
     if (isStale) return '預覽設定已變更，請重新產生預覽；下載與列印會等到預覽更新後才開放。';
     return preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID
-      ? '目前預覽已依據設定調整桌距；可拖曳桌子微調匯出位置，互動畫布不會被修改。'
-      : '目前預覽已保留原有桌距；間距設定作為警示門檻，不會重新排列桌位。';
+      ? '目前預覽已依據設定調整桌距；姓名與場地物件可上移到列印日期下方約 2mm，桌子仍限制在內容區。'
+      : '目前預覽已保留原有桌距；姓名與場地物件可上移到列印日期下方約 2mm，間距設定作為警示門檻。';
   }, [draftSettings.layoutMode, isStale, preview]);
 
   const buildFloorDesignOptions = (settings, overrides = {}) => ({
@@ -353,7 +353,7 @@ export default function FloorDesignExportModal({
           y: point.y - activeDrag.offsetY,
         },
         label?.labelBox,
-        preview.artifact.layoutModel?.contentFrame
+        getManualAdjustmentFrame(preview.artifact.layoutModel)
       );
       applyLabelOverrides({
         ...labelOverrides,
@@ -367,7 +367,7 @@ export default function FloorDesignExportModal({
           y: point.y - activeDrag.offsetY,
         },
         venueBox,
-        preview.artifact.layoutModel?.contentFrame
+        getManualAdjustmentFrame(preview.artifact.layoutModel)
       );
       applyVenueOverrides({
         ...venueOverrides,
@@ -533,7 +533,7 @@ export default function FloorDesignExportModal({
               <div className="floor-export-modal__manual-adjust" aria-label="版面位置微調">
                 <div className="floor-export-modal__manual-adjust-section">
                   <strong>姓名位置微調</strong>
-                  <span>直接拖曳預覽圖上的姓名框，匯出會使用調整後的位置。</span>
+                  <span>直接拖曳預覽圖上的姓名框，可移到列印日期下方約 2mm；匯出會使用調整後的位置。</span>
                   <small>已手動調整 {labelOverrideCount} 個姓名</small>
                   <button
                     className="btn btn-ghost"
@@ -548,7 +548,7 @@ export default function FloorDesignExportModal({
                 {preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID && (
                   <div className="floor-export-modal__manual-adjust-section">
                     <strong>桌子位置微調</strong>
-                    <span>直接拖曳預覽圖上的桌子，匯出會使用調整後的位置。</span>
+                    <span>直接拖曳預覽圖上的桌子；桌子仍限制在內容區內，匯出會使用調整後的位置。</span>
                     <small>已手動調整 {tableOverrideCount} 張桌子</small>
                     <button
                       className="btn btn-ghost"
@@ -563,7 +563,7 @@ export default function FloorDesignExportModal({
 
                 <div className="floor-export-modal__manual-adjust-section">
                   <strong>場地物件位置微調</strong>
-                  <span>直接拖曳預覽圖上的場地物件（灰色區塊），匯出會使用調整後的位置。</span>
+                  <span>直接拖曳預覽圖上的場地物件（灰色區塊），可移到列印日期下方約 2mm；匯出會使用調整後的位置。</span>
                   <small>已手動調整 {venueOverrideCount} 個物件</small>
                   <button
                     className="btn btn-ghost"
@@ -660,8 +660,8 @@ export default function FloorDesignExportModal({
                 <div className="floor-export-modal__preview-toolbar">
                   <p className="floor-export-modal__preview-hint">
                     {preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID
-                      ? '姓名、桌子與場地物件可拖曳：在預覽圖上微調位置，匯出會套用調整後的位置。'
-                      : '姓名與場地物件可拖曳：保留原有桌距時，桌子位置沿用互動畫布比例。'}
+                      ? '姓名與場地物件可拖到列印日期下方約 2mm；桌子可拖曳但仍限制在內容區，匯出會套用調整後的位置。'
+                      : '姓名與場地物件可拖到列印日期下方約 2mm；保留原有桌距時，桌子位置沿用互動畫布比例。'}
                   </p>
                   <div className="floor-export-modal__zoom-controls" aria-label="預覽圖縮放控制">
                     <button
@@ -721,6 +721,10 @@ export default function FloorDesignExportModal({
       </div>
     </div>
   );
+}
+
+function getManualAdjustmentFrame(layoutModel) {
+  return layoutModel?.manualAdjustmentFrame ?? layoutModel?.contentFrame;
 }
 
 function findSeatLabel(layoutModel, guestId) {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { MAX_VENUE_LABEL_FONT_SIZE } from '../src/utils/constants.js';
 import { buildFloorDesignSvgExport } from '../src/utils/floorDesignImageExport.js';
 import { buildWeddingFloorPrintHTML } from '../src/utils/floorPrintHTMLBuilder.js';
 
@@ -136,6 +137,10 @@ function assertAspectRatio(actualWidth, actualHeight, expectedWidth, expectedHei
     Math.abs(actualWidth / actualHeight - expectedWidth / expectedHeight) <= 0.00002,
     `${label} aspect ratio must match canvas`
   );
+}
+
+function formatSvgNumber(value) {
+  return Number(value ?? 0).toFixed(3).replace(/\.?0+$/u, '');
 }
 
 function parsePathNumbers(svg, className, guestId) {
@@ -612,8 +617,8 @@ function checkVenueElementsAndTableTypesInVisualSvgExport() {
       custom: { x: 760, y: 940 },
     },
     venueElements: [
-      { id: 'entry', type: 'rectangle', label: '入口', x: 360, y: 360, width: 240, height: 110, labelFontSize: 28, rotation: 35 },
-      { id: 'stage-label', type: 'rectangle', label: '舞台', x: 340, y: 90, width: 980, height: 72, labelFontSize: 24 },
+      { id: 'entry', type: 'rectangle', label: '入口', x: 360, y: 360, width: 240, height: 110, labelFontSize: MAX_VENUE_LABEL_FONT_SIZE, rotation: 35 },
+      { id: 'stage-label', type: 'rectangle', label: '舞台', x: 180, y: 90, width: 1500, height: 72, labelFontSize: 24 },
       { id: 'pillar-a', type: 'pillar', label: '圓柱', x: 1120, y: 820, width: 96, height: 96, labelFontSize: 10 },
     ],
     unassignedGuestIds: [],
@@ -635,17 +640,18 @@ function checkVenueElementsAndTableTypesInVisualSvgExport() {
   assert.match(svg, /class="wfp-design-venue-element wfp-design-venue-element--rectangle"/);
   assert.match(svg, /class="wfp-design-venue-element wfp-design-venue-element--pillar"/);
   assert.match(svg, /data-venue-id="entry"/);
-  assert.match(svg, /data-venue-id="stage-label"[\s\S]*?>舞台<\/text>/);
+  assert.match(svg, /data-venue-id="stage-label"[\s\S]*?data-source-width="1500"[\s\S]*?>舞台<\/text>/);
   assert.match(svg, /data-source-x="360"/);
   assert.match(svg, /data-source-width="240"/);
   assert.match(svg, /data-source-height="110"/);
-  assert.match(svg, /data-label-font-size="28"/);
+  assert.match(svg, new RegExp(`data-label-font-size="${MAX_VENUE_LABEL_FONT_SIZE}"`));
   assert.match(svg, /data-venue-id="entry"[\s\S]*?transform="rotate\(35 /);
   assert.match(svg, /--wfp-venue-label-font-size:2\.\d+px/);
   assert.match(svg, />入口<\/text>/);
   assert.equal(layoutModel.venueElements.find(element => element.id === 'entry').sourceBox.width, 240);
   assert.equal(layoutModel.venueElements.find(element => element.id === 'entry').sourceBox.height, 110);
-  assert.equal(layoutModel.venueElements.find(element => element.id === 'entry').labelFontSize, 28);
+  assert.equal(layoutModel.venueElements.find(element => element.id === 'entry').labelFontSize, MAX_VENUE_LABEL_FONT_SIZE);
+  assert.equal(layoutModel.venueElements.find(element => element.id === 'stage-label').sourceBox.width, 1500);
   assert.match(svg, /data-table-id="long"[\s\S]*?data-table-type="long"[\s\S]*?data-table-rotation="90"[\s\S]*?<rect class="wfp-design-table-center"[^>]*transform="rotate\(90 /);
   assert.match(svg, /data-table-id="square"[\s\S]*?data-table-type="square"[\s\S]*?<rect class="wfp-design-table-center"/);
   assert.match(svg, /data-table-id="oval"[\s\S]*?data-table-type="oval"[\s\S]*?data-table-rotation="45"[\s\S]*?<ellipse class="wfp-design-table-center"[^>]*transform="rotate\(45 /);
@@ -654,6 +660,67 @@ function checkVenueElementsAndTableTypesInVisualSvgExport() {
   assert.equal(countMatches(svg, /data-table-type="square"/g), 1);
   assert.equal(countMatches(svg, /data-table-type="oval"/g), 1);
   assert.equal(countMatches(svg, /data-table-type="custom"/g), 1);
+}
+
+function checkManualPreviewAdjustmentsUseHeaderBoundary() {
+  const state = {
+    guests: [guest('g-manual', '上移賓客', '新郎親友', 't1')],
+    tables: [table('t1', '2桌', ['g-manual'])],
+    tablePositions: {
+      t1: { x: 760, y: 920 },
+    },
+    venueElements: [
+      { id: 'entrance-sign', type: 'rectangle', label: '入口', x: 420, y: 420, width: 180, height: 72, labelFontSize: 24 },
+    ],
+    unassignedGuestIds: [],
+    partyRows: [],
+    guestGroups: [],
+    seatingRules: {},
+    lockedAssignments: {},
+  };
+  const baseArtifact = buildFloorDesignSvgExport(state, { date: new Date(2026, 5, 15) });
+  const target = {
+    x: baseArtifact.layoutModel.manualAdjustmentFrame.x + 2,
+    y: baseArtifact.layoutModel.manualAdjustmentFrame.y,
+  };
+  const options = {
+    date: new Date(2026, 5, 15),
+    floorDesign: {
+      labelOverrides: {
+        'g-manual': target,
+      },
+      venueElementOverrides: {
+        'entrance-sign': target,
+      },
+    },
+  };
+  const artifact = buildFloorDesignSvgExport(state, options);
+  const pdfHtml = buildWeddingFloorPrintHTML(state, options);
+  const label = artifact.layoutModel.tables[0].seatLabels.find(item => item.guestId === 'g-manual');
+  const venue = artifact.layoutModel.venueElements.find(item => item.id === 'entrance-sign');
+  const targetY = formatSvgNumber(target.y);
+
+  assertAlmostEqual(label.labelBox.y, target.y, 'SVG artifact label override must keep the header-adjacent top edge');
+  assertAlmostEqual(venue.printBox.y, target.y, 'SVG artifact venue override must keep the header-adjacent top edge');
+  assert.ok(label.labelBox.y < artifact.layoutModel.contentFrame.y, 'Label override must be above the content frame');
+  assert.ok(venue.printBox.y < artifact.layoutModel.contentFrame.y, 'Venue override must be above the content frame');
+  assert.match(artifact.layoutSignature, /manualFrame:[\d.,]+/);
+  assert.match(
+    artifact.svg,
+    new RegExp(`data-guest-id="g-manual"[\\s\\S]*?<rect class="wfp-design-label-box"[\\s\\S]*?y="${escapeRegExp(targetY)}"`),
+    'SVG must render the manual label at the header-adjacent Y coordinate'
+  );
+  assert.match(
+    artifact.svg,
+    new RegExp(`data-venue-id="entrance-sign"[\\s\\S]*?<rect class="wfp-design-venue-shape"[\\s\\S]*?y="${escapeRegExp(targetY)}"`),
+    'SVG must render the manual venue object at the header-adjacent Y coordinate'
+  );
+  assert.ok(
+    pdfHtml.includes(`data-layout-signature="${artifact.layoutSignature}"`),
+    'PDF HTML must embed the same manual-adjusted design SVG signature as the SVG artifact'
+  );
+  assert.equal(artifact.rasterSize.width, artifact.layoutModel.sourceCanvas.width);
+  assert.equal(artifact.rasterSize.height, artifact.layoutModel.sourceCanvas.height);
 }
 
 function checkWarningGeometryParityAndExportGuard() {
@@ -741,6 +808,7 @@ checkPromptExportRemoved();
 checkCustomCoupleNamesPropagate();
 checkDynamicExportSpacingContract();
 checkVenueElementsAndTableTypesInVisualSvgExport();
+checkManualPreviewAdjustmentsUseHeaderBoundary();
 checkWarningGeometryParityAndExportGuard();
 
 console.log('Floor design image export checks passed');

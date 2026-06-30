@@ -200,6 +200,11 @@ export const DEFAULT_CANVAS_HEIGHT = 2400;
 export const MIN_CANVAS_SIZE = 800;
 export const MAX_CANVAS_SIZE = 6000;
 
+export const MIN_VENUE_ELEMENT_WIDTH = 48;
+export const MIN_VENUE_ELEMENT_HEIGHT = 32;
+export const MAX_VENUE_ELEMENT_WIDTH = MAX_CANVAS_SIZE;
+export const MAX_VENUE_ELEMENT_HEIGHT = MAX_CANVAS_SIZE;
+
 // Backward-compatible aliases — existing code imports these.
 // New code should read dynamic values from floorPlanSettings instead.
 export const CANVAS_WIDTH  = DEFAULT_CANVAS_WIDTH;
@@ -207,7 +212,7 @@ export const CANVAS_HEIGHT = DEFAULT_CANVAS_HEIGHT;
 
 export const MIN_VENUE_LABEL_FONT_SIZE = 10;
 export const DEFAULT_VENUE_LABEL_FONT_SIZE = 14;
-export const MAX_VENUE_LABEL_FONT_SIZE = 28;
+export const MAX_VENUE_LABEL_FONT_SIZE = 36;
 
 export function normalizeVenueLabelFontSize(value, fallback = DEFAULT_VENUE_LABEL_FONT_SIZE) {
   const fallbackValue = Math.min(

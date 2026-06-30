@@ -564,7 +564,7 @@ function renderStyles() {
         stroke-dasharray: 0.9 0.75;
       }
       .wfp-design-venue-label {
-        fill: var(--wfp-muted-ink);
+        fill: var(--wfp-brown-ink);
         font-family: var(--wfp-font-zh);
         font-size: var(--wfp-venue-label-font-size, 2.8px);
         font-weight: 700;

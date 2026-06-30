@@ -42,7 +42,7 @@ export const FLOOR_DESIGN_SOURCE_TABLE_GEOMETRY = {
   seatRadius: 26,
 };
 
-const SIGNATURE_VERSION = 'floor-design-layout-v11';
+const SIGNATURE_VERSION = 'floor-design-layout-v12';
 const MIN_FIT_EXTENT = 1;
 const DEFAULT_MIN_TABLE_GAP_MM = 4;
 const DEFAULT_GUEST_NAME_FONT_SCALE = 1;
@@ -50,6 +50,9 @@ const MIN_GUEST_NAME_FONT_SCALE = 0.7;
 const MAX_GUEST_NAME_FONT_SCALE = 1.8;
 const AXIS_LANE_EPSILON_MM = 0.5;
 const CENTER_AISLE_EXTRA_GAP_MM = 8;
+const HEADER_META_FONT_SIZE_MM = 4.6;
+const HEADER_META_DESCENT_RATIO = 0.34;
+const MANUAL_ADJUSTMENT_META_CLEARANCE_MM = 2;
 const LAYOUT_MODE_SOURCE_POSITION = 'source-position';
 const LAYOUT_MODE_ALIGNED_GRID = 'aligned-grid';
 
@@ -118,6 +121,53 @@ export function resolveFloorDesignContentFrame(page = FLOOR_DESIGN_PAGE) {
       ),
     },
     FLOOR_DESIGN_CONTENT_FRAME
+  );
+}
+
+function pageScale(page = FLOOR_DESIGN_PAGE) {
+  const widthScale = normalizePositiveNumber(page.width, FLOOR_DESIGN_PAGE.width) / FLOOR_DESIGN_PAGE.width;
+  const heightScale = normalizePositiveNumber(page.height, FLOOR_DESIGN_PAGE.height) / FLOOR_DESIGN_PAGE.height;
+  return normalizePositiveNumber(Math.min(widthScale, heightScale), 1);
+}
+
+export function resolveFloorDesignHeaderMetrics(page = FLOOR_DESIGN_PAGE, contentFrame = FLOOR_DESIGN_CONTENT_FRAME) {
+  const normalizedFrame = normalizeFrame(contentFrame);
+  const scale = pageScale(page);
+  const headerBottom = normalizedFrame.y;
+  const coupleY = Math.max(12 * scale, headerBottom * 0.36);
+  const ruleY = Math.max(coupleY + 5.4 * scale, headerBottom * 0.47);
+  const titleY = Math.max(ruleY + 8.2 * scale, headerBottom * 0.64);
+  const metaY = Math.min(headerBottom - 4.2 * scale, Math.max(titleY + 7.2 * scale, headerBottom * 0.79));
+  const metaTextBottomY = metaY + HEADER_META_FONT_SIZE_MM * scale * HEADER_META_DESCENT_RATIO;
+
+  return {
+    scale: round(scale, 6),
+    coupleY: round(coupleY),
+    ruleY: round(ruleY),
+    titleY: round(titleY),
+    metaY: round(metaY),
+    metaTextBottomY: round(metaTextBottomY),
+    manualAdjustmentClearanceMm: MANUAL_ADJUSTMENT_META_CLEARANCE_MM,
+  };
+}
+
+export function resolveFloorDesignManualAdjustmentFrame(page = FLOOR_DESIGN_PAGE, contentFrame = FLOOR_DESIGN_CONTENT_FRAME) {
+  const normalizedFrame = normalizeFrame(contentFrame);
+  const headerMetrics = resolveFloorDesignHeaderMetrics(page, normalizedFrame);
+  const frameBottom = normalizedFrame.y + normalizedFrame.height;
+  const topY = Math.min(
+    normalizedFrame.y,
+    Math.max(0, headerMetrics.metaTextBottomY + MANUAL_ADJUSTMENT_META_CLEARANCE_MM)
+  );
+
+  return normalizeFrame(
+    {
+      x: normalizedFrame.x,
+      y: round(topY),
+      width: normalizedFrame.width,
+      height: Math.max(FLOOR_DESIGN_MIN_CONTENT_EDGE_MM, round(frameBottom - topY)),
+    },
+    normalizedFrame
   );
 }
 
@@ -258,7 +308,7 @@ function resolveVenueElementEntries(state) {
     .filter(Boolean);
 }
 
-function buildVenueElementLayouts(entries, transform, overrides = {}) {
+function buildVenueElementLayouts(entries, transform, overrides = {}, manualAdjustmentFrame = FLOOR_DESIGN_CONTENT_FRAME) {
   return entries.map(element => {
     const sourceBox = {
       x: round(element.x),
@@ -269,14 +319,18 @@ function buildVenueElementLayouts(entries, transform, overrides = {}) {
       centerY: round(element.y + element.height / 2),
     };
 
-    // Use manual override point if available, otherwise transform original source point
-    const override = overrides[element.id];
-    const printTopLeft = override
-      ? { x: override.x, y: override.y }
-      : transformPoint({ x: element.x, y: element.y }, transform);
-
     const printWidth = round(element.width * transform.scalePxToMm);
     const printHeight = round(element.height * transform.scalePxToMm);
+
+    // Use manual override point if available, otherwise transform original source point.
+    const override = overrides[element.id];
+    const printTopLeft = override
+      ? clampBoxTopLeftToFrame(
+        { x: override.x, y: override.y },
+        { width: printWidth, height: printHeight },
+        manualAdjustmentFrame
+      )
+      : transformPoint({ x: element.x, y: element.y }, transform);
     const printCenter = {
       x: printTopLeft.x + printWidth / 2,
       y: printTopLeft.y + printHeight / 2,
@@ -290,17 +344,32 @@ function buildVenueElementLayouts(entries, transform, overrides = {}) {
       centerY: round(printCenter.y),
     };
 
+    const printLabelFontSize = computeVenuePrintFontSize(element.labelFontSize);
+
     return {
       id: element.id,
       type: element.type,
       label: element.label,
       rotation: element.rotation,
       labelFontSize: element.labelFontSize,
-      printLabelFontSize: round(element.labelFontSize * transform.scalePxToMm),
+      printLabelFontSize: round(printLabelFontSize),
       sourceBox,
       printBox,
     };
   });
+}
+
+function computeVenuePrintFontSize(canvasFontSize) {
+  // Table label print size is fixed at 3.2mm.
+  // The visual reference size of a table label on the canvas is approx 16px.
+  // We compute the ratio to map venue canvas font size to a visually proportionate print size.
+  const TABLE_LABEL_CANVAS_REF_SIZE = 16;
+  const TABLE_LABEL_PRINT_SIZE = 3.2;
+  const scaleRatio = TABLE_LABEL_PRINT_SIZE / TABLE_LABEL_CANVAS_REF_SIZE;
+  
+  const rawSize = (Number(canvasFontSize) || 14) * scaleRatio;
+  // Clamp to reasonable print sizes [1.5mm, 12mm]
+  return Math.min(12, Math.max(1.5, rawSize));
 }
 
 function buildVenueElementSignature(venueElements = []) {
@@ -1081,6 +1150,13 @@ function clampLabelBoxToFrame(labelBox, frame) {
   };
 }
 
+function clampBoxTopLeftToFrame(point, size, frame) {
+  return {
+    x: round(clamp(point.x, frame.x, frame.x + frame.width - size.width)),
+    y: round(clamp(point.y, frame.y, frame.y + frame.height - size.height)),
+  };
+}
+
 function nearestPointOnBox(point, box) {
   return {
     x: clamp(point.x, box.x, box.x + box.width),
@@ -1310,7 +1386,8 @@ function buildSeatLabels(
   hasExplicitMainTable,
   guestNameFontScale,
   compact = false,
-  labelOverrides = {}
+  labelOverrides = {},
+  manualAdjustmentFrame = contentFrame
 ) {
   const tableKind = isMainTableLabel(table.label, hasExplicitMainTable) ? 'main' : 'regular';
   const gap = tableKind === 'main' ? 1.4 : 1.2;
@@ -1333,7 +1410,7 @@ function buildSeatLabels(
         : labelBoxForSector(seatDot.printPoint, textFit, sector, gap, seatDot.dotRadius);
       const labelBox = clampLabelBoxToFrame(
         rawLabelBox,
-        contentFrame
+        manualPosition ? manualAdjustmentFrame : contentFrame
       );
       const cornerRadius = labelBoxCornerRadius(labelBox);
       const distance = distanceMetrics(
@@ -1389,7 +1466,8 @@ function buildCompactAwareSeatLabels(
   contentFrame,
   hasExplicitMainTable,
   guestNameFontScale,
-  labelOverrides = {}
+  labelOverrides = {},
+  manualAdjustmentFrame = contentFrame
 ) {
   const labels = buildSeatLabels(
     table,
@@ -1398,7 +1476,8 @@ function buildCompactAwareSeatLabels(
     hasExplicitMainTable,
     guestNameFontScale,
     false,
-    labelOverrides
+    labelOverrides,
+    manualAdjustmentFrame
   );
   const hasCollision = labels.some((label, index) =>
     labels.some((other, otherIndex) =>
@@ -1414,7 +1493,8 @@ function buildCompactAwareSeatLabels(
       hasExplicitMainTable,
       guestNameFontScale,
       true,
-      labelOverrides
+      labelOverrides,
+      manualAdjustmentFrame
     )
     : labels;
 }
@@ -1483,6 +1563,7 @@ function buildLayoutSignature({
   tableOverrideSignature = 'none',
   tables,
   venueElements = [],
+  manualAdjustmentFrame,
 }) {
   const tableSignature = tables
     .map(table => [
@@ -1504,6 +1585,7 @@ function buildLayoutSignature({
     `canvas:${sourceCanvas.width}x${sourceCanvas.height}`,
     `page:${page.width}x${page.height}:${page.orientation}`,
     `frame:${contentFrame.x},${contentFrame.y},${contentFrame.width},${contentFrame.height}`,
+    `manualFrame:${manualAdjustmentFrame.x},${manualAdjustmentFrame.y},${manualAdjustmentFrame.width},${manualAdjustmentFrame.height}`,
     `scale:${positionTransform.scalePxToMm}`,
     `gapX:${positionTransform.minHorizontalTableGapMm}`,
     `gapY:${positionTransform.minVerticalTableGapMm}`,
@@ -1566,6 +1648,8 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
   const contentFrame = options.contentFrame
     ? normalizeFrame(options.contentFrame, resolveFloorDesignContentFrame(page))
     : resolveFloorDesignContentFrame(page);
+  const headerMetrics = resolveFloorDesignHeaderMetrics(page, contentFrame);
+  const manualAdjustmentFrame = resolveFloorDesignManualAdjustmentFrame(page, contentFrame);
   const tableEntries = resolveTableEntries(state, tableGeometry);
   const venueEntries = resolveVenueElementEntries(state);
   const sourceCenters = tableEntries.map(table => table.sourceCenter);
@@ -1605,7 +1689,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     );
   const printCenters = spacingSolution.centers;
   const hasExplicitMainTable = tableEntries.some(table => isExplicitMainTableLabel(table.label));
-  const venueElements = buildVenueElementLayouts(venueEntries, transform, venueElementOverrides);
+  const venueElements = buildVenueElementLayouts(venueEntries, transform, venueElementOverrides, manualAdjustmentFrame);
   const resolvedPrintCenters = tableEntries.map((table, index) => {
     const override = tableOverrides[table.id];
     if (!override) return printCenters[index];
@@ -1634,7 +1718,8 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
       contentFrame,
       hasExplicitMainTable,
       guestNameFontScale,
-      labelOverrides
+      labelOverrides,
+      manualAdjustmentFrame
     );
 
     return {
@@ -1693,6 +1778,8 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     page,
     sourceCanvas,
     contentFrame,
+    manualAdjustmentFrame,
+    headerMetrics,
     sourceCenterBoundingBox,
     sourceBoundingBox,
     layoutMode,
