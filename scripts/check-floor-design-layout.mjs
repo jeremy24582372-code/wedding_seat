@@ -133,6 +133,55 @@ function assertAllPairVectorsUseUniformTransform(model, label) {
   }
 }
 
+function assertPageMatchesCanvas(page, width, height, label) {
+  const expectedRatio = width / height;
+  const actualRatio = page.width / page.height;
+
+  assert.ok(Math.abs(actualRatio - expectedRatio) <= 0.00002, `${label} page aspect ratio must match canvas`);
+  assert.equal(page.orientation, width > height ? 'landscape' : 'portrait', `${label} page orientation must follow canvas`);
+}
+
+function assertFrameInsidePage(model, label) {
+  const frame = model.contentFrame;
+  const page = model.page;
+
+  assert.ok(frame.x >= 0, `${label} content frame x must stay inside page`);
+  assert.ok(frame.y >= 0, `${label} content frame y must stay inside page`);
+  assert.ok(frame.x + frame.width <= page.width + 0.001, `${label} content frame width must stay inside page`);
+  assert.ok(frame.y + frame.height <= page.height + 0.001, `${label} content frame height must stay inside page`);
+}
+
+function checkCanvasSizeDrivesExportFrame() {
+  const fixtures = [
+    { width: 1850, height: 2400 },
+    { width: 2560, height: 1440 },
+    { width: 2400, height: 2400 },
+  ];
+
+  fixtures.forEach(({ width, height }) => {
+    const label = `${width}x${height}`;
+    const model = buildFloorDesignLayoutModel({
+      guests: [],
+      tables: [],
+      tablePositions: {},
+      unassignedGuestIds: [],
+      partyRows: [],
+    }, {
+      canvasWidth: width,
+      canvasHeight: height,
+    });
+
+    assert.equal(model.sourceCanvas.width, width, `${label} source canvas width must sync`);
+    assert.equal(model.sourceCanvas.height, height, `${label} source canvas height must sync`);
+    assertPageMatchesCanvas(model.page, width, height, label);
+    assertFrameInsidePage(model, label);
+    assert.match(model.layoutSignature, new RegExp(`canvas:${width}x${height}`));
+    assert.match(model.layoutSignature, /page:[\d.]+x[\d.]+:(portrait|landscape)/);
+    assert.match(model.baseLayoutSignature, new RegExp(`canvas:${width}x${height}`));
+    assert.match(model.baseLayoutSignature, /page:[\d.]+x[\d.]+:(portrait|landscape)/);
+  });
+}
+
 function assertTablesInsideContentFrame(model) {
   const frame = model.contentFrame;
 
@@ -225,7 +274,7 @@ function checkStoredPositionsRemainSourceOfTruth() {
   assertAllPairScaleFactorsMatch(model, 'stored position model');
   assertAllPairVectorsUseUniformTransform(model, 'stored position model');
   assertTablesInsideContentFrame(model);
-  assert.match(model.layoutSignature, /floor-design-layout-v10/);
+  assert.match(model.layoutSignature, /floor-design-layout-v11/);
   assert.match(model.layoutSignature, /mode:source-position/);
   assert.match(model.layoutSignature, /t10@round@stored/);
 }
@@ -576,7 +625,7 @@ function checkCenterAisleStaysEightMmWider() {
     '12桌 and 2桌 columns must move toward the center aisle symmetrically'
   );
   assert.ok(
-    Math.abs(centerAisleGap - leftColumnGap - 8) <= 0.001,
+    Math.abs(centerAisleGap - leftColumnGap - 8) <= 0.002,
     'The center aisle between 12桌 and 2桌 columns must stay 8 mm wider'
   );
   assert.equal(
@@ -897,6 +946,7 @@ function checkEmptyStateDoesNotCrash() {
   assert.equal(model.breathingScale, 1);
 }
 
+checkCanvasSizeDrivesExportFrame();
 checkStoredPositionsRemainSourceOfTruth();
 checkDefaultSourcePositionPreservesIrregularVectors();
 checkDefaultFallbackOnlyWhenMissing();

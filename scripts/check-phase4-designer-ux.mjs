@@ -418,14 +418,15 @@ assertIncludes(donatePanelSource, [
   '關閉支持開發者',
   '不會讀取或上傳活動、賓客、桌次、座位圖或備份資料。',
   '使用手機付款可以掃描此 QR Code',
-  'Apple Pay QR Code',
+  '手機付款 QR Code',
+  '手機付款 NT$ ${selectedDonateOption.amount} 贊助 QR Code',
   'selectedDonateOption.qrCodeSrc',
   'selectedDonateOption.paymentUrl',
   'target="_blank"',
   'rel="noreferrer"',
   'jeremy24582372@gmail.com',
   '前往綠界付款',
-], 'DonatePanel must use ECPay amount assets, fixed presets, Apple Pay QR, and contact info');
+], 'DonatePanel must use ECPay amount assets, fixed presets, neutral phone-payment QR, and contact info');
 assertExcludes(donatePanelSource, [
   '自願贊助',
   '自訂金額',
@@ -476,7 +477,7 @@ assertIncludes(donatePanelCss, [
   'object-fit: contain',
   'var(--color-accent)',
   'var(--focus-ring)',
-], 'DonatePanel CSS must be component-owned, token-based, and support fixed presets plus Apple Pay QR');
+], 'DonatePanel CSS must be component-owned, token-based, and support fixed presets plus neutral phone-payment QR');
 assertExcludes(donatePanelCss, [
   '.donate-panel__field',
   'select',

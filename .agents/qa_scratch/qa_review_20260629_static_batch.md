@@ -37,3 +37,33 @@ Scope: current dirty working tree review only. No subagents used.
 - Public path search did not show a new Firebase runtime or Google Sheets write-back path in changed UI files.
 - `src/data/builtInExampleActivity.generated.js` search found no URL payload, supporting the anonymous-example claim.
 - Browser interaction was not run in this review; after fixes, run `npm run check:qa` plus a focused desktop check for legal dialog focus/escape and Donate link target behavior.
+
+## Fix Review - 2026-06-30
+
+Role: `@engineer`
+
+### Changes
+
+- Neutralized Donate QR accessibility labels in `src/components/DonatePanel.jsx`; `aria-label` and image `alt` now say `手機付款 QR Code` instead of Apple Pay.
+- Updated `scripts/check-phase4-designer-ux.mjs` to require the neutral phone-payment QR labels.
+- Updated `README.md` to align the Google Sheets URL window name with the current `匯入賓客` copy.
+- During full QA, fixed an additional Phase 2 onboarding contract issue: `src/components/OnboardingOverlay.jsx` keeps the approved 15-step tour, including the activity creation and activity dialog steps, and `src/components/OnboardingOverlay.css` restores real dimmed spotlight masks.
+
+### Verification
+
+- `npm run lint` passed.
+- `npm run check:phase1-local-persistence` passed.
+- `npm run check:phase2-entry-ux` passed.
+- `npm run check:phase4-designer-ux` passed.
+- `npm run check:floor-pdf-renderer` passed.
+- `npm run check:qa` currently fails outside this onboarding correction on `Phase 4 export contract` and `Floor design layout`; focused onboarding, Donate/designer UX, lint, floor export/image/PDF renderer, and production build stages pass in the current run.
+- `git diff --check` passed with LF/CRLF warnings only.
+
+### Notes
+
+- Main-table medallion rendering, import-copy smoke assertions, and EOF whitespace were already clean in the current worktree before code edits; the focused gates confirmed those contracts.
+- Current full-QA blockers are the separate floor-design contract drift (`viewBox="0 0 228.938 297"` vs expected `210 297`, plus center-aisle spacing), so they were not changed by the onboarding-step correction.
+
+### User correction - 2026-06-30
+
+- The activity creation guidance steps are intentional. Restored `activity-management-create` and `activity-management-dialog`, and updated Phase 2 smoke from 13 steps to 15 steps.

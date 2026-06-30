@@ -121,6 +121,22 @@ function assertAlmostEqual(actual, expected, message) {
     `${message}: expected ${expected}, got ${actual}`
   );
 }
+function parseViewBox(svg) {
+  const match = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+  assert.ok(match, 'SVG must expose a numeric viewBox');
+
+  return {
+    width: Number(match[1]),
+    height: Number(match[2]),
+  };
+}
+
+function assertAspectRatio(actualWidth, actualHeight, expectedWidth, expectedHeight, label) {
+  assert.ok(
+    Math.abs(actualWidth / actualHeight - expectedWidth / expectedHeight) <= 0.00002,
+    `${label} aspect ratio must match canvas`
+  );
+}
 
 function parsePathNumbers(svg, className, guestId) {
   const number = '(-?\\d+(?:\\.\\d+)?)';
@@ -218,11 +234,10 @@ function checkSvgExportContract() {
     layoutModel.tables.every(tableLayout => tableLayout.positionSource === 'stored'),
     'Stored tablePositions must be the SVG export source of truth'
   );
-  assert.equal(layoutModel.contentFrame.y, 68, 'Design content frame must move upward to reduce blank space below the header');
-  assert.equal(
-    layoutModel.contentFrame.y + layoutModel.contentFrame.height,
-    266,
-    'Design content frame must extend closer to the compact legend'
+  assert.equal(layoutModel.contentFrame.y, 68, 'Default portrait design content frame must retain the compact header rhythm');
+  assert.ok(
+    layoutModel.contentFrame.y + layoutModel.contentFrame.height <= layoutModel.page.height,
+    'Design content frame must stay inside the dynamic export page'
   );
   assert.equal(layoutModel.positionTransform.scaleX, layoutModel.positionTransform.scaleY);
   assert.ok(
@@ -231,7 +246,11 @@ function checkSvgExportContract() {
   );
 
   assert.match(svg, /class="wfp-design-svg"/);
-  assert.match(svg, /viewBox="0 0 210 297"/);
+  const viewBox = parseViewBox(svg);
+  assertAlmostEqual(viewBox.width, layoutModel.page.width, 'SVG viewBox width must come from the layout page');
+  assertAlmostEqual(viewBox.height, layoutModel.page.height, 'SVG viewBox height must come from the layout page');
+  assertAspectRatio(viewBox.width, viewBox.height, layoutModel.sourceCanvas.width, layoutModel.sourceCanvas.height, 'SVG viewBox');
+  assert.doesNotMatch(svg, /viewBox="0 0 210 297"/);
   assert.ok(
     svg.includes(`data-layout-signature="${layoutModel.layoutSignature}"`),
     'SVG export must embed the source-position layout signature'
@@ -242,14 +261,14 @@ function checkSvgExportContract() {
   assert.doesNotMatch(svg, /aria-label="舞台"/, 'SVG export must not render a stage accessibility label');
   assert.doesNotMatch(svg, />舞台</, 'SVG export must not render visible stage text');
   assert.doesNotMatch(svg, /主桌\s*\/\s*舞台/, 'SVG export must not include legacy stage copy');
-  assert.match(svg, /\.wfp-design-couple\s*\{[\s\S]*?font-size: 15\.6px;/, 'Couple heading must stay compact');
-  assert.match(svg, /\.wfp-design-title\s*\{[\s\S]*?font-size: 7\.52px;/, 'Chinese title must stay compact');
-  assert.match(svg, /\.wfp-design-meta\s*\{[\s\S]*?font-size: 4\.6px;/, 'Export metadata must stay compact');
+  assert.match(svg, /\.wfp-design-couple\s*\{[\s\S]*?font-size: calc\(15\.6px \* var\(--wfp-page-scale, 1\)\);/, 'Couple heading must stay compact');
+  assert.match(svg, /\.wfp-design-title\s*\{[\s\S]*?font-size: calc\(7\.52px \* var\(--wfp-page-scale, 1\)\);/, 'Chinese title must stay compact');
+  assert.match(svg, /\.wfp-design-meta\s*\{[\s\S]*?font-size: calc\(4\.6px \* var\(--wfp-page-scale, 1\)\);/, 'Export metadata must stay compact');
   assert.doesNotMatch(svg, /WEDDING SEATING CHART/, 'Removed English subtitle must not return');
   assert.doesNotMatch(svg, /wfp-design-stage/, 'SVG export must not include stage CSS selectors');
   assert.match(svg, /font-size: 3\.2px;/, 'Regular table labels must stay compact');
-  assert.match(svg, /\.wfp-design-legend-title\s*\{[\s\S]*?font-size: 5px;/, 'Legend title must stay compact');
-  assert.match(svg, /\.wfp-design-legend-text\s*\{[\s\S]*?font-size: 3\.8px;/, 'Legend item text must stay compact');
+  assert.match(svg, /\.wfp-design-legend-title\s*\{[\s\S]*?font-size: calc\(5px \* var\(--wfp-page-scale, 1\)\);/, 'Legend title must stay compact');
+  assert.match(svg, /\.wfp-design-legend-text\s*\{[\s\S]*?font-size: calc\(3\.8px \* var\(--wfp-page-scale, 1\)\);/, 'Legend item text must stay compact');
   assert.equal(
     countMatches(svg, /class="wfp-design-corner-photo\b/g),
     4,
@@ -268,7 +287,7 @@ function checkSvgExportContract() {
     );
   });
   assert.doesNotMatch(svg, /class="wfp-design-floral\b/, 'Hand-drawn SVG floral corners must not return');
-  assert.match(svg, /class="wfp-design-legend-list" data-layout="single-row" transform="translate\(25 283\)"/, 'Legend list must stay below the expanded content frame in one row');
+  assert.match(svg, /class="wfp-design-legend-list" data-layout="single-row" transform="translate\([\d.]+ [\d.]+\)"/, 'Legend list must stay below the dynamic content frame in one row');
   assert.equal(
     countMatches(svg, /class="wfp-design-legend-item(?: wfp-design-legend-item--unused)?" transform="translate\([^"]+ 0\)"/g),
     artifact.legendItems.length,
@@ -351,6 +370,53 @@ function checkSvgExportContract() {
   return artifact;
 }
 
+function checkCanvasSizeSyncedArtifacts() {
+  const fixtures = [
+    { width: 1850, height: 2400 },
+    { width: 2560, height: 1440 },
+    { width: 2400, height: 2400 },
+  ];
+
+  fixtures.forEach(({ width, height }) => {
+    const artifact = buildFloorDesignSvgExport(exportState, {
+      date: new Date(2026, 5, 10),
+      floorDesign: {
+        canvasWidth: width,
+        canvasHeight: height,
+      },
+    });
+    const viewBox = parseViewBox(artifact.svg);
+    const { layoutModel } = artifact;
+    const pdfHtml = buildWeddingFloorPrintHTML(exportState, {
+      date: new Date(2026, 5, 10),
+      floorDesign: {
+        canvasWidth: width,
+        canvasHeight: height,
+      },
+      floorDesignLayoutModel: layoutModel,
+    });
+    const label = `${width}x${height}`;
+
+    assert.equal(layoutModel.sourceCanvas.width, width, `${label} source canvas width must sync`);
+    assert.equal(layoutModel.sourceCanvas.height, height, `${label} source canvas height must sync`);
+    assert.equal(artifact.rasterSize.width, width, `${label} PNG raster width must equal canvas width`);
+    assert.equal(artifact.rasterSize.height, height, `${label} PNG raster height must equal canvas height`);
+    assertAlmostEqual(viewBox.width, layoutModel.page.width, `${label} SVG viewBox width must match layout page`);
+    assertAlmostEqual(viewBox.height, layoutModel.page.height, `${label} SVG viewBox height must match layout page`);
+    assertAspectRatio(viewBox.width, viewBox.height, width, height, `${label} SVG viewBox`);
+    assert.match(artifact.layoutSignature, new RegExp(`canvas:${width}x${height}`));
+    assert.match(artifact.layoutSignature, /page:[\d.]+x[\d.]+:(portrait|landscape)/);
+    assert.ok(
+      pdfHtml.includes(`data-layout-signature="${artifact.layoutSignature}"`),
+      `${label} PDF HTML must embed the same design SVG signature as SVG/PNG artifact`
+    );
+    assert.match(
+      pdfHtml,
+      new RegExp(`@page wfp-floor-design-page \\{ size: ${layoutModel.page.width}mm ${layoutModel.page.height}mm; margin: 0; \\}`),
+      `${label} PDF design page must use the dynamic layout page size`
+    );
+  });
+}
 function checkOneTableSvgUsesRegularStyleWithoutMain() {
   const artifact = buildFloorDesignSvgExport({
     guests: [
@@ -641,8 +707,8 @@ function checkWarningGeometryParityAndExportGuard() {
   );
   assert.match(
     useExportSource,
-    /renderFloorDesignPngBlob\(artifact\.svg\)/,
-    'PNG must rasterize the same SVG artifact rather than rebuilding different geometry'
+    /renderFloorDesignPngBlob\(artifact\.svg, \{ size: artifact\.rasterSize \}\)/,
+    'PNG must rasterize the same SVG artifact at the layout source-canvas pixel size'
   );
 
   const visualExportNames = [
@@ -668,7 +734,7 @@ function checkWarningGeometryParityAndExportGuard() {
 }
 
 checkSvgExportContract();
-checkSvgExportContract();
+checkCanvasSizeSyncedArtifacts();
 checkOneTableSvgUsesRegularStyleWithoutMain();
 checkCornerPhotoBaseUrlOverride();
 checkPromptExportRemoved();

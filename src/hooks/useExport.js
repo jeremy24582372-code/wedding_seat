@@ -166,7 +166,7 @@ export function useExport(state, options = {}) {
       });
       if (!await confirmFloorDesignWarnings(artifact.layoutModel, '座位圖 PNG', requestConfirm)) return;
 
-      const blob = await renderFloorDesignPngBlob(artifact.svg);
+      const blob = await renderFloorDesignPngBlob(artifact.svg, { size: artifact.rasterSize });
       const url = URL.createObjectURL(blob);
       triggerDownload(url, artifact.fileNames.png);
       URL.revokeObjectURL(url);

@@ -31,6 +31,9 @@ export const FLOOR_DESIGN_CONTENT_FRAME = {
   height: 198,
 };
 
+export const FLOOR_DESIGN_MAX_PAGE_EDGE_MM = 297;
+export const FLOOR_DESIGN_MIN_CONTENT_EDGE_MM = 1;
+
 export const FLOOR_DESIGN_SOURCE_TABLE_GEOMETRY = {
   // Mirrors the existing canvas/table coordinate contract used by the legacy export.
   centerOffset: { x: 130, y: 130 },
@@ -39,7 +42,7 @@ export const FLOOR_DESIGN_SOURCE_TABLE_GEOMETRY = {
   seatRadius: 26,
 };
 
-const SIGNATURE_VERSION = 'floor-design-layout-v10';
+const SIGNATURE_VERSION = 'floor-design-layout-v11';
 const MIN_FIT_EXTENT = 1;
 const DEFAULT_MIN_TABLE_GAP_MM = 4;
 const DEFAULT_GUEST_NAME_FONT_SCALE = 1;
@@ -66,13 +69,56 @@ function normalizeNonNegativeNumber(value, fallback) {
   return isFiniteNumber(value) && value >= 0 ? value : fallback;
 }
 
-function normalizeFrame(frame = FLOOR_DESIGN_CONTENT_FRAME) {
+function normalizeFrame(frame = FLOOR_DESIGN_CONTENT_FRAME, fallback = FLOOR_DESIGN_CONTENT_FRAME) {
   return {
-    x: isFiniteNumber(frame.x) ? frame.x : FLOOR_DESIGN_CONTENT_FRAME.x,
-    y: isFiniteNumber(frame.y) ? frame.y : FLOOR_DESIGN_CONTENT_FRAME.y,
-    width: normalizePositiveNumber(frame.width, FLOOR_DESIGN_CONTENT_FRAME.width),
-    height: normalizePositiveNumber(frame.height, FLOOR_DESIGN_CONTENT_FRAME.height),
+    x: isFiniteNumber(frame.x) ? frame.x : fallback.x,
+    y: isFiniteNumber(frame.y) ? frame.y : fallback.y,
+    width: normalizePositiveNumber(frame.width, fallback.width),
+    height: normalizePositiveNumber(frame.height, fallback.height),
   };
+}
+
+export function resolveFloorDesignPage(canvasWidth = DEFAULT_CANVAS_WIDTH, canvasHeight = DEFAULT_CANVAS_HEIGHT) {
+  const sourceWidth = normalizePositiveNumber(canvasWidth, DEFAULT_CANVAS_WIDTH);
+  const sourceHeight = normalizePositiveNumber(canvasHeight, DEFAULT_CANVAS_HEIGHT);
+  const aspectRatio = sourceWidth / sourceHeight;
+  const isLandscape = aspectRatio > 1;
+  const width = isLandscape
+    ? FLOOR_DESIGN_MAX_PAGE_EDGE_MM
+    : FLOOR_DESIGN_MAX_PAGE_EDGE_MM * aspectRatio;
+  const height = isLandscape
+    ? FLOOR_DESIGN_MAX_PAGE_EDGE_MM / aspectRatio
+    : FLOOR_DESIGN_MAX_PAGE_EDGE_MM;
+
+  return {
+    unit: 'mm',
+    width: round(width),
+    height: round(height),
+    orientation: isLandscape ? 'landscape' : 'portrait',
+    aspectRatio: round(aspectRatio, 6),
+  };
+}
+
+export function resolveFloorDesignContentFrame(page = FLOOR_DESIGN_PAGE) {
+  const pageWidth = normalizePositiveNumber(page.width, FLOOR_DESIGN_PAGE.width);
+  const pageHeight = normalizePositiveNumber(page.height, FLOOR_DESIGN_PAGE.height);
+  const marginX = round(Math.min(18, Math.max(3, pageWidth * 0.067)));
+  const headerHeight = round(Math.min(68, Math.max(12, pageHeight * 0.23)));
+  const legendHeight = round(Math.min(31, Math.max(8, pageHeight * 0.105)));
+  const gap = round(Math.min(8, Math.max(2, pageHeight * 0.02)));
+
+  return normalizeFrame(
+    {
+      x: marginX,
+      y: headerHeight,
+      width: Math.max(FLOOR_DESIGN_MIN_CONTENT_EDGE_MM, pageWidth - marginX * 2),
+      height: Math.max(
+        FLOOR_DESIGN_MIN_CONTENT_EDGE_MM,
+        pageHeight - headerHeight - legendHeight - gap
+      ),
+    },
+    FLOOR_DESIGN_CONTENT_FRAME
+  );
 }
 
 function normalizeLabelOverrides(value) {
@@ -1425,6 +1471,7 @@ function buildRelativePositionSignature(sourceCenter, printCenter, sourceCentroi
 }
 
 function buildLayoutSignature({
+  page,
   sourceCanvas,
   contentFrame,
   layoutMode,
@@ -1455,6 +1502,7 @@ function buildLayoutSignature({
     SIGNATURE_VERSION,
     `mode:${layoutMode}`,
     `canvas:${sourceCanvas.width}x${sourceCanvas.height}`,
+    `page:${page.width}x${page.height}:${page.orientation}`,
     `frame:${contentFrame.x},${contentFrame.y},${contentFrame.width},${contentFrame.height}`,
     `scale:${positionTransform.scalePxToMm}`,
     `gapX:${positionTransform.minHorizontalTableGapMm}`,
@@ -1478,7 +1526,6 @@ function normalizeLayoutMode(options) {
 }
 
 export function buildFloorDesignLayoutModel(state, options = {}) {
-  const contentFrame = normalizeFrame(options.contentFrame);
   const legacyMinTableGapMm = normalizeNonNegativeNumber(options.minTableGapMm, DEFAULT_MIN_TABLE_GAP_MM);
   const minHorizontalTableGapMm = normalizeNonNegativeNumber(
     options.minHorizontalTableGapMm ?? options.minTableGapXmm ?? options.minTableGapMm,
@@ -1515,6 +1562,10 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     width: canvasW,
     height: canvasH,
   };
+  const page = resolveFloorDesignPage(canvasW, canvasH);
+  const contentFrame = options.contentFrame
+    ? normalizeFrame(options.contentFrame, resolveFloorDesignContentFrame(page))
+    : resolveFloorDesignContentFrame(page);
   const tableEntries = resolveTableEntries(state, tableGeometry);
   const venueEntries = resolveVenueElementEntries(state);
   const sourceCenters = tableEntries.map(table => table.sourceCenter);
@@ -1639,7 +1690,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
   };
 
   const model = {
-    page: { ...FLOOR_DESIGN_PAGE },
+    page,
     sourceCanvas,
     contentFrame,
     sourceCenterBoundingBox,
@@ -1700,7 +1751,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
   model.warnings = unresolved
     ? [{
       code: 'floor-design-spacing-limit',
-      message: 'A4 頁面空間不足，無法在維持目前桌位比例下完全滿足桌距或姓名標註；請降低間距、縮小姓名字體，或回互動畫布調整桌位。',
+      message: '目前畫布比例頁面空間不足，無法在維持目前桌位比例下完全滿足桌距或姓名標註；請降低間距、縮小姓名字體，或回互動畫布調整桌位。',
       details: {
         collisionCount: model.spacingMetrics.collisionCount,
         minimumTableGapMm: model.spacingMetrics.minimumTableGapMm,

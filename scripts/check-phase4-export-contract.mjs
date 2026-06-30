@@ -282,6 +282,22 @@ function assertNoUnknownSvgNamedEntities(svg) {
     `Standalone SVG must not contain undefined XML named entities: ${unknownNames.join(', ')}`
   );
 }
+function parseViewBox(svg) {
+  const match = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+  assert.ok(match, 'SVG must expose a numeric viewBox');
+
+  return {
+    width: Number(match[1]),
+    height: Number(match[2]),
+  };
+}
+
+function assertAspectRatio(actualWidth, actualHeight, expectedWidth, expectedHeight, label) {
+  assert.ok(
+    Math.abs(actualWidth / actualHeight - expectedWidth / expectedHeight) <= 0.00002,
+    `${label} aspect ratio must match canvas`
+  );
+}
 
 function sorted(values) {
   return [...values].sort((a, b) => String(a).localeCompare(String(b)));
@@ -559,7 +575,14 @@ function checkFloorDesignExportContract() {
     'Design SVG export must embed the source-position layout signature'
   );
   assert.match(svgArtifact.svg, /class="wfp-design-svg"/);
-  assert.match(svgArtifact.svg, /viewBox="0 0 210 297"/);
+  const viewBox = parseViewBox(svgArtifact.svg);
+  assert.equal(svgArtifact.rasterSize.width, model.sourceCanvas.width, 'PNG raster width must equal layout source canvas width');
+  assert.equal(svgArtifact.rasterSize.height, model.sourceCanvas.height, 'PNG raster height must equal layout source canvas height');
+  assert.equal(viewBox.width, model.page.width, 'SVG viewBox width must match layout page width');
+  assert.equal(viewBox.height, model.page.height, 'SVG viewBox height must match layout page height');
+  assertAspectRatio(viewBox.width, viewBox.height, model.sourceCanvas.width, model.sourceCanvas.height, 'SVG viewBox');
+  assert.match(svgArtifact.layoutSignature, /canvas:\d+x\d+::page:[\d.]+x[\d.]+:(portrait|landscape)/);
+  assert.doesNotMatch(svgArtifact.svg, /viewBox="0 0 210 297"/);
   assert.match(svgArtifact.svg, /&#9829;/);
   assertNoUnknownSvgNamedEntities(svgArtifact.svg);
   assert.doesNotMatch(svgArtifact.svg, /viewBox="0 0 1850 2400"/);

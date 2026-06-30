@@ -8,6 +8,16 @@ export const FLOOR_DESIGN_PNG_SIZE = {
   height: 3508,
 };
 
+export function buildFloorDesignRasterSize(layoutModel) {
+  const width = Number(layoutModel?.sourceCanvas?.width);
+  const height = Number(layoutModel?.sourceCanvas?.height);
+
+  return {
+    width: Number.isFinite(width) && width > 0 ? Math.round(width) : FLOOR_DESIGN_PNG_SIZE.width,
+    height: Number.isFinite(height) && height > 0 ? Math.round(height) : FLOOR_DESIGN_PNG_SIZE.height,
+  };
+}
+
 export function buildFloorDesignFileNames(date = new Date()) {
   const exportDate = formatExportDate(date);
   const baseName = `婚禮桌次設計圖_${exportDate}`;
@@ -37,6 +47,7 @@ export function buildFloorDesignSvgExport(state, options = {}) {
     svg,
     layoutModel,
     layoutSignature: layoutModel.layoutSignature,
+    rasterSize: buildFloorDesignRasterSize(layoutModel),
     meta: printModel.meta,
     legendItems: printModel.legendItems,
     fileNames: buildFloorDesignFileNames(date),

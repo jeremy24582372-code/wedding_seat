@@ -472,7 +472,20 @@ function renderPages(model) {
   return [...chartPages, ...detailPages, ...indexPages].join('');
 }
 
-function renderStyles() {
+function resolveFloorDesignPrintPage(model) {
+  const page = model?.floorDesignModel?.page ?? {};
+  const width = Number(page.width);
+  const height = Number(page.height);
+
+  return {
+    width: Number.isFinite(width) && width > 0 ? width : 210,
+    height: Number.isFinite(height) && height > 0 ? height : 297,
+  };
+}
+
+function renderStyles(model) {
+  const floorDesignPage = resolveFloorDesignPrintPage(model);
+
   return `
   <style>
     ${buildWeddingFloorFontFaces()}
@@ -518,14 +531,17 @@ function renderStyles() {
     .wfp-page:last-child { break-after: auto; page-break-after: auto; }
     .wfp-content { position: relative; z-index: 1; min-height: 281mm; }
     .wfp-page--design {
+      width: ${formatNumber(floorDesignPage.width)}mm;
+      min-height: ${formatNumber(floorDesignPage.height)}mm;
       padding: 0;
       background: var(--wfp-paper);
+      page: wfp-floor-design-page;
     }
-    .wfp-design-chart,
-    .wfp-design-svg {
+    .wfp-page--design .wfp-design-chart,
+    .wfp-page--design .wfp-design-svg {
       display: block;
-      width: 210mm;
-      height: 297mm;
+      width: ${formatNumber(floorDesignPage.width)}mm;
+      height: ${formatNumber(floorDesignPage.height)}mm;
     }
     .wfp-floral { position: absolute; z-index: 0; overflow: visible; pointer-events: none; }
     .wfp-floral-stem {
@@ -1000,6 +1016,7 @@ function renderStyles() {
       transform: translateY(0.6mm);
     }
 
+    @page wfp-floor-design-page { size: ${formatNumber(floorDesignPage.width)}mm ${formatNumber(floorDesignPage.height)}mm; margin: 0; }
     @page { size: A4 portrait; margin: 0; }
     @media print {
       body { background: var(--wfp-paper); }
@@ -1017,7 +1034,7 @@ export function renderWeddingFloorPrintHTML(model) {
 <head>
   <meta charset="UTF-8">
   <title>${escHtml(coupleName)} 婚禮桌次位置圖 - ${escHtml(date)}</title>
-  ${renderStyles()}
+  ${renderStyles(model)}
 </head>
 <body>
   ${renderPages(model)}

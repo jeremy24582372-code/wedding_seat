@@ -77,11 +77,11 @@ export default function DonatePanel({ onRequestClose }) {
         ))}
       </div>
       <p className="donate-panel__qr-note">使用手機付款可以掃描此 QR Code</p>
-      <div className="donate-panel__qr" aria-label={`Apple Pay QR Code：NT$ ${selectedDonateOption.amount}`}>
+      <div className="donate-panel__qr" aria-label={`手機付款 QR Code：NT$ ${selectedDonateOption.amount}`}>
         <div className="donate-panel__qr-frame">
           <img
             src={selectedDonateOption.qrCodeSrc}
-            alt={`Apple Pay NT$ ${selectedDonateOption.amount} 贊助 QR Code`}
+            alt={`手機付款 NT$ ${selectedDonateOption.amount} 贊助 QR Code`}
             width="152"
             height="152"
           />

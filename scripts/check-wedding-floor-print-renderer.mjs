@@ -119,13 +119,13 @@ assert.doesNotMatch(html, /aria-label="舞台"/, 'Rendered PDF first page must n
 assert.doesNotMatch(html, />舞台</, 'Rendered PDF first page must not include visible stage text');
 assert.doesNotMatch(html, /主桌\s*\/\s*舞台/, 'Rendered PDF first page must not include legacy stage copy');
 assert.match(html, /class="wfp-design-svg"/);
-assert.match(html, /\.wfp-design-couple\s*\{[\s\S]*?font-size: 15\.6px;/, 'Couple heading must stay compact');
-assert.match(html, /\.wfp-design-title\s*\{[\s\S]*?font-size: 7\.52px;/, 'Chinese title must stay compact');
-assert.match(html, /\.wfp-design-meta\s*\{[\s\S]*?font-size: 4\.6px;/, 'Export metadata must stay compact');
+assert.match(html, /\.wfp-design-couple\s*\{[\s\S]*?font-size: calc\(15\.6px \* var\(--wfp-page-scale, 1\)\);/, 'Couple heading must stay compact');
+assert.match(html, /\.wfp-design-title\s*\{[\s\S]*?font-size: calc\(7\.52px \* var\(--wfp-page-scale, 1\)\);/, 'Chinese title must stay compact');
+assert.match(html, /\.wfp-design-meta\s*\{[\s\S]*?font-size: calc\(4\.6px \* var\(--wfp-page-scale, 1\)\);/, 'Export metadata must stay compact');
 assert.doesNotMatch(html, /wfp-design-stage/, 'Rendered PDF first page must not include stage CSS selectors');
 assert.match(html, /font-size: 3\.2px;/, 'Regular table labels must stay compact');
-assert.match(html, /\.wfp-design-legend-title\s*\{[\s\S]*?font-size: 5px;/, 'Legend title must stay compact');
-assert.match(html, /\.wfp-design-legend-text\s*\{[\s\S]*?font-size: 3\.8px;/, 'Legend item text must stay compact');
+assert.match(html, /\.wfp-design-legend-title\s*\{[\s\S]*?font-size: calc\(5px \* var\(--wfp-page-scale, 1\)\);/, 'Legend title must stay compact');
+assert.match(html, /\.wfp-design-legend-text\s*\{[\s\S]*?font-size: calc\(3\.8px \* var\(--wfp-page-scale, 1\)\);/, 'Legend item text must stay compact');
 assert.equal(
   countMatches(html, /class="wfp-design-corner-photo\b/g),
   4,
@@ -144,7 +144,7 @@ assert.equal(
   );
 });
 assert.doesNotMatch(html, /class="wfp-design-floral\b/, 'Hand-drawn SVG floral corners must not return');
-assert.match(html, /class="wfp-design-legend-list" data-layout="single-row" transform="translate\(25 283\)"/, 'Legend list must stay below the expanded content frame in one row');
+assert.match(html, /class="wfp-design-legend-list" data-layout="single-row" transform="translate\([\d.]+ [\d.]+\)"/, 'Legend list must stay below the expanded content frame in one row');
 assert.equal(
   countMatches(html, /class="wfp-design-legend-item(?: wfp-design-legend-item--unused)?" transform="translate\([^"]+ 0\)"/g),
   6,
@@ -178,6 +178,11 @@ assert.match(html, /自訂貴賓&lt;&amp;&quot;&gt;/);
 assert.match(html, />陳美麗特別長姓名</);
 assert.match(html, />自訂貴賓&lt;&amp;&quot;&gt;</);
 assert.match(html, /@page \{ size: A4 portrait; margin: 0; \}/);
+assert.match(
+  html,
+  new RegExp(`@page wfp-floor-design-page \\{ size: ${floorDesignModel.page.width}mm ${floorDesignModel.page.height}mm; margin: 0; \\}`),
+  'Design page must use the dynamic floor-design page size while other pages remain A4'
+);
 assert.doesNotMatch(html, /viewBox="0 0 1850 2400"/);
 assert.doesNotMatch(html, /class="wfp-regular-grid"/);
 assert.doesNotMatch(html, /class="wfp-regular-names"/);

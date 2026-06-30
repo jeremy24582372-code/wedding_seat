@@ -20,7 +20,7 @@
 
 ## Review Notes
 
-- Implemented a 13-step guided tour with first-step newlywed settings and subsequent DOM spotlight cards.
+- Implemented a 15-step guided tour with first-step newlywed settings and subsequent DOM spotlight cards.
 - Header now shows `新手引導` when inactive and `跳過新手引導` while touring.
 - Added safe handling for missing targets and recalculation on resize/scroll.
 - Verification passed:
@@ -30,3 +30,9 @@
   - `npm run build` (rerun escalated after sandbox `spawn EPERM`)
   - `npm run check:qa`
   - Headless Chrome CDP interaction check through Step 5 (`新人設定` -> `匯入範例`)
+
+
+### 2026-06-30 correction
+
+- Restored the two approved activity-creation guidance steps: `activity-management-create` and `activity-management-dialog`.
+- Phase 2 smoke now treats the guided tour as a 15-step sequence so future QA does not remove these steps as drift.

@@ -247,7 +247,7 @@ export default function FloorDesignExportModal({
       }
 
       if (mode === 'png') {
-        const blob = await renderFloorDesignPngBlob(preview.artifact.svg);
+        const blob = await renderFloorDesignPngBlob(preview.artifact.svg, { size: preview.artifact.rasterSize });
         const url = URL.createObjectURL(blob);
         triggerDownload(url, preview.artifact.fileNames.png);
         URL.revokeObjectURL(url);

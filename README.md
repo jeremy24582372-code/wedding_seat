@@ -79,4 +79,4 @@ npm run check:phase9-donate-spike
 
 `src/firebase.js`、`src/hooks/useFirebase.js`、`src/utils/legacyFirebasePersistence.js`、`database.rules.json`、`firebase.json` 只保留作為 legacy/private sync 參考。公開版 runtime 不應依賴 Firebase status、Firebase autosave、Firebase env 或 Google Sheets write-back。
 
-Google Sheets Apps Script Web App URL 由每位使用者在「匯入清單」窗格自行貼上；若按下「儲存網址」，只會保存在該瀏覽器的 localStorage，不應放進公開建置環境變數。
+Google Sheets Apps Script Web App URL 由每位使用者在「匯入賓客」窗格自行貼上；若按下「儲存網址」，只會保存在該瀏覽器的 localStorage，不應放進公開建置環境變數。

@@ -28,6 +28,8 @@ const stepIds = [...onboardingSource.matchAll(/id: '([^']+)'/g)].map(match => ma
 assert.deepEqual(stepIds, [
   'newlywed-setting',
   'activity-management',
+  'activity-management-create',
+  'activity-management-dialog',
   'main-menu',
   'seat-map',
   'import-example',
@@ -39,7 +41,7 @@ assert.deepEqual(stepIds, [
   'backup-warning',
   'export-menu-backup',
   'portable-snapshot-export',
-], 'Onboarding guided tour must keep the approved 13-step sequence');
+], 'Onboarding guided tour must keep the approved 15-step sequence');
 
 assertIncludes(onboardingSource, [
   'wedding-seat-onboarding-done',
@@ -58,7 +60,7 @@ assertIncludes(onboardingSource, [
 ], 'OnboardingOverlay must implement first-step required form, localStorage key, spotlight measurement, and safe missing-target handling');
 
 assert.equal(
-  /Wedding Seating 本機版|建立活動|開啟空白活動|onImportBackup|onboarding-overlay__entry-actions|onboarding-overlay__entry-btn/.test(onboardingSource),
+  /Wedding Seating 本機版|開啟空白活動|onImportBackup|onboarding-overlay__entry-actions|onboarding-overlay__entry-btn/.test(onboardingSource),
   false,
   'OnboardingOverlay must not retain the old centered welcome modal actions'
 );
@@ -101,6 +103,9 @@ assertIncludes(appShellSource, [
 
 assertIncludes(`${eventManagerSource}\n${plannerTabsSource}\n${toolbarSource}\n${floorModalSource}\n${dashboardSource}`, [
   'data-tour="activity-management"',
+  'data-tour="activity-management-create"',
+  'data-tour="activity-management-dialog"',
+  'data-tour="activity-management-dialog-submit"',
   'data-tour="main-menu"',
   "data-tour={tab.id === 'seating' ? 'seat-map' : undefined}",
   'data-tour="import-list"',

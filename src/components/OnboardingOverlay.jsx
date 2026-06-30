@@ -385,7 +385,14 @@ export default function OnboardingOverlay({
 
   return (
     <div className="onboarding-overlay onboarding-overlay--spotlight" aria-live="polite">
-      {targetRect ? <div className="onboarding-overlay__spotlight" style={rectStyle(targetRect)} aria-hidden="true" /> : null}
+      {targetRect ? (
+        <>
+          {maskStyles(targetRect).map((style, index) => (
+            <div key={index} className="onboarding-overlay__mask" style={style} aria-hidden="true" />
+          ))}
+          <div className="onboarding-overlay__spotlight" style={rectStyle(targetRect)} aria-hidden="true" />
+        </>
+      ) : null}
       <section
         className="onboarding-overlay__tour-card"
         style={cardPosition ?? undefined}
@@ -423,8 +430,6 @@ function StepHeader({ stepIndex, stepCount, title, body }) {
   );
 }
 
-// SpotlightMask removed as we are using pure highlight without masks.
-
 function findTourElement(targetName) {
   if (!targetName || typeof document === 'undefined') return null;
   return document.querySelector(`[data-tour="${targetName}"]`);
@@ -444,6 +449,20 @@ function buildSpotlightRect(rect) {
     width: Math.max(1, right - left),
     height: Math.max(1, bottom - top),
   };
+}
+
+function maskStyles(rect) {
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const bottomTop = rect.top + rect.height;
+  const rightLeft = rect.left + rect.width;
+
+  return [
+    { left: '0px', top: '0px', width: '100vw', height: `${Math.max(0, rect.top)}px` },
+    { left: '0px', top: `${bottomTop}px`, width: '100vw', height: `${Math.max(0, viewportHeight - bottomTop)}px` },
+    { left: '0px', top: `${rect.top}px`, width: `${Math.max(0, rect.left)}px`, height: `${Math.max(0, rect.height)}px` },
+    { left: `${rightLeft}px`, top: `${rect.top}px`, width: `${Math.max(0, viewportWidth - rightLeft)}px`, height: `${Math.max(0, rect.height)}px` },
+  ].filter(style => Number.parseFloat(style.width) > 0 && Number.parseFloat(style.height) > 0);
 }
 
 function rectStyle(rect) {

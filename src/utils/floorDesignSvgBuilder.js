@@ -71,6 +71,36 @@ const CORNER_PHOTO_BOXES = {
   'bottom-left': { x: -1.5, y: 229, width: 68, height: 68, preserveAspectRatio: 'xMinYMax meet', opacity: 0.62 },
   'bottom-right': { x: 143.5, y: 229, width: 68, height: 68, preserveAspectRatio: 'xMaxYMax meet', opacity: 0.62 },
 };
+const REFERENCE_PAGE = { width: 210, height: 297 };
+
+function pageScale(model) {
+  const widthScale = Number(model?.page?.width ?? REFERENCE_PAGE.width) / REFERENCE_PAGE.width;
+  const heightScale = Number(model?.page?.height ?? REFERENCE_PAGE.height) / REFERENCE_PAGE.height;
+  return Math.min(1.08, Math.max(0.58, Math.min(widthScale, heightScale)));
+}
+
+function scaledCornerPhotoBox(position, model) {
+  const base = CORNER_PHOTO_BOXES[position];
+  const scale = pageScale(model);
+  const pageWidth = Number(model?.page?.width ?? REFERENCE_PAGE.width);
+  const pageHeight = Number(model?.page?.height ?? REFERENCE_PAGE.height);
+  const isRight = position.endsWith('right');
+  const isBottom = position.startsWith('bottom');
+  const x = isRight
+    ? pageWidth - (REFERENCE_PAGE.width - base.x) * scale
+    : base.x * scale;
+  const y = isBottom
+    ? pageHeight - (REFERENCE_PAGE.height - base.y) * scale
+    : base.y * scale;
+
+  return {
+    ...base,
+    x,
+    y,
+    width: base.width * scale,
+    height: base.height * scale,
+  };
+}
 
 function appBaseUrl() {
   const baseUrl = import.meta.env?.BASE_URL ?? '/';
@@ -86,8 +116,8 @@ function cornerPhotoUrl(position, options = {}) {
   return `${normalizedBaseUrl}${CORNER_PHOTO_FILES[position]}`;
 }
 
-function renderCornerPhoto(position, options = {}) {
-  const box = CORNER_PHOTO_BOXES[position];
+function renderCornerPhoto(position, model, options = {}) {
+  const box = scaledCornerPhotoBox(position, model);
   const href = cornerPhotoUrl(position, options);
 
   return `
@@ -103,21 +133,30 @@ function renderCornerPhoto(position, options = {}) {
       aria-hidden="true"/>`;
 }
 
-function renderHeader(meta) {
+function renderHeader(meta, model) {
   const metaText = [
     `列印日期：${meta.exportDate}`,
     `共 ${meta.tableCount} 桌`,
     `實際人數：${meta.guestCount} 位`,
   ].join(' ｜ ');
+  const scale = pageScale(model);
+  const centerX = Number(model?.page?.width ?? REFERENCE_PAGE.width) / 2;
+  const headerBottom = Number(model?.contentFrame?.y ?? 68);
+  const coupleY = Math.max(12 * scale, headerBottom * 0.36);
+  const ruleY = Math.max(coupleY + 5.4 * scale, headerBottom * 0.47);
+  const titleY = Math.max(ruleY + 8.2 * scale, headerBottom * 0.64);
+  const metaY = Math.min(headerBottom - 4.2 * scale, Math.max(titleY + 7.2 * scale, headerBottom * 0.79));
+  const ruleLength = 34 * scale;
+  const ruleGap = 9 * scale;
 
   return `
     <g class="wfp-design-header">
-      <text class="wfp-design-couple" x="105" y="24">${attr(meta.coupleDisplayName)}</text>
-      <line class="wfp-design-gold-rule" x1="62" y1="31" x2="96" y2="31"/>
-      <text class="wfp-design-heart" x="105" y="33">&#9829;</text>
-      <line class="wfp-design-gold-rule" x1="114" y1="31" x2="148" y2="31"/>
-      <text class="wfp-design-title" x="105" y="43">婚 禮 桌 次 位 置 圖</text>
-      <text class="wfp-design-meta" x="105" y="52">${attr(metaText)}</text>
+      <text class="wfp-design-couple" x="${formatNumber(centerX)}" y="${formatNumber(coupleY)}">${attr(meta.coupleDisplayName)}</text>
+      <line class="wfp-design-gold-rule" x1="${formatNumber(centerX - ruleGap - ruleLength)}" y1="${formatNumber(ruleY)}" x2="${formatNumber(centerX - ruleGap)}" y2="${formatNumber(ruleY)}"/>
+      <text class="wfp-design-heart" x="${formatNumber(centerX)}" y="${formatNumber(ruleY + 2 * scale)}">&#9829;</text>
+      <line class="wfp-design-gold-rule" x1="${formatNumber(centerX + ruleGap)}" y1="${formatNumber(ruleY)}" x2="${formatNumber(centerX + ruleGap + ruleLength)}" y2="${formatNumber(ruleY)}"/>
+      <text class="wfp-design-title" x="${formatNumber(centerX)}" y="${formatNumber(titleY)}">婚 禮 桌 次 位 置 圖</text>
+      <text class="wfp-design-meta" x="${formatNumber(centerX)}" y="${formatNumber(metaY)}">${attr(metaText)}</text>
     </g>`;
 }
 
@@ -406,25 +445,37 @@ function renderTable(table, hasExplicitMainTable, showTableOccupancy) {
     </g>`;
 }
 
-function renderLegend(legendItems = []) {
-  const listWidth = 160;
+function renderLegend(legendItems = [], model) {
+  const pageWidth = Number(model?.page?.width ?? REFERENCE_PAGE.width);
+  const pageHeight = Number(model?.page?.height ?? REFERENCE_PAGE.height);
+  const scale = pageScale(model);
+  const centerX = pageWidth / 2;
+  const frameBottom = Number(model?.contentFrame?.y ?? 68) + Number(model?.contentFrame?.height ?? 198);
+  const titleY = Math.min(pageHeight - 14 * scale, Math.max(frameBottom + 9 * scale, pageHeight - 22 * scale));
+  const ruleY = titleY - 2 * scale;
+  const listY = Math.min(pageHeight - 8 * scale, titleY + 8 * scale);
+  const listX = Math.max(8 * scale, pageWidth * 0.12);
+  const listWidth = Math.max(1, pageWidth - listX * 2);
   const itemStep = legendItems.length > 0 ? listWidth / legendItems.length : 0;
+  const ruleGap = 15 * scale;
+  const ruleLength = Math.max(22 * scale, Math.min(56 * scale, (pageWidth - listX * 2) / 2 - ruleGap));
+  const dotRadius = 1.25 * scale;
   const items = legendItems.map((item, index) => {
     const visual = item.visual ?? {};
     return `
       <g class="wfp-design-legend-item${item.used ? '' : ' wfp-design-legend-item--unused'}" transform="translate(${formatNumber(index * itemStep)} 0)">
-        <circle class="wfp-design-legend-dot" r="1.25"
+        <circle class="wfp-design-legend-dot" r="${formatNumber(dotRadius)}"
           style="--wfp-seat-fill:${cssValue(visual.printColor)};--wfp-seat-stroke:${cssValue(visual.floorBorder || visual.printColor)}"/>
-        <text class="wfp-design-legend-text" x="3.2" y="0.9">${attr(item.label)}</text>
+        <text class="wfp-design-legend-text" x="${formatNumber(3.2 * scale)}" y="${formatNumber(0.9 * scale)}">${attr(item.label)}</text>
       </g>`;
   }).join('');
 
   return `
     <g class="wfp-design-legend">
-      <line class="wfp-design-legend-rule" x1="34" y1="273" x2="90" y2="273"/>
-      <text class="wfp-design-legend-title" x="105" y="275">座位圖例</text>
-      <line class="wfp-design-legend-rule" x1="120" y1="273" x2="176" y2="273"/>
-      <g class="wfp-design-legend-list" data-layout="single-row" transform="translate(25 283)">
+      <line class="wfp-design-legend-rule" x1="${formatNumber(centerX - ruleGap - ruleLength)}" y1="${formatNumber(ruleY)}" x2="${formatNumber(centerX - ruleGap)}" y2="${formatNumber(ruleY)}"/>
+      <text class="wfp-design-legend-title" x="${formatNumber(centerX)}" y="${formatNumber(titleY)}">座位圖例</text>
+      <line class="wfp-design-legend-rule" x1="${formatNumber(centerX + ruleGap)}" y1="${formatNumber(ruleY)}" x2="${formatNumber(centerX + ruleGap + ruleLength)}" y2="${formatNumber(ruleY)}"/>
+      <g class="wfp-design-legend-list" data-layout="single-row" transform="translate(${formatNumber(listX)} ${formatNumber(listY)})">
         ${items}
       </g>
     </g>`;
@@ -465,20 +516,20 @@ function renderStyles() {
       .wfp-design-couple {
         fill: var(--wfp-gold-ink);
         font-family: var(--wfp-font-en-script);
-        font-size: 15.6px;
+        font-size: calc(15.6px * var(--wfp-page-scale, 1));
         text-anchor: middle;
       }
       .wfp-design-title {
         fill: var(--wfp-brown-ink);
         font-family: var(--wfp-font-zh);
-        font-size: 7.52px;
+        font-size: calc(7.52px * var(--wfp-page-scale, 1));
         font-weight: 500;
         letter-spacing: 2.4px;
         text-anchor: middle;
       }
       .wfp-design-meta {
         fill: var(--wfp-muted-ink);
-        font-size: 4.6px;
+        font-size: calc(4.6px * var(--wfp-page-scale, 1));
         text-anchor: middle;
       }
       .wfp-design-gold-rule,
@@ -489,7 +540,7 @@ function renderStyles() {
       .wfp-design-heart {
         fill: var(--wfp-gold-ink);
         font-family: var(--wfp-font-en-text);
-        font-size: 5.2px;
+        font-size: calc(5.2px * var(--wfp-page-scale, 1));
         text-anchor: middle;
       }
       .wfp-design-content-frame {
@@ -646,7 +697,7 @@ function renderStyles() {
       .wfp-design-legend-title {
         fill: var(--wfp-gold-ink);
         font-family: var(--wfp-font-zh);
-        font-size: 5px;
+        font-size: calc(5px * var(--wfp-page-scale, 1));
         font-weight: 600;
         letter-spacing: 0.6px;
         text-anchor: middle;
@@ -658,7 +709,7 @@ function renderStyles() {
       }
       .wfp-design-legend-text {
         fill: var(--wfp-brown-ink);
-        font-size: 3.8px;
+        font-size: calc(3.8px * var(--wfp-page-scale, 1));
       }
       .wfp-design-legend-item--unused { opacity: 0.46; }
     </style>`;
@@ -682,6 +733,7 @@ export function buildWeddingFloorDesignSvg(model, options = {}) {
   const contentFrame = model.contentFrame;
   const hasExplicitMainTable = model.tables.some(isExplicitMainTable);
   const showTableOccupancy = model.showTableOccupancy !== false;
+  const scale = pageScale(model);
 
   return `<svg class="wfp-design-svg"
     xmlns="${SVG_NS}"
@@ -690,7 +742,11 @@ export function buildWeddingFloorDesignSvg(model, options = {}) {
     height="${model.page.height}mm"
     role="img"
     aria-label="${attr(`${meta.coupleAriaName} 婚禮桌次位置圖`)}"
-    data-layout-signature="${attr(model.layoutSignature)}">
+    style="--wfp-page-scale:${formatNumber(scale)}"
+    data-layout-signature="${attr(model.layoutSignature)}"
+    data-source-canvas="${formatNumber(model.sourceCanvas?.width)}x${formatNumber(model.sourceCanvas?.height)}"
+    data-page-size="${formatNumber(model.page.width)}x${formatNumber(model.page.height)}"
+    data-page-orientation="${attr(model.page.orientation)}">
     <defs>
       <radialGradient id="wfp-design-paper-wash" cx="24%" cy="24%" r="72%">
         <stop offset="0%" stop-color="oklch(99% 0.012 38 / 0.8)"/>
@@ -724,11 +780,11 @@ export function buildWeddingFloorDesignSvg(model, options = {}) {
     ${renderStyles()}
     <rect class="wfp-design-paper" width="${model.page.width}" height="${model.page.height}"/>
     <rect class="wfp-design-paper-wash" width="${model.page.width}" height="${model.page.height}"/>
-    ${renderCornerPhoto('top-left', options)}
-    ${renderCornerPhoto('top-right', options)}
-    ${renderCornerPhoto('bottom-left', options)}
-    ${renderCornerPhoto('bottom-right', options)}
-    ${renderHeader(meta)}
+    ${renderCornerPhoto('top-left', model, options)}
+    ${renderCornerPhoto('top-right', model, options)}
+    ${renderCornerPhoto('bottom-left', model, options)}
+    ${renderCornerPhoto('bottom-right', model, options)}
+    ${renderHeader(meta, model)}
     <rect class="wfp-design-content-frame"
       x="${formatNumber(contentFrame.x)}"
       y="${formatNumber(contentFrame.y)}"
@@ -738,6 +794,6 @@ export function buildWeddingFloorDesignSvg(model, options = {}) {
       ${(model.venueElements ?? []).map(renderVenueElement).join('')}
       ${model.tables.map(table => renderTable(table, hasExplicitMainTable, showTableOccupancy)).join('')}
     </g>
-    ${renderLegend(legendItems)}
+    ${renderLegend(legendItems, model)}
   </svg>`;
 }
