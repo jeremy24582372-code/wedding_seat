@@ -33,6 +33,16 @@ export const TABLE_TYPES = [
 export const VENUE_ELEMENT_TYPES = [
   { id: 'rectangle', label: '方形' },
   { id: 'pillar', label: '圓形' },
+  { id: 'custom-shape', label: '自訂形' },
+];
+
+export const VENUE_CUSTOM_SHAPE_POINTS = [
+  { x: 10, y: 20 },
+  { x: 54, y: 4 },
+  { x: 92, y: 28 },
+  { x: 82, y: 86 },
+  { x: 24, y: 96 },
+  { x: 4, y: 58 },
 ];
 
 export const TABLE_TYPE_IDS = new Set(TABLE_TYPES.map(type => type.id));

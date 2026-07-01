@@ -4,6 +4,7 @@ import {
   buildWeddingFloorFontFaces,
   buildWeddingFloorFontVariables,
 } from './weddingFloorTypography.js';
+import { scaleVenueCustomShapePoints } from './venueCustomShape.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -201,7 +202,7 @@ function renderShape(shape, className, extraAttrs = '') {
 }
 
 function displayVenueLabel(label) {
-  const normalized = String(label ?? '').trim() || '場地元素';
+  const normalized = String(label ?? '').trim();
   return normalized.length > 8 ? normalized.slice(0, 8) + '...' : normalized;
 }
 
@@ -210,11 +211,13 @@ function renderVenueElement(element) {
   if (!box) return '';
 
   const isPillar = element.type === 'pillar';
+  const isCustomShape = element.type === 'custom-shape';
   const rotation = Number(element.rotation ?? 0);
   const transform = rotation
     ? ' transform="rotate(' + formatNumber(rotation) + ' ' + formatNumber(box.centerX) + ' ' + formatNumber(box.centerY) + ')"'
     : '';
   const labelFontSize = Math.max(1.1, Number(element.printLabelFontSize ?? 2.8));
+  const labelText = displayVenueLabel(element.label);
   const shape = isPillar
     ? {
       kind: 'ellipse',
@@ -223,14 +226,19 @@ function renderVenueElement(element) {
       rx: box.width / 2,
       ry: box.height / 2,
     }
-    : {
-      kind: 'rect',
-      x: box.x,
-      y: box.y,
-      width: box.width,
-      height: box.height,
-      rx: Math.min(3.4, Math.max(1.1, Math.min(box.width, box.height) * 0.16)),
-    };
+    : isCustomShape
+      ? {
+        kind: 'polygon',
+        points: scaleVenueCustomShapePoints(element.customShape, box),
+      }
+      : {
+        kind: 'rect',
+        x: box.x,
+        y: box.y,
+        width: box.width,
+        height: box.height,
+        rx: Math.min(3.4, Math.max(1.1, Math.min(box.width, box.height) * 0.16)),
+      };
 
   return [
     '',
@@ -244,7 +252,9 @@ function renderVenueElement(element) {
     '      data-label-font-size="' + formatNumber(element.labelFontSize) + '"',
     '      data-print-label-font-size="' + formatNumber(labelFontSize) + '"' + transform + '>',
     '      ' + renderShape(shape, 'wfp-design-venue-shape'),
-    '      <text class="wfp-design-venue-label" x="' + formatNumber(box.centerX) + '" y="' + formatNumber(box.centerY) + '" style="--wfp-venue-label-font-size:' + formatNumber(labelFontSize) + 'px">' + attr(displayVenueLabel(element.label)) + '</text>',
+    labelText
+      ? '      <text class="wfp-design-venue-label" x="' + formatNumber(box.centerX) + '" y="' + formatNumber(box.centerY) + '" style="--wfp-venue-label-font-size:' + formatNumber(labelFontSize) + 'px">' + attr(labelText) + '</text>'
+      : '',
     '    </g>',
   ].join('\n');
 }

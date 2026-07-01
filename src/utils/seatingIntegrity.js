@@ -19,6 +19,7 @@ import { normalizeGuestGroups, normalizeLockedAssignmentsForGuests } from './gue
 import { normalizePartyRole, normalizePartyRows } from './partyRows.js';
 import { emptySeats } from './seatingHelpers.js';
 import { normalizeTableCustomShape } from './tableCustomShape.js';
+import { createDefaultVenueCustomShape, normalizeVenueCustomShape } from './venueCustomShape.js';
 
 function normalizeId(value) {
   return String(value ?? '').trim();
@@ -169,12 +170,20 @@ function clampVenueNumber(value, min, max, fallback) {
   return Math.min(max, Math.max(min, Math.round(parsed)));
 }
 
+function normalizeVenueElementLabel(element, fallback) {
+  if (!element || !Object.prototype.hasOwnProperty.call(element, 'label') || element.label == null) {
+    return fallback;
+  }
+
+  return String(element.label).trim();
+}
+
 function normalizeVenueElements(value) {
   return listValues(value)
     .map((element, index) => {
       const id = normalizeId(element?.id) || `venue-${index + 1}`;
       const rawType = String(element?.type ?? 'custom').trim() || 'custom';
-      const label = String(element?.label ?? '').trim() || '場地元素';
+      const label = normalizeVenueElementLabel(element, '場地元素');
       if (isLegacyStageVenueElement(element)) return null;
       const type = rawType === 'stage' ? 'rectangle' : rawType;
       const x = Number(element?.x);
@@ -182,6 +191,10 @@ function normalizeVenueElements(value) {
       const width = Number(element?.width);
       const height = Number(element?.height);
       const rotation = Number(element?.rotation);
+      const customShape = type === 'custom-shape'
+        ? normalizeVenueCustomShape(element?.customShape) ?? createDefaultVenueCustomShape()
+        : undefined;
+
       return {
         ...element,
         id,
@@ -194,6 +207,7 @@ function normalizeVenueElements(value) {
         rotation: Number.isFinite(rotation) ? ((rotation % 360) + 360) % 360 : 0,
         labelFontSize: normalizeVenueLabelFontSize(element?.labelFontSize),
         locked: element?.locked === true,
+        customShape,
       };
     })
     .filter(Boolean);

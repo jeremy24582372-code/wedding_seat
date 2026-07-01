@@ -11,6 +11,7 @@ import {
   normalizeCategory,
 } from './constants.js';
 import { normalizeTableCustomShape } from './tableCustomShape.js';
+import { normalizeVenueCustomShape, resolveVenueCustomShape } from './venueCustomShape.js';
 import { buildTableGeometry } from './tableGeometry.js';
 import {
   LABEL_DISTANCE_LIMITS,
@@ -278,20 +279,30 @@ function normalizeVenueElementType(value) {
   return normalized === 'stage' ? 'rectangle' : normalized;
 }
 
+function normalizeVenueElementLabel(element, fallback) {
+  if (!element || !Object.prototype.hasOwnProperty.call(element, 'label') || element.label == null) {
+    return fallback;
+  }
+
+  return String(element.label).trim();
+}
+
 function normalizeVenueElementRecord(element, index) {
   const id = String(element?.id ?? '').trim() || 'venue-' + (index + 1);
-  const label = String(element?.label ?? '').trim() || '場地元素';
+  const label = normalizeVenueElementLabel(element, '場地元素');
   if (isLegacyStageVenueElement(element)) return null;
 
+  const type = normalizeVenueElementType(element?.type);
   const x = Number(element?.x);
   const y = Number(element?.y);
   const width = Number(element?.width);
   const height = Number(element?.height);
   const rotation = Number(element?.rotation);
+  const customShape = type === 'custom-shape' ? resolveVenueCustomShape(element?.customShape) : undefined;
 
   return {
     id,
-    type: normalizeVenueElementType(element?.type),
+    type,
     label,
     x: isFiniteNumber(x) ? x : 120,
     y: isFiniteNumber(y) ? y : 120,
@@ -299,6 +310,7 @@ function normalizeVenueElementRecord(element, index) {
     height: normalizePositiveNumber(height, 64),
     rotation: isFiniteNumber(rotation) ? round(((rotation % 360) + 360) % 360) : 0,
     labelFontSize: normalizeVenueLabelFontSize(element?.labelFontSize),
+    customShape,
   };
 }
 
@@ -353,6 +365,7 @@ function buildVenueElementLayouts(entries, transform, overrides = {}, manualAdju
       rotation: element.rotation,
       labelFontSize: element.labelFontSize,
       printLabelFontSize: round(printLabelFontSize),
+      customShape: element.customShape,
       sourceBox,
       printBox,
     };
@@ -382,10 +395,20 @@ function buildVenueElementSignature(venueElements = []) {
       element.label,
       element.rotation,
       'font:' + element.labelFontSize + ',' + element.printLabelFontSize,
+      'shape:' + buildVenueCustomShapeSignature(element.customShape),
       element.sourceBox.x + ',' + element.sourceBox.y + ',' + element.sourceBox.width + ',' + element.sourceBox.height,
       element.printBox.x + ',' + element.printBox.y + ',' + element.printBox.width + ',' + element.printBox.height,
     ].join('@'))
     .join('|');
+}
+
+function buildVenueCustomShapeSignature(customShape) {
+  const normalized = normalizeVenueCustomShape(customShape);
+  if (!normalized) return 'none';
+
+  return 'v' + normalized.version + '|' + normalized.points
+    .map(point => round(point.x) + ',' + round(point.y))
+    .join(';');
 }
 
 function buildCustomShapeSignature(customShape) {

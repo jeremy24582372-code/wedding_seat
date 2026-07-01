@@ -220,6 +220,22 @@ assert.equal(
   'SeatSlot key should include table id, seat index, and current guest id so swaps remount draggable hooks'
 );
 
+assert.match(
+  tableZoneSource,
+  /const handleFilledSeatClick = \(event\) => \{[\s\S]*event\.target\?\.closest\?\.\('\[data-seat-action\]'\)/,
+  'filled-seat click must ignore edit/delete action events instead of moving the guest to unassigned'
+);
+assert.match(
+  tableZoneSource,
+  /className="table-zone__seat-actions"[\s\S]*data-seat-action="menu"[\s\S]*onPointerDown=\{stopSeatActionEvent\}[\s\S]*onClick=\{stopSeatActionEvent\}/,
+  'seat action container must absorb pointer/click events from the whole edit/delete capsule'
+);
+assert.match(
+  tableZoneSource,
+  /type="button"[\s\S]*data-seat-action="edit"[\s\S]*onClick=\{\(event\) => handleSeatActionClick\(event, \(\) => onEdit\(guest\)\)\}/,
+  'seat edit control must be a real button whose click is isolated from the move-out seat click'
+);
+
 const seatingStateSource = readFileSync(new URL('../src/hooks/useSeatingState.js', import.meta.url), 'utf8');
 assert.match(
   seatingStateSource,

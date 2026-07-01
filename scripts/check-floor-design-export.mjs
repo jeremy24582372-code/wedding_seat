@@ -52,6 +52,17 @@ const EDITED_CUSTOM_SHAPE = {
   },
   seatOffset: 36,
 };
+const EDITED_VENUE_CUSTOM_SHAPE = {
+  version: 1,
+  points: [
+    { x: 8, y: 10 },
+    { x: 66, y: 8 },
+    { x: 96, y: 45 },
+    { x: 70, y: 92 },
+    { x: 16, y: 82 },
+  ],
+};
+
 
 const exportState = {
   guests: [
@@ -122,6 +133,14 @@ function assertAlmostEqual(actual, expected, message) {
     `${message}: expected ${expected}, got ${actual}`
   );
 }
+
+function extractVenueBlock(source, id) {
+  const blocks = source.match(/<g class="wfp-design-venue-element[\s\S]*?<\/g>/g) ?? [];
+  const block = blocks.find(item => item.includes(`data-venue-id="${id}"`));
+  assert.ok(block, `Expected venue block for ${id}`);
+  return block;
+}
+
 function parseViewBox(svg) {
   const match = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
   assert.ok(match, 'SVG must expose a numeric viewBox');
@@ -620,6 +639,8 @@ function checkVenueElementsAndTableTypesInVisualSvgExport() {
       { id: 'entry', type: 'rectangle', label: '入口', x: 360, y: 360, width: 240, height: 110, labelFontSize: MAX_VENUE_LABEL_FONT_SIZE, rotation: 35 },
       { id: 'stage-label', type: 'rectangle', label: '舞台', x: 180, y: 90, width: 1500, height: 72, labelFontSize: 24 },
       { id: 'pillar-a', type: 'pillar', label: '圓柱', x: 1120, y: 820, width: 96, height: 96, labelFontSize: 10 },
+      { id: 'empty-label', type: 'rectangle', label: '', x: 1180, y: 980, width: 180, height: 72, labelFontSize: 14 },
+      { id: 'custom-shape', type: 'custom-shape', label: '自訂形', x: 840, y: 720, width: 180, height: 96, labelFontSize: 18, rotation: 15, customShape: EDITED_VENUE_CUSTOM_SHAPE },
     ],
     unassignedGuestIds: [],
     partyRows: [],
@@ -636,22 +657,41 @@ function checkVenueElementsAndTableTypesInVisualSvgExport() {
   });
   const { svg, layoutModel } = artifact;
 
-  assert.equal(layoutModel.venueElements.length, 3);
+  assert.equal(layoutModel.venueElements.length, 5);
   assert.match(svg, /class="wfp-design-venue-element wfp-design-venue-element--rectangle"/);
   assert.match(svg, /class="wfp-design-venue-element wfp-design-venue-element--pillar"/);
+  assert.match(svg, /class="wfp-design-venue-element wfp-design-venue-element--custom-shape"/);
   assert.match(svg, /data-venue-id="entry"/);
   assert.match(svg, /data-venue-id="stage-label"[\s\S]*?data-source-width="1500"[\s\S]*?>舞台<\/text>/);
+  assert.match(svg, /data-venue-id="empty-label"/);
+  const emptyVenueBlock = extractVenueBlock(svg, 'empty-label');
+  const customShapeVenueBlock = extractVenueBlock(svg, 'custom-shape');
+  const entryVenueBlock = extractVenueBlock(svg, 'entry');
+  assert.doesNotMatch(emptyVenueBlock, /<text class="wfp-design-venue-label"/);
+  assert.match(customShapeVenueBlock, /data-venue-type="custom-shape"/);
+  assert.match(customShapeVenueBlock, /<polygon class="wfp-design-venue-shape"/);
+  assert.match(customShapeVenueBlock, /transform="rotate\(15 /);
+  assert.match(customShapeVenueBlock, />自訂形<\/text>/);
   assert.match(svg, /data-source-x="360"/);
   assert.match(svg, /data-source-width="240"/);
   assert.match(svg, /data-source-height="110"/);
   assert.match(svg, new RegExp(`data-label-font-size="${MAX_VENUE_LABEL_FONT_SIZE}"`));
-  assert.match(svg, /data-venue-id="entry"[\s\S]*?transform="rotate\(35 /);
-  assert.match(svg, /--wfp-venue-label-font-size:2\.\d+px/);
+  assert.match(entryVenueBlock, /transform="rotate\(35 /);
+  assert.match(entryVenueBlock, /data-print-label-font-size="7\.2"/);
+  assert.match(entryVenueBlock, /--wfp-venue-label-font-size:7\.2px/);
   assert.match(svg, />入口<\/text>/);
   assert.equal(layoutModel.venueElements.find(element => element.id === 'entry').sourceBox.width, 240);
   assert.equal(layoutModel.venueElements.find(element => element.id === 'entry').sourceBox.height, 110);
   assert.equal(layoutModel.venueElements.find(element => element.id === 'entry').labelFontSize, MAX_VENUE_LABEL_FONT_SIZE);
   assert.equal(layoutModel.venueElements.find(element => element.id === 'stage-label').sourceBox.width, 1500);
+  assert.equal(layoutModel.venueElements.find(element => element.id === 'empty-label').label, '');
+  assert.equal(layoutModel.venueElements.find(element => element.id === 'custom-shape').type, 'custom-shape');
+  assert.equal(layoutModel.venueElements.find(element => element.id === 'custom-shape').sourceBox.width, 180);
+  assert.deepEqual(
+    layoutModel.venueElements.find(element => element.id === 'custom-shape').customShape.points,
+    EDITED_VENUE_CUSTOM_SHAPE.points,
+    'Custom-shape venue edited points must be preserved for SVG/PNG export'
+  );
   assert.match(svg, /data-table-id="long"[\s\S]*?data-table-type="long"[\s\S]*?data-table-rotation="90"[\s\S]*?<rect class="wfp-design-table-center"[^>]*transform="rotate\(90 /);
   assert.match(svg, /data-table-id="square"[\s\S]*?data-table-type="square"[\s\S]*?<rect class="wfp-design-table-center"/);
   assert.match(svg, /data-table-id="oval"[\s\S]*?data-table-type="oval"[\s\S]*?data-table-rotation="45"[\s\S]*?<ellipse class="wfp-design-table-center"[^>]*transform="rotate\(45 /);

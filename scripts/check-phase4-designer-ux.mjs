@@ -2,8 +2,16 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   MAX_VENUE_LABEL_FONT_SIZE,
+  VENUE_CUSTOM_SHAPE_POINTS,
   normalizeVenueLabelFontSize,
 } from '../src/utils/constants.js';
+import {
+  createDefaultVenueCustomShape,
+  insertVenueCustomShapePoint,
+  moveVenueCustomShape,
+  removeVenueCustomShapePoint,
+  updateVenueCustomShapePoint,
+} from '../src/utils/venueCustomShape.js';
 
 function read(path) {
   return readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -26,6 +34,7 @@ const lockedMovesSource = read('../src/hooks/useLockedSeatMoves.js');
 const toolbarSource = read('../src/components/Toolbar.jsx');
 const floorPlanSource = read('../src/components/FloorPlan.jsx');
 const floorPlanCss = read('../src/components/FloorPlan.css');
+const venueCustomShapeSource = read('../src/utils/venueCustomShape.js');
 const dashboardHomeSource = read('../src/components/DashboardHome.jsx');
 const importGuestsModalSource = read('../src/components/ImportGuestsModal.jsx');
 const importGuestsModalCss = read('../src/components/ImportGuestsModal.css');
@@ -175,6 +184,77 @@ assert.equal(
   true,
   'FloorPlan canvas must keep a dedicated square venue object style'
 );
+assert.equal(
+  /id: 'custom-shape'[^\n]+label: '自訂形'/.test(constantsSource),
+  true,
+  'Toolbar venue element types must expose the custom-shape venue object'
+);
+assert.equal(VENUE_CUSTOM_SHAPE_POINTS.length, 6, 'Custom-shape venue object must keep the approved six-point default polygon');
+assert.equal(createDefaultVenueCustomShape().points.length, 6, 'Custom-shape venue objects must create a default editable polygon');
+assert.notDeepEqual(
+  updateVenueCustomShapePoint(createDefaultVenueCustomShape(), 0, { x: 22, y: 24 }).points[0],
+  createDefaultVenueCustomShape().points[0],
+  'Custom-shape venue editor must be able to move a point'
+);
+const movedVenueCustomShape = moveVenueCustomShape(createDefaultVenueCustomShape(), { x: 4, y: -4 });
+assert.notDeepEqual(
+  movedVenueCustomShape.points,
+  createDefaultVenueCustomShape().points,
+  'Custom-shape venue editor must be able to move the whole shape'
+);
+assert.ok(
+  movedVenueCustomShape.points.every(point => point.x >= 0 && point.x <= 100 && point.y >= 0 && point.y <= 100),
+  'Custom-shape venue movement must stay inside the object pane'
+);
+const clampedVenueCustomShape = moveVenueCustomShape(createDefaultVenueCustomShape(), { x: -50, y: 50 });
+assert.equal(
+  Math.min(...clampedVenueCustomShape.points.map(point => point.x)),
+  0,
+  'Custom-shape venue movement must clamp leftward movement at the object pane edge'
+);
+assert.equal(
+  Math.max(...clampedVenueCustomShape.points.map(point => point.y)),
+  100,
+  'Custom-shape venue movement must clamp downward movement at the object pane edge'
+);
+assert.equal(
+  insertVenueCustomShapePoint(createDefaultVenueCustomShape(), { x: 40, y: 40 }).points.length,
+  7,
+  'Custom-shape venue editor must be able to insert a point'
+);
+assert.equal(
+  removeVenueCustomShapePoint(insertVenueCustomShapePoint(createDefaultVenueCustomShape(), { x: 40, y: 40 }), 0).points.length,
+  6,
+  'Custom-shape venue editor must be able to remove a point'
+);
+assertIncludes(venueCustomShapeSource, [
+  'normalizeVenueCustomShape',
+  'updateVenueCustomShapePoint',
+  'insertVenueCustomShapePoint',
+  'moveVenueCustomShape',
+  'removeVenueCustomShapePoint',
+  'scaleVenueCustomShapePoints',
+], 'Custom-shape venue geometry must use a shared editable-shape utility');
+assertIncludes(floorPlanSource, [
+  'resolveVenueCustomShape',
+  'updateVenueCustomShapePoint',
+  'insertVenueCustomShapePoint',
+  'moveVenueCustomShape',
+  'removeVenueCustomShapePoint',
+  'handleVenueShapePointerMove',
+  'preserveAspectRatio="none"',
+  '拖曳形狀移動',
+  'data-custom-shape-editing',
+  'floor-plan__venue-custom-shape-point',
+  '編輯',
+  '完成',
+], 'FloorPlan canvas must support editable custom-shape venue objects');
+assertIncludes(floorPlanCss, [
+  '.floor-plan__venue-element--custom-shape',
+  '.floor-plan__venue-custom-shape--editing',
+  '.floor-plan__venue-custom-shape-point',
+  '.floor-plan__venue-custom-shape-editor-path',
+], 'FloorPlan canvas must keep dedicated custom-shape venue object and editor styles');
 assert.equal(
   MAX_VENUE_LABEL_FONT_SIZE,
   36,

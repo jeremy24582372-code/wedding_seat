@@ -20,8 +20,10 @@ import {
 import {
   MAX_CANVAS_SIZE,
   MAX_VENUE_LABEL_FONT_SIZE,
+  VENUE_ELEMENT_TYPES,
   normalizeVenueLabelFontSize,
 } from '../src/utils/constants.js';
+import { createDefaultVenueCustomShape } from '../src/utils/venueCustomShape.js';
 
 const projectRoot = process.cwd();
 const read = path => readFileSync(resolve(projectRoot, path), 'utf8');
@@ -38,6 +40,11 @@ const venueElements = [
   { id: 'v1', label: '方形', type: 'rectangle' },
   { id: 'v2', label: '入口', type: 'entrance' },
 ];
+
+assert.ok(
+  VENUE_ELEMENT_TYPES.some(type => type.id === 'custom-shape' && type.label === '自訂形'),
+  'Toolbar venue element type list must include custom-shape as 自訂形'
+);
 
 assert.deepEqual(
   keys(normalizeCanvasLayerOrder(null, tables, venueElements)),
@@ -180,6 +187,8 @@ const largeVenueState = normalizeSeatingStateFromFirebase({
   venueElements: [
     { id: 'wide-stage', label: '舞台', type: 'rectangle', x: 180, y: 90, width: 2400, height: 1400, labelFontSize: MAX_VENUE_LABEL_FONT_SIZE },
     { id: 'oversized', label: '超大物件', type: 'rectangle', x: 9999, y: 9999, width: 9999, height: 9999, labelFontSize: 9999 },
+    { id: 'blank-label', label: '', type: 'rectangle', x: 260, y: 240, width: 180, height: 72 },
+    { id: 'custom-shape', label: '自訂形', type: 'custom-shape', x: 340, y: 320, width: 180, height: 96, customShape: { points: [{ x: 8, y: 12 }, { x: 68, y: 8 }, { x: 94, y: 40 }, { x: 72, y: 90 }, { x: 16, y: 84 }] } },
   ],
   tablePositions: {},
   unassignedGuestIds: [],
@@ -187,10 +196,12 @@ const largeVenueState = normalizeSeatingStateFromFirebase({
   guestGroups: [],
   seatingRules: {},
   lockedAssignments: {},
-  canvasLayerOrder: [venueRef('wide-stage'), venueRef('oversized'), tableRef('t1'), tableRef('t2')],
+  canvasLayerOrder: [venueRef('wide-stage'), venueRef('oversized'), venueRef('blank-label'), venueRef('custom-shape'), tableRef('t1'), tableRef('t2')],
 });
 const wideStage = largeVenueState.venueElements.find(element => element.id === 'wide-stage');
 const oversizedVenue = largeVenueState.venueElements.find(element => element.id === 'oversized');
+const blankLabelVenue = largeVenueState.venueElements.find(element => element.id === 'blank-label');
+const customShapeVenue = largeVenueState.venueElements.find(element => element.id === 'custom-shape');
 assert.equal(wideStage.width, 2400, 'venue object width above the old 1200 cap must survive state normalization');
 assert.equal(wideStage.height, 1400, 'venue object height above the old 800 cap must survive state normalization');
 assert.equal(wideStage.labelFontSize, MAX_VENUE_LABEL_FONT_SIZE, 'venue object title font-size max must survive state normalization');
@@ -199,6 +210,22 @@ assert.equal(oversizedVenue.height, MAX_CANVAS_SIZE, 'venue object height must s
 assert.equal(oversizedVenue.x, MAX_CANVAS_SIZE, 'venue object x position must still be protected by the global canvas maximum');
 assert.equal(oversizedVenue.y, MAX_CANVAS_SIZE, 'venue object y position must still be protected by the global canvas maximum');
 assert.equal(oversizedVenue.labelFontSize, MAX_VENUE_LABEL_FONT_SIZE, 'venue object title font-size must clamp to the shared larger max');
+assert.equal(blankLabelVenue.label, '', 'manually cleared venue object labels must survive state normalization');
+assert.equal(customShapeVenue.type, 'custom-shape', 'custom-shape venue objects must survive state normalization');
+assert.equal(customShapeVenue.label, '自訂形', 'custom-shape venue labels must survive state normalization');
+assert.equal(customShapeVenue.width, 180, 'custom-shape venue width must survive state normalization');
+assert.equal(customShapeVenue.height, 96, 'custom-shape venue height must survive state normalization');
+assert.equal(customShapeVenue.customShape.points.length, 5, 'custom-shape venue edited points must survive state normalization');
+assert.deepEqual(
+  customShapeVenue.customShape.points[0],
+  { x: 8, y: 12 },
+  'custom-shape venue custom points must not be replaced by the default polygon'
+);
+assert.equal(
+  normalizeSeatingStateFromFirebase({ guests: [], tables: [], venueElements: [{ id: 'shape-default', type: 'custom-shape' }] }).venueElements[0].customShape.points.length,
+  createDefaultVenueCustomShape().points.length,
+  'custom-shape venue objects without saved points must receive the default editable polygon'
+);
 assert.equal(normalizeVenueLabelFontSize(9999), MAX_VENUE_LABEL_FONT_SIZE, 'venue label font-size normalizer must share the same larger max');
 
 const afterRemove = removeTableFromState({

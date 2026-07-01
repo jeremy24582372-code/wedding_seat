@@ -577,6 +577,118 @@
   background: color-mix(in oklch, var(--color-bg-card), black 4%);
 }
 
+.floor-plan__venue-element--custom-shape {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.floor-plan__venue-custom-shape {
+  position: absolute;
+  inset: 2px;
+  z-index: 0;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.floor-plan__venue-custom-shape polygon {
+  fill: color-mix(in oklch, var(--color-gold-dim), var(--color-bg-card) 48%);
+  stroke: color-mix(in oklch, var(--color-gold), var(--color-border) 44%);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 1px 1px oklch(36% 0.03 80 / 0.14));
+}
+
+.floor-plan__venue-element--shape-editing {
+  border-color: color-mix(in oklch, var(--color-accent), white 40%);
+  box-shadow:
+    0 0 0 2px color-mix(in oklch, var(--color-accent), white 68%),
+    inset 0 0 0 1px oklch(100% 0 0 / 0.58),
+    var(--shadow-card-hover);
+  outline: none;
+}
+
+.floor-plan__venue-element--shape-editing:focus-visible {
+  box-shadow:
+    var(--focus-ring),
+    inset 0 0 0 1px oklch(100% 0 0 / 0.58),
+    var(--shadow-card-hover);
+}
+
+.floor-plan__venue-custom-shape--editing {
+  z-index: 3;
+  pointer-events: auto;
+  cursor: move;
+}
+
+.floor-plan__venue-custom-shape--editing > polygon:first-child {
+  stroke: color-mix(in oklch, var(--color-accent), var(--color-gold) 30%);
+  stroke-width: 1.8;
+}
+
+.floor-plan__venue-custom-shape-editor-path {
+  fill: oklch(100% 0 0 / 0.01);
+  stroke: var(--color-accent);
+  stroke-width: 1.8;
+  stroke-dasharray: 5 4;
+  cursor: move;
+  pointer-events: all;
+  vector-effect: non-scaling-stroke;
+  filter: none;
+}
+
+.floor-plan__venue-custom-shape-editor-path:active {
+  cursor: grabbing;
+}
+
+.floor-plan__venue-custom-shape-point {
+  fill: var(--color-bg-card);
+  stroke: var(--color-accent);
+  stroke-width: 2.4;
+  cursor: grab;
+  pointer-events: all;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 3px 8px color-mix(in oklch, var(--color-accent), transparent 65%));
+  transition:
+    fill var(--transition-fast),
+    stroke var(--transition-fast),
+    filter var(--transition-fast);
+}
+
+.floor-plan__venue-custom-shape-point:hover,
+.floor-plan__venue-custom-shape-point--selected {
+  fill: var(--color-accent-dim);
+  stroke: color-mix(in oklch, var(--color-accent), black 12%);
+  filter: drop-shadow(0 6px 14px var(--color-accent-glow));
+}
+
+.floor-plan__venue-custom-shape-point:active {
+  cursor: grabbing;
+}
+
+.floor-plan__venue-custom-shape-help {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  z-index: 10;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 96px));
+  padding: 5px 8px;
+  border: 1px solid color-mix(in oklch, var(--color-accent), white 44%);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  box-shadow: var(--shadow-card);
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.35;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
 .floor-plan__venue-element--locked {
   cursor: not-allowed;
   opacity: 0.76;
@@ -625,6 +737,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: text;
+}
+
+.floor-plan__venue-label--empty {
+  min-width: 32px;
+  border-color: color-mix(in oklch, var(--color-text-muted), transparent 58%);
+}
+
+.floor-plan__venue-label--empty::before {
+  content: "";
+  width: 18px;
+  border-top: 1px dashed currentColor;
+  opacity: 0.45;
 }
 
 .floor-plan__venue-label:hover:not(:disabled) {
@@ -816,7 +940,8 @@
 }
 
 .floor-plan__venue-element:hover .floor-plan__venue-actions,
-.floor-plan__venue-element:focus-within .floor-plan__venue-actions {
+.floor-plan__venue-element:focus-within .floor-plan__venue-actions,
+.floor-plan__venue-element--shape-editing .floor-plan__venue-actions {
   display: flex;
 }
 
@@ -853,6 +978,7 @@
 }
 
 .floor-plan__venue-element:hover .floor-plan__venue-resize-handle,
+.floor-plan__venue-element--shape-editing .floor-plan__venue-resize-handle,
 .floor-plan__venue-element--resizing .floor-plan__venue-resize-handle {
   opacity: 1;
 }

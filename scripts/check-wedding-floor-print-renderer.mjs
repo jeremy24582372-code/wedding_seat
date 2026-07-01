@@ -49,6 +49,17 @@ const EDITED_CUSTOM_SHAPE = {
   },
   seatOffset: 36,
 };
+const EDITED_VENUE_CUSTOM_SHAPE = {
+  version: 1,
+  points: [
+    { x: 8, y: 10 },
+    { x: 66, y: 8 },
+    { x: 96, y: 45 },
+    { x: 70, y: 92 },
+    { x: 16, y: 82 },
+  ],
+};
+
 
 const sampleState = {
   guests: [
@@ -84,6 +95,12 @@ function countMatches(source, pattern) {
   return source.match(pattern)?.length ?? 0;
 }
 
+function extractVenueBlock(source, id) {
+  const blocks = source.match(/<g class="wfp-design-venue-element[\s\S]*?<\/g>/g) ?? [];
+  const block = blocks.find(item => item.includes(`data-venue-id="${id}"`));
+  assert.ok(block, `Expected venue block for ${id}`);
+  return block;
+}
 const floorDesignModel = buildFloorDesignLayoutModel(sampleState);
 const html = buildWeddingFloorPrintHTML(sampleState, {
   date: new Date(2026, 5, 8),
@@ -214,6 +231,8 @@ const pdfGeometryState = {
     { id: 'entry', type: 'rectangle', label: '入口', x: 360, y: 360, width: 240, height: 110, labelFontSize: MAX_VENUE_LABEL_FONT_SIZE, rotation: 35 },
     { id: 'stage-label', type: 'rectangle', label: '舞台', x: 340, y: 90, width: 980, height: 72, labelFontSize: 24 },
     { id: 'pillar-a', type: 'pillar', label: '圓柱', x: 1120, y: 820, width: 96, height: 96, labelFontSize: 10 },
+    { id: 'empty-label', type: 'rectangle', label: '', x: 1180, y: 980, width: 180, height: 72, labelFontSize: 14 },
+    { id: 'custom-shape', type: 'custom-shape', label: '自訂形', x: 840, y: 720, width: 180, height: 96, labelFontSize: 18, rotation: 15, customShape: EDITED_VENUE_CUSTOM_SHAPE },
   ],
   unassignedGuestIds: [],
   partyRows: [],
@@ -221,23 +240,41 @@ const pdfGeometryState = {
   seatingRules: {},
   lockedAssignments: {},
 };
-const pdfGeometryHtml = buildWeddingFloorPrintHTML(pdfGeometryState, {
+const pdfGeometryOptions = {
   floorDesign: {
     layoutMode: 'aligned-grid',
     minHorizontalTableGapMm: 16,
     minVerticalTableGapMm: 10,
   },
-});
+};
+const pdfGeometryHtml = buildWeddingFloorPrintHTML(pdfGeometryState, pdfGeometryOptions);
+const pdfGeometryModel = buildFloorDesignLayoutModel(pdfGeometryState, pdfGeometryOptions.floorDesign);
 
 assert.match(pdfGeometryHtml, /class="wfp-design-venue-element wfp-design-venue-element--rectangle"/);
 assert.match(pdfGeometryHtml, /class="wfp-design-venue-element wfp-design-venue-element--pillar"/);
+assert.match(pdfGeometryHtml, /class="wfp-design-venue-element wfp-design-venue-element--custom-shape"/);
 assert.match(pdfGeometryHtml, /data-venue-id="entry"/);
 assert.match(pdfGeometryHtml, /data-venue-id="stage-label"[\s\S]*?>舞台<\/text>/);
+assert.match(pdfGeometryHtml, /data-venue-id="empty-label"/);
+const emptyVenueBlock = extractVenueBlock(pdfGeometryHtml, 'empty-label');
+const customShapeVenueBlock = extractVenueBlock(pdfGeometryHtml, 'custom-shape');
+const entryVenueBlock = extractVenueBlock(pdfGeometryHtml, 'entry');
+assert.doesNotMatch(emptyVenueBlock, /<text class="wfp-design-venue-label"/);
+assert.match(customShapeVenueBlock, /data-venue-type="custom-shape"/);
+assert.match(customShapeVenueBlock, /<polygon class="wfp-design-venue-shape"/);
+assert.match(customShapeVenueBlock, /transform="rotate\(15 /);
+assert.match(customShapeVenueBlock, />自訂形<\/text>/);
+assert.deepEqual(
+  pdfGeometryModel.venueElements.find(element => element.id === 'custom-shape').customShape.points,
+  EDITED_VENUE_CUSTOM_SHAPE.points,
+  'Custom-shape venue edited points must be preserved for PDF rendering'
+);
 assert.match(pdfGeometryHtml, /data-source-width="240"/);
 assert.match(pdfGeometryHtml, /data-source-height="110"/);
 assert.match(pdfGeometryHtml, new RegExp(`data-label-font-size="${MAX_VENUE_LABEL_FONT_SIZE}"`));
-assert.match(pdfGeometryHtml, /data-venue-id="entry"[\s\S]*?transform="rotate\(35 /);
-assert.match(pdfGeometryHtml, /--wfp-venue-label-font-size:2\.\d+px/);
+assert.match(entryVenueBlock, /transform="rotate\(35 /);
+assert.match(entryVenueBlock, /data-print-label-font-size="7\.2"/);
+assert.match(entryVenueBlock, /--wfp-venue-label-font-size:7\.2px/);
 assert.match(pdfGeometryHtml, /data-table-id="long"[\s\S]*?data-table-type="long"[\s\S]*?data-table-rotation="90"[\s\S]*?<rect class="wfp-design-table-center"[^>]*transform="rotate\(90 /);
 assert.match(pdfGeometryHtml, /data-table-id="oval"[\s\S]*?data-table-type="oval"[\s\S]*?data-table-rotation="45"[\s\S]*?<ellipse class="wfp-design-table-center"[^>]*transform="rotate\(45 /);
 assert.match(pdfGeometryHtml, /data-table-id="custom"[\s\S]*?data-table-type="custom"[\s\S]*?data-table-rotation="30"[\s\S]*?data-table-custom-shape="v1\|surface:130,34;232,112;190,232;70,210;30,96[\s\S]*?<polygon class="wfp-design-table-center"/);

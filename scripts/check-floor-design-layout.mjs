@@ -53,6 +53,17 @@ const EDITED_CUSTOM_SHAPE = {
   },
   seatOffset: 36,
 };
+const EDITED_VENUE_CUSTOM_SHAPE = {
+  version: 1,
+  points: [
+    { x: 8, y: 10 },
+    { x: 66, y: 8 },
+    { x: 96, y: 45 },
+    { x: 70, y: 92 },
+    { x: 16, y: 82 },
+  ],
+};
+
 
 function distance(a, b, prefix) {
   return Math.hypot(
@@ -818,6 +829,8 @@ function checkVenueObjectSizingFontAndEditedTableGeometryExport() {
       { id: 'entry', type: 'rectangle', label: '入口', x: 360, y: 360, width: 320, height: 140, labelFontSize: MAX_VENUE_LABEL_FONT_SIZE, rotation: 35 },
       { id: 'stage-label', type: 'rectangle', label: '舞台', x: 180, y: 90, width: 1500, height: 72, labelFontSize: 24 },
       { id: 'small-label', type: 'pillar', label: '小字', x: 1080, y: 980, width: 92, height: 92, labelFontSize: 10 },
+      { id: 'empty-label', type: 'rectangle', label: '', x: 1120, y: 1080, width: 180, height: 72, labelFontSize: 14 },
+      { id: 'custom-shape', type: 'custom-shape', label: '自訂形', x: 840, y: 720, width: 180, height: 96, labelFontSize: 18, rotation: 15, customShape: EDITED_VENUE_CUSTOM_SHAPE },
     ],
     unassignedGuestIds: [],
     partyRows: [],
@@ -825,6 +838,8 @@ function checkVenueObjectSizingFontAndEditedTableGeometryExport() {
   const entry = model.venueElements.find(element => element.id === 'entry');
   const stage = model.venueElements.find(element => element.id === 'stage-label');
   const smallLabel = model.venueElements.find(element => element.id === 'small-label');
+  const emptyLabel = model.venueElements.find(element => element.id === 'empty-label');
+  const customShapeVenue = model.venueElements.find(element => element.id === 'custom-shape');
   const longTable = model.tables.find(table => table.id === 'long-rotated');
   const customTable = model.tables.find(table => table.id === 'custom-edited');
 
@@ -836,6 +851,11 @@ function checkVenueObjectSizingFontAndEditedTableGeometryExport() {
     'Venue label font size max must be larger than the wedding floor chart title reference'
   );
   assert.equal(stage.label, '舞台', 'User-created venue object labeled 舞台 must remain in the export model');
+  assert.equal(emptyLabel.label, '', 'Manually cleared venue object labels must remain empty in the export model');
+  assert.equal(customShapeVenue.type, 'custom-shape', 'Custom-shape venue object type must remain in the export model');
+  assert.equal(customShapeVenue.sourceBox.width, 180, 'Custom-shape venue object width must export from the canvas state');
+  assert.equal(customShapeVenue.sourceBox.height, 96, 'Custom-shape venue object height must export from the canvas state');
+  assert.deepEqual(customShapeVenue.customShape.points, EDITED_VENUE_CUSTOM_SHAPE.points, 'Custom-shape venue edited points must remain in the export model');
   assert.equal(stage.sourceBox.width, 1500, 'Stage-labeled venue object width above the old 1200 cap must export from the canvas state');
   assert.ok(
     entry.printLabelFontSize > smallLabel.printLabelFontSize,
@@ -855,6 +875,8 @@ function checkVenueObjectSizingFontAndEditedTableGeometryExport() {
     customTable.customShapeSignature.includes('surface:130,34;232,112;190,232;70,210;30,96'),
     'Edited custom table shape must be represented in the export signature'
   );
+  assert.match(model.layoutSignature, /custom-shape@自訂形@15/);
+  assert.match(model.layoutSignature, /shape:v1\|8,10;66,8;96,45;70,92;16,82/);
   assert.match(model.layoutSignature, /rot:90/);
   assert.match(model.layoutSignature, /shape:v1\|surface:130,34;232,112;190,232;70,210;30,96/);
 }

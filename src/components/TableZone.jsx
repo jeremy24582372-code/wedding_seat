@@ -94,6 +94,16 @@ function SeatSlot({ tableId, seatIndex, guest, locked, disabled = false, onMoveO
 
   useEffect(() => () => clearTimeout(resetTimer.current), []);
 
+  const stopSeatActionEvent = (event) => {
+    event.stopPropagation();
+  };
+
+  const handleSeatActionClick = (event, action) => {
+    event.stopPropagation();
+    event.preventDefault();
+    action?.();
+  };
+
   const handleSeatDeleteClick = (e) => {
     e.stopPropagation();
     e.preventDefault();
@@ -132,6 +142,11 @@ function SeatSlot({ tableId, seatIndex, guest, locked, disabled = false, onMoveO
     }
   };
 
+  const handleFilledSeatClick = (event) => {
+    if (event.defaultPrevented || event.target?.closest?.('[data-seat-action]')) return;
+    onMoveOut(guest.id);
+  };
+
   return (
     <div
       ref={setNodeRef}
@@ -148,7 +163,7 @@ function SeatSlot({ tableId, seatIndex, guest, locked, disabled = false, onMoveO
       style={style}
       {...draggableListeners}
       {...draggableAttributes}
-      onClick={disabled ? undefined : () => onMoveOut(guest.id)}
+      onClick={disabled ? undefined : handleFilledSeatClick}
       title={`${guest.name}（${categoryVisual.label}）${partyLabel ? '\n' + partyLabel : ''}${guest.diet ? '\n飲食: ' + guest.diet : ''}${disabled ? '\n桌型編輯中' : '\n點擊移回未分配'}`}
       aria-label={disabled ? `${guest.name}，桌型編輯中` : `${guest.name}，${partyLabel || categoryVisual.label}，點擊移回未分配`}
       aria-disabled={disabled ? 'true' : undefined}
@@ -169,34 +184,40 @@ function SeatSlot({ tableId, seatIndex, guest, locked, disabled = false, onMoveO
 
       {/* Seat action overlay: edit + delete */}
       {!disabled && (onEdit || onDelete) && (
-        <span className="table-zone__seat-actions">
+        <span
+          className="table-zone__seat-actions"
+          data-seat-action="menu"
+          onPointerDown={stopSeatActionEvent}
+          onMouseDown={stopSeatActionEvent}
+          onTouchStart={stopSeatActionEvent}
+          onClick={stopSeatActionEvent}
+          onDoubleClick={stopSeatActionEvent}
+        >
           {onEdit && (
-            <span
+            <button
+              type="button"
               className="table-zone__seat-btn"
-              onClick={(e) => { e.stopPropagation(); onEdit(guest); }}
-              onPointerDown={(e) => e.stopPropagation()}
+              data-seat-action="edit"
+              onClick={(event) => handleSeatActionClick(event, () => onEdit(guest))}
+              onPointerDown={stopSeatActionEvent}
               title="編輯賓客資料"
-              role="button"
               aria-label={`編輯 ${guest.name}`}
-              tabIndex={0}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onEdit(guest); } }}
             >
               編
-            </span>
+            </button>
           )}
           {onDelete && (
-            <span
+            <button
+              type="button"
               className={`table-zone__seat-btn table-zone__seat-delete${pendingDelete ? ' table-zone__seat-delete--confirm' : ''}`}
+              data-seat-action="delete"
               onClick={handleSeatDeleteClick}
-              onPointerDown={(e) => e.stopPropagation()}
+              onPointerDown={stopSeatActionEvent}
               title={pendingDelete ? '再按一次確認刪除' : '刪除賓客'}
-              role="button"
               aria-label={pendingDelete ? `確認刪除 ${guest.name}` : `刪除 ${guest.name}`}
-              tabIndex={0}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleSeatDeleteClick(e); }}
             >
               {pendingDelete ? '!' : '刪'}
-            </span>
+            </button>
           )}
         </span>
       )}

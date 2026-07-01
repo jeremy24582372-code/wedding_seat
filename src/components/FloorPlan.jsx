@@ -23,6 +23,16 @@ import {
   canvasLayerKey,
   normalizeCanvasLayerOrder,
 } from '../utils/canvasLayerOrder';
+import {
+  MAX_VENUE_CUSTOM_SHAPE_POINTS,
+  insertVenueCustomShapePoint,
+  moveVenueCustomShape,
+  normalizeVenueCustomShape,
+  removeVenueCustomShapePoint,
+  resolveVenueCustomShape,
+  toVenueCustomShapeSvgPoints,
+  updateVenueCustomShapePoint,
+} from '../utils/venueCustomShape';
 
 const GRID_SIZES = [20, 40, 60, 80];
 const TABLE_BOUNDS_WIDTH = 280;
@@ -110,6 +120,9 @@ export default function FloorPlan({
   const [venueLabelFontSizeDraft, setVenueLabelFontSizeDraft] = useState(DEFAULT_VENUE_LABEL_FONT_SIZE);
   const venueLabelInputRef = useRef(null);
   const [selectedVenueElementIds, setSelectedVenueElementIds] = useState(() => new Set());
+  const [editingVenueShapeId, setEditingVenueShapeId] = useState(null);
+  const [selectedVenueShapePoint, setSelectedVenueShapePoint] = useState(null);
+  const venueShapeDragRef = useRef(null);
   const [draggedLayerIndex, setDraggedLayerIndex] = useState(null);
   const [dragOverLayerIndex, setDragOverLayerIndex] = useState(null);
 
@@ -486,6 +499,156 @@ export default function FloorPlan({
     setVenueRotate(null);
   }, [onUpdateVenueElement, venueRotate]);
 
+  const commitVenueCustomShape = useCallback((elementId, nextShape) => {
+    const normalized = normalizeVenueCustomShape(nextShape);
+    if (normalized) onUpdateVenueElement?.(elementId, { customShape: normalized });
+  }, [onUpdateVenueElement]);
+
+  const getVenueCustomShapePoint = useCallback((event) => {
+    const svg = event.currentTarget.ownerSVGElement ?? event.currentTarget;
+    const ctm = svg.getScreenCTM?.();
+    if (ctm && svg.createSVGPoint) {
+      const point = svg.createSVGPoint();
+      point.x = event.clientX;
+      point.y = event.clientY;
+      const localPoint = point.matrixTransform(ctm.inverse());
+      return { x: localPoint.x, y: localPoint.y };
+    }
+
+    const rect = svg.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) / Math.max(1, rect.width)) * 100,
+      y: ((event.clientY - rect.top) / Math.max(1, rect.height)) * 100,
+    };
+  }, []);
+
+  const handleVenueShapeEditToggle = useCallback((event, element) => {
+    event.stopPropagation();
+    if (element.locked || element.type !== 'custom-shape') return;
+
+    setEditingVenueId(null);
+    setVenueDrag(null);
+    setVenueResize(null);
+    setVenueRotate(null);
+    venueShapeDragRef.current = null;
+    setSelectedVenueShapePoint(null);
+    setEditingVenueShapeId(current => (current === element.id ? null : element.id));
+  }, []);
+
+  const handleVenueShapePointerDown = useCallback((event, element) => {
+    if (element.locked || editingVenueShapeId !== element.id) return;
+    if (event.target?.matches?.('.floor-plan__venue-custom-shape-point')) return;
+
+    event.stopPropagation();
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    event.currentTarget.closest('.floor-plan__venue-element')?.focus({ preventScroll: true });
+    venueShapeDragRef.current = {
+      mode: 'shape',
+      pointerId: event.pointerId,
+      elementId: element.id,
+      startPoint: getVenueCustomShapePoint(event),
+      startShape: resolveVenueCustomShape(element.customShape),
+    };
+    setSelectedVenueShapePoint(null);
+  }, [editingVenueShapeId, getVenueCustomShapePoint]);
+
+  const handleVenueShapePointerMove = useCallback((event, element) => {
+    const activeDrag = venueShapeDragRef.current;
+    if (
+      !activeDrag ||
+      activeDrag.mode !== 'shape' ||
+      activeDrag.pointerId !== event.pointerId ||
+      activeDrag.elementId !== element.id
+    ) return;
+
+    event.stopPropagation();
+    event.preventDefault();
+    const currentPoint = getVenueCustomShapePoint(event);
+    commitVenueCustomShape(
+      element.id,
+      moveVenueCustomShape(activeDrag.startShape, {
+        x: currentPoint.x - activeDrag.startPoint.x,
+        y: currentPoint.y - activeDrag.startPoint.y,
+      })
+    );
+  }, [commitVenueCustomShape, getVenueCustomShapePoint]);
+
+  const handleVenueShapePointerUp = useCallback((event) => {
+    const activeDrag = venueShapeDragRef.current;
+    if (!activeDrag || activeDrag.pointerId !== event.pointerId) return;
+
+    event.stopPropagation();
+    event.preventDefault();
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    venueShapeDragRef.current = null;
+  }, []);
+
+  const handleVenueShapePointPointerDown = useCallback((event, element, pointIndex) => {
+    if (element.locked || editingVenueShapeId !== element.id) return;
+
+    event.stopPropagation();
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    event.currentTarget.ownerSVGElement?.closest('.floor-plan__venue-element')?.focus({ preventScroll: true });
+    venueShapeDragRef.current = {
+      mode: 'point',
+      pointerId: event.pointerId,
+      elementId: element.id,
+      pointIndex,
+    };
+    setSelectedVenueShapePoint(pointIndex);
+  }, [editingVenueShapeId]);
+
+  const handleVenueShapePointPointerMove = useCallback((event, element, pointIndex) => {
+    const activeDrag = venueShapeDragRef.current;
+    if (
+      !activeDrag ||
+      activeDrag.mode !== 'point' ||
+      activeDrag.pointerId !== event.pointerId ||
+      activeDrag.elementId !== element.id ||
+      activeDrag.pointIndex !== pointIndex
+    ) return;
+
+    event.stopPropagation();
+    event.preventDefault();
+    commitVenueCustomShape(
+      element.id,
+      updateVenueCustomShapePoint(element.customShape, pointIndex, getVenueCustomShapePoint(event))
+    );
+  }, [commitVenueCustomShape, getVenueCustomShapePoint]);
+
+  const handleVenueShapeDoubleClick = useCallback((event, element) => {
+    if (element.locked || editingVenueShapeId !== element.id) return;
+    if (event.target?.matches?.('.floor-plan__venue-custom-shape-point')) return;
+
+    event.stopPropagation();
+    event.preventDefault();
+    const nextShape = insertVenueCustomShapePoint(element.customShape, getVenueCustomShapePoint(event));
+    commitVenueCustomShape(element.id, nextShape);
+    setSelectedVenueShapePoint(Math.min(nextShape.points.length - 1, selectedVenueShapePoint ?? 0));
+  }, [commitVenueCustomShape, editingVenueShapeId, getVenueCustomShapePoint, selectedVenueShapePoint]);
+
+  const handleVenueShapeEditorKeyDown = useCallback((event, element) => {
+    if (editingVenueShapeId !== element.id) return;
+    if (event.target?.matches?.('input, select, button, textarea')) return;
+
+    if (event.key === 'Escape' || event.key === 'Enter') {
+      event.preventDefault();
+      setEditingVenueShapeId(null);
+      setSelectedVenueShapePoint(null);
+      venueShapeDragRef.current = null;
+      return;
+    }
+
+    if ((event.key === 'Backspace' || event.key === 'Delete') && selectedVenueShapePoint !== null) {
+      event.preventDefault();
+      const nextShape = removeVenueCustomShapePoint(element.customShape, selectedVenueShapePoint);
+      commitVenueCustomShape(element.id, nextShape);
+      setSelectedVenueShapePoint(Math.min(selectedVenueShapePoint, nextShape.points.length - 1));
+    }
+  }, [commitVenueCustomShape, editingVenueShapeId, selectedVenueShapePoint]);
+
   const handleTableRotateStart = useCallback((event, table) => {
     if (tablesLocked || !isRotatableTableType(table.type)) return;
     ensureTableSelectedFromPointer(event, table.id);
@@ -680,8 +843,11 @@ export default function FloorPlan({
     if (element.locked) return;
     event.stopPropagation();
     event.preventDefault();
+    setEditingVenueShapeId(null);
+    setSelectedVenueShapePoint(null);
+    venueShapeDragRef.current = null;
     setEditingVenueId(element.id);
-    setVenueLabelDraft(element.label);
+    setVenueLabelDraft(element.label ?? '');
     setVenueLabelFontSizeDraft(normalizeVenueLabelFontSize(element.labelFontSize));
     requestAnimationFrame(() => venueLabelInputRef.current?.select());
   }, []);
@@ -689,14 +855,14 @@ export default function FloorPlan({
   const commitVenueLabelEdit = useCallback((element) => {
     const trimmed = venueLabelDraft.trim();
     onUpdateVenueElement?.(element.id, {
-      label: trimmed || element.label,
+      label: trimmed,
       labelFontSize: normalizeVenueLabelFontSize(venueLabelFontSizeDraft),
     });
     setEditingVenueId(null);
   }, [onUpdateVenueElement, venueLabelDraft, venueLabelFontSizeDraft]);
 
   const cancelVenueLabelEdit = useCallback((element) => {
-    setVenueLabelDraft(element.label);
+    setVenueLabelDraft(element.label ?? '');
     setVenueLabelFontSizeDraft(normalizeVenueLabelFontSize(element.labelFontSize));
     setEditingVenueId(null);
   }, []);
@@ -1147,6 +1313,12 @@ export default function FloorPlan({
             const displayLabelFontSize = isVenueEditing
               ? normalizeVenueLabelFontSize(venueLabelFontSizeDraft, committedLabelFontSize)
               : committedLabelFontSize;
+            const venueLabelText = String(element.label ?? '').trim();
+            const isVenueLabelEmpty = venueLabelText.length === 0;
+            const venueLabelControlLabel = isVenueLabelEmpty ? '未命名場地物件' : venueLabelText;
+            const venueCustomShape = element.type === 'custom-shape' ? resolveVenueCustomShape(element.customShape) : null;
+            const isVenueShapeEditing = Boolean(venueCustomShape && editingVenueShapeId === element.id && !element.locked);
+            const venueCustomShapePoints = venueCustomShape?.points ?? [];
 
             return (
               <div
@@ -1161,6 +1333,7 @@ export default function FloorPlan({
                   isRotating ? 'floor-plan__venue-element--rotating' : '',
                   isVenueSelected ? 'floor-plan__venue-element--selected' : '',
                   isVenueEditing ? 'floor-plan__venue-element--editing' : '',
+                  isVenueShapeEditing ? 'floor-plan__venue-element--shape-editing' : '',
                 ].filter(Boolean).join(' ')}
                 style={{
                   left: displayX,
@@ -1169,15 +1342,60 @@ export default function FloorPlan({
                   height: displayH,
                   transform: displayRotation ? `rotate(${displayRotation}deg)` : undefined,
                   transformOrigin: 'center center',
-                  zIndex: getLayerZIndex(CANVAS_LAYER_VENUE, element.id, { active: isVenueActive }),
+                  zIndex: getLayerZIndex(CANVAS_LAYER_VENUE, element.id, { active: isVenueActive || isVenueShapeEditing }),
                   '--venue-label-font-size': `${displayLabelFontSize}px`,
                 }}
                 onPointerDown={event => handleVenuePointerDown(event, element)}
                 onPointerMove={handleVenuePointerMove}
                 onPointerUp={handleVenuePointerUp}
                 onPointerCancel={handleVenuePointerUp}
+                onKeyDown={event => handleVenueShapeEditorKeyDown(event, element)}
+                tabIndex={isVenueShapeEditing ? 0 : undefined}
+                data-custom-shape-editing={isVenueShapeEditing ? 'true' : undefined}
                 title={element.locked ? '場地元素已鎖定' : '拖曳移動場地元素'}
               >
+              {venueCustomShape && (
+                <svg
+                  className={[
+                    'floor-plan__venue-custom-shape',
+                    isVenueShapeEditing ? 'floor-plan__venue-custom-shape--editing' : '',
+                  ].filter(Boolean).join(' ')}
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                  focusable="false"
+                  onPointerDown={isVenueShapeEditing ? event => handleVenueShapePointerDown(event, element) : undefined}
+                  onPointerMove={isVenueShapeEditing ? event => handleVenueShapePointerMove(event, element) : undefined}
+                  onPointerUp={handleVenueShapePointerUp}
+                  onPointerCancel={handleVenueShapePointerUp}
+                  onDoubleClick={event => handleVenueShapeDoubleClick(event, element)}
+                >
+                  <polygon points={toVenueCustomShapeSvgPoints(venueCustomShapePoints)} />
+                  {isVenueShapeEditing && (
+                    <polygon
+                      className="floor-plan__venue-custom-shape-editor-path"
+                      points={toVenueCustomShapeSvgPoints(venueCustomShapePoints)}
+                    />
+                  )}
+                  {isVenueShapeEditing && venueCustomShapePoints.map((point, index) => (
+                    <circle
+                      key={'venue-shape-point-' + index}
+                      className={[
+                        'floor-plan__venue-custom-shape-point',
+                        selectedVenueShapePoint === index ? 'floor-plan__venue-custom-shape-point--selected' : '',
+                      ].filter(Boolean).join(' ')}
+                      cx={point.x}
+                      cy={point.y}
+                      r="3.6"
+                      data-custom-shape-point={String(index)}
+                      onPointerDown={event => handleVenueShapePointPointerDown(event, element, index)}
+                      onPointerMove={event => handleVenueShapePointPointerMove(event, element, index)}
+                      onPointerUp={handleVenueShapePointerUp}
+                      onPointerCancel={handleVenueShapePointerUp}
+                    />
+                  ))}
+                </svg>
+              )}
               {isVenueEditing && (
                 <div
                   className="floor-plan__venue-label-editor"
@@ -1227,14 +1445,17 @@ export default function FloorPlan({
               <div className={`floor-plan__venue-label-wrap${isVenueEditing ? ' floor-plan__venue-label-wrap--editing' : ''}`}>
                 <button
                   type="button"
-                  className="floor-plan__venue-label"
+                  className={[
+                    'floor-plan__venue-label',
+                    isVenueLabelEmpty ? 'floor-plan__venue-label--empty' : '',
+                  ].filter(Boolean).join(' ')}
                   disabled={element.locked}
                   onPointerDown={event => event.stopPropagation()}
                   onClick={event => startVenueLabelEdit(event, element)}
                   title={element.locked ? '場地元素已鎖定' : '點擊編輯標題'}
-                  aria-label={element.locked ? `${element.label} 已鎖定` : `編輯 ${element.label} 標題`}
+                  aria-label={element.locked ? `${venueLabelControlLabel} 已鎖定` : `編輯 ${venueLabelControlLabel} 標題`}
                 >
-                  {element.label}
+                  {venueLabelText}
                 </button>
               </div>
 
@@ -1249,6 +1470,12 @@ export default function FloorPlan({
               {isResizing && (
                 <div className="floor-plan__venue-size-badge" aria-live="polite">
                   {Math.round(displayW)}×{Math.round(displayH)}
+                </div>
+              )}
+
+              {isVenueShapeEditing && (
+                <div className="floor-plan__venue-custom-shape-help" aria-live="polite">
+                  拖曳形狀移動；拖曳角點調整；雙擊新增點；Delete 刪除選取點（{venueCustomShapePoints.length}/{MAX_VENUE_CUSTOM_SHAPE_POINTS}）
                 </div>
               )}
 
@@ -1286,6 +1513,16 @@ export default function FloorPlan({
                 <button type="button" onClick={() => onUpdateVenueElement?.(element.id, { locked: !element.locked })}>
                   {element.locked ? '解鎖' : '鎖定'}
                 </button>
+                {element.type === 'custom-shape' && (
+                  <button
+                    type="button"
+                    onClick={event => handleVenueShapeEditToggle(event, element)}
+                    disabled={element.locked}
+                    aria-pressed={isVenueShapeEditing}
+                  >
+                    {isVenueShapeEditing ? '完成' : '編輯'}
+                  </button>
+                )}
                 <button type="button" onClick={() => onDuplicateVenueElement?.(element.id)} disabled={!onDuplicateVenueElement}>
                   複製
                 </button>

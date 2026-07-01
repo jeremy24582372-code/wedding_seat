@@ -46,6 +46,7 @@ import { deriveGuestTableState, emptySeats, normalizeSeatArray } from '../utils/
 import { usePersistedSeatingStore } from './usePersistedSeatingStore.js';
 import { buildInitialState, computeGuestMove, isValidSeatIndex, moveGuestRecordNearGuest, reorderUnassignedGuestIds, validateTableCapacity } from '../utils/seatingStateCore.js';
 import { normalizeTableCustomShape } from '../utils/tableCustomShape.js';
+import { createDefaultVenueCustomShape, normalizeVenueCustomShape } from '../utils/venueCustomShape.js';
 
 /**
  * Core seating state management backed by the Local-first persistence adapter.
@@ -399,10 +400,11 @@ export function useSeatingState() {
     setState(prev => {
       const source = (prev.venueElements ?? []).find(element => element.id === elementId);
       if (!source) return prev;
+      const sourceLabel = String(source.label ?? '').trim();
       const duplicate = buildVenueElement({
         ...source,
         id: uuidv4(),
-        label: String(source.label ?? '場地元素') + ' 複本',
+        label: sourceLabel ? `${sourceLabel} 複本` : '',
         x: clampVenueNumber((source.x ?? 120) + 28, 0, MAX_CANVAS_SIZE, 148),
         y: clampVenueNumber((source.y ?? 120) + 28, 0, MAX_CANVAS_SIZE, 148),
         locked: false,
@@ -785,10 +787,14 @@ function buildVenueElement(input = {}) {
   const index = Number.isInteger(input.index) ? input.index : 0;
   const defaults = getVenueElementDefaults(type, index);
   const rawRotation = Number(input.rotation);
+  const customShape = type === 'custom-shape'
+    ? normalizeVenueCustomShape(input.customShape) ?? createDefaultVenueCustomShape()
+    : undefined;
+
   return {
     id: input.id ?? uuidv4(),
     type,
-    label: String(input.label ?? defaults.label).trim() || defaults.label,
+    label: normalizeVenueElementLabel(input, defaults.label),
     x: clampVenueNumber(input.x, 0, MAX_CANVAS_SIZE, defaults.x),
     y: clampVenueNumber(input.y, 0, MAX_CANVAS_SIZE, defaults.y),
     width: clampVenueNumber(input.width, MIN_VENUE_ELEMENT_WIDTH, MAX_VENUE_ELEMENT_WIDTH, defaults.width),
@@ -796,6 +802,7 @@ function buildVenueElement(input = {}) {
     rotation: Number.isFinite(rawRotation) ? ((rawRotation % 360) + 360) % 360 : 0,
     labelFontSize: normalizeVenueLabelFontSize(input.labelFontSize),
     locked: input.locked === true,
+    customShape,
   };
 }
 
@@ -811,6 +818,14 @@ function normalizeVenueElementPatch(element, patch) {
   });
 }
 
+function normalizeVenueElementLabel(input, fallback) {
+  if (!Object.prototype.hasOwnProperty.call(input, 'label') || input.label == null) {
+    return fallback;
+  }
+
+  return String(input.label).trim();
+}
+
 function getVenueElementDefaults(type, index = 0) {
   const offset = (index % 8) * 24;
   const presets = {
@@ -819,6 +834,7 @@ function getVenueElementDefaults(type, index = 0) {
     photo: { label: '拍照區', width: 180, height: 72, x: 1180 + offset, y: 140 + offset },
     service: { label: '服務台', width: 160, height: 64, x: 120 + offset, y: 150 + offset },
     pillar: { label: '圓形', width: 80, height: 80, x: 860 + offset, y: 520 + offset },
+    'custom-shape': { label: '自訂形', width: 180, height: 96, x: 160 + offset, y: 240 + offset },
     custom: { label: '場地元素', width: 160, height: 64, x: 160 + offset, y: 240 + offset },
   };
   return presets[type] ?? presets.custom;
