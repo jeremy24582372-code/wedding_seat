@@ -32,6 +32,8 @@
   border-radius: var(--radius-lg);
   background: var(--color-bg-surface);
   box-shadow: var(--shadow-card-hover), 0 26px 70px oklch(24% 0.02 82 / 0.34);
+  /* GSAP animates opacity, transform, scale */
+  will-change: transform, opacity;
 }
 
 .onboarding-overlay__dialog-card {
@@ -171,6 +173,8 @@
   box-shadow: 0 0 0 6px color-mix(in oklch, var(--color-accent), transparent 82%), 0 0 24px var(--color-accent-glow), inset 0 0 10px var(--color-accent-glow);
   pointer-events: none;
   animation: spotlight-pulse 2s infinite;
+  /* GSAP animates position (left/top/width/height) and opacity */
+  will-change: left, top, width, height, opacity;
 }
 
 @keyframes spotlight-pulse {

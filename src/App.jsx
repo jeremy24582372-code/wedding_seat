@@ -136,7 +136,7 @@ export default function App() {
   ]);
 
   const { fetchGuests, loading: importLoading } = useGoogleSheets();
-  const { toasts, toast } = useToast();
+  const { toasts, toast, removeDismissed } = useToast();
   const [lastBackupExportedAt, setLastBackupExportedAt] = useState(() => {
     try {
       return localStorage.getItem(LAST_BACKUP_EXPORTED_STORAGE_KEY) || null;
@@ -697,7 +697,7 @@ export default function App() {
       )}
 
       {/* Global toast notifications */}
-      <ToastContainer toasts={toasts} onDismiss={toast.dismiss} />
+      <ToastContainer toasts={toasts} onDismiss={toast.dismiss} onDismissed={removeDismissed} />
       {confirmConfig && (
         <ConfirmDialog
           config={confirmConfig}

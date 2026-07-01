@@ -28,19 +28,8 @@
   font-size: var(--text-sm, 0.875rem);
   line-height: 1.5;
   pointer-events: auto;
-
-  /* 進場動畫初始狀態 */
-  opacity: 0;
-  transform: translateX(12px);
-  transition:
-    opacity 220ms ease,
-    transform 220ms ease;
-}
-
-/* 進場：加上 --visible class 後觸發 */
-.toast--visible {
-  opacity: 1;
-  transform: translateX(0);
+  /* GSAP handles opacity/transform animation — no CSS transition needed */
+  will-change: transform, opacity;
 }
 
 /* ── 類型樣式 ── */

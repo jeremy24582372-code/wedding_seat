@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import gsap from 'gsap';
+import { useGSAP } from '@gsap/react';
 import './OnboardingOverlay.css';
+
+gsap.registerPlugin(useGSAP);
 
 const STORAGE_KEY = 'wedding-seat-onboarding-done';
 const MEASURE_EVENTS = ['resize', 'scroll'];
@@ -154,6 +158,118 @@ const TOUR_STEPS = [
 
 export { STORAGE_KEY as ONBOARDING_STORAGE_KEY };
 
+// ── GSAP 動畫 helpers ──
+
+/** 檢查使用者是否偏好減少動態效果 */
+function prefersReducedMotion() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}
+
+/**
+ * 為 dialog-card 播放進場 Timeline：
+ *   backdrop fade → card scale+slide → 內容 stagger 淡入
+ */
+function animateDialogIn(containerRef) {
+  const container = containerRef.current;
+  if (!container || prefersReducedMotion()) return null;
+
+  const backdrop = container.querySelector('.onboarding-overlay__dialog-backdrop');
+  const card = container.querySelector('.onboarding-overlay__dialog-card');
+  if (!card) return null;
+
+  const copyChildren = card.querySelectorAll(
+    '.onboarding-overlay__step-mark, .onboarding-overlay__title, .onboarding-overlay__body, .onboarding-overlay__field, .onboarding-overlay__dialog-actions'
+  );
+
+  const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+
+  if (backdrop) {
+    tl.fromTo(backdrop, { opacity: 0 }, { opacity: 1, duration: 0.35 }, 0);
+  }
+
+  tl.fromTo(
+    card,
+    { opacity: 0, scale: 0.92, y: 24 },
+    { opacity: 1, scale: 1, y: 0, duration: 0.45 },
+    0.08
+  );
+
+  if (copyChildren.length > 0) {
+    tl.fromTo(
+      copyChildren,
+      { opacity: 0, y: 12 },
+      { opacity: 1, y: 0, duration: 0.35, stagger: 0.06 },
+      0.2
+    );
+  }
+
+  return tl;
+}
+
+/**
+ * 為 tour-card 播放步驟切換 Timeline：
+ *   整張卡片 fade + slide
+ */
+function animateTourCardIn(cardRef, direction = 1) {
+  const card = cardRef.current;
+  if (!card || prefersReducedMotion()) return null;
+
+  const copyChildren = card.querySelectorAll(
+    '.onboarding-overlay__step-mark, .onboarding-overlay__title, .onboarding-overlay__body, .onboarding-overlay__missing, .onboarding-overlay__tour-actions'
+  );
+
+  const tl = gsap.timeline({ defaults: { ease: 'power2.out' } });
+
+  // Card slides in from direction (1 = forward/right, -1 = backward/left)
+  tl.fromTo(
+    card,
+    { opacity: 0, x: 20 * direction, scale: 0.96 },
+    { opacity: 1, x: 0, scale: 1, duration: 0.35 },
+    0
+  );
+
+  // Content elements stagger in
+  if (copyChildren.length > 0) {
+    tl.fromTo(
+      copyChildren,
+      { opacity: 0, y: 8 },
+      { opacity: 1, y: 0, duration: 0.28, stagger: 0.04 },
+      0.1
+    );
+  }
+
+  return tl;
+}
+
+/**
+ * Spotlight 出現 / 移動動畫
+ */
+function animateSpotlight(spotlightRef, rect) {
+  const el = spotlightRef.current;
+  if (!el || !rect || prefersReducedMotion()) return;
+
+  // 如果 spotlight 還沒顯示過（opacity 接近 0），用 fromTo 入場
+  const currentOpacity = parseFloat(gsap.getProperty(el, 'opacity'));
+  if (currentOpacity < 0.1) {
+    gsap.fromTo(
+      el,
+      { opacity: 0, scale: 1.15 },
+      { opacity: 1, scale: 1, duration: 0.4, ease: 'power2.out' }
+    );
+  }
+
+  // 平滑移動到新位置
+  gsap.to(el, {
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+    height: rect.height,
+    duration: 0.4,
+    ease: 'power2.inOut',
+  });
+}
+
+
 export default function OnboardingOverlay({
   active = false,
 
@@ -171,6 +287,12 @@ export default function OnboardingOverlay({
   const scrollDoneRef = useRef('');
   const advancingRef = useRef(false);
 
+  // GSAP animation refs
+  const dialogContainerRef = useRef(null);
+  const tourCardRef = useRef(null);
+  const spotlightRef = useRef(null);
+  const stepDirectionRef = useRef(1); // 1 = forward, -1 = backward
+
 
   useEffect(() => {
     if (!active || !activeStep?.tab) return;
@@ -182,6 +304,7 @@ export default function OnboardingOverlay({
   }, [onFinish]);
 
   const goNext = useCallback(() => {
+    stepDirectionRef.current = 1;
     setTargetRect(null);
     setMissingTarget(false);
     setStepIndex(current => {
@@ -208,6 +331,7 @@ export default function OnboardingOverlay({
         }
       });
     }
+    stepDirectionRef.current = -1;
     setTargetRect(null);
     setMissingTarget(false);
     setStepIndex(current => Math.max(0, current - 1));
@@ -327,6 +451,24 @@ export default function OnboardingOverlay({
     return () => document.removeEventListener('pointerdown', handlePointerDown, true);
   }, [active, activeStep, advanceAfterAction]);
 
+  // ── GSAP: Dialog 進場動畫 ──
+  useGSAP(() => {
+    if (!active || activeStep.type !== 'form') return;
+    animateDialogIn(dialogContainerRef);
+  }, { scope: dialogContainerRef, dependencies: [active, activeStep.type === 'form'] });
+
+  // ── GSAP: Tour card 步驟切換動畫 ──
+  useGSAP(() => {
+    if (!active || activeStep.type === 'form') return;
+    animateTourCardIn(tourCardRef, stepDirectionRef.current);
+  }, { scope: tourCardRef, dependencies: [active, stepIndex], revertOnUpdate: true });
+
+  // ── GSAP: Spotlight 移動動畫 ──
+  useEffect(() => {
+    if (!active || !targetRect) return;
+    animateSpotlight(spotlightRef, targetRect);
+  }, [active, targetRect]);
+
   const cardPosition = useMemo(() => {
     if (!targetRect) return null;
     return getCardPosition(targetRect, activeStep.preferredPosition);
@@ -343,7 +485,7 @@ export default function OnboardingOverlay({
     const canContinue = Boolean(draftNames.groomName.trim() && draftNames.brideName.trim());
 
     return (
-      <div className="onboarding-overlay onboarding-overlay--dialog" role="dialog" aria-modal="true" aria-labelledby="onboarding-step-title">
+      <div ref={dialogContainerRef} className="onboarding-overlay onboarding-overlay--dialog" role="dialog" aria-modal="true" aria-labelledby="onboarding-step-title">
         <div className="onboarding-overlay__dialog-backdrop" />
         <section className="onboarding-overlay__dialog-card">
           <StepHeader stepIndex={stepIndex} stepCount={stepCount} title={activeStep.title} body={activeStep.body} />
@@ -385,8 +527,16 @@ export default function OnboardingOverlay({
 
   return (
     <div className="onboarding-overlay onboarding-overlay--spotlight" aria-live="polite">
-      {targetRect ? <div className="onboarding-overlay__spotlight" style={rectStyle(targetRect)} aria-hidden="true" /> : null}
+      {targetRect ? (
+        <div
+          ref={spotlightRef}
+          className="onboarding-overlay__spotlight"
+          style={spotlightInitialStyle(targetRect)}
+          aria-hidden="true"
+        />
+      ) : null}
       <section
+        ref={tourCardRef}
         className="onboarding-overlay__tour-card"
         style={cardPosition ?? undefined}
         role="status"
@@ -444,8 +594,8 @@ function buildSpotlightRect(rect) {
   };
 }
 
-
-function rectStyle(rect) {
+/** Initial inline style for spotlight — GSAP animates from here */
+function spotlightInitialStyle(rect) {
   return {
     left: `${rect.left}px`,
     top: `${rect.top}px`,
@@ -511,10 +661,6 @@ function normalizeNames(coupleNames) {
     groomName: String(coupleNames?.groomName ?? '').trim(),
     brideName: String(coupleNames?.brideName ?? '').trim(),
   };
-}
-
-function prefersReducedMotion() {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 }
 
 function clamp(value, min, max) {
