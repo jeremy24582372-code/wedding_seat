@@ -23,6 +23,8 @@ export const DEFAULT_FLOOR_DESIGN_EXPORT_SETTINGS = {
   vertical: 16,
   guestNameFontScale: 1.4,
   showTableOccupancy: true,
+  contentOffsetY: 0,
+  centerAisleGap: 8,
 };
 
 export const DEFAULT_COUPLE_NAMES = {
@@ -94,6 +96,8 @@ export function normalizeFloorDesignExportSettings(value) {
       DEFAULT_FLOOR_DESIGN_EXPORT_SETTINGS.guestNameFontScale
     ),
     showTableOccupancy: source.showTableOccupancy !== false,
+    contentOffsetY: clampInteger(source.contentOffsetY, 0, 40, DEFAULT_FLOOR_DESIGN_EXPORT_SETTINGS.contentOffsetY),
+    centerAisleGap: clampInteger(source.centerAisleGap, 0, 30, DEFAULT_FLOOR_DESIGN_EXPORT_SETTINGS.centerAisleGap),
   };
 }
 

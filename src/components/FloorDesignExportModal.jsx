@@ -83,7 +83,9 @@ export default function FloorDesignExportModal({
     preview.settings.horizontal !== draftSettings.horizontal ||
     preview.settings.vertical !== draftSettings.vertical ||
     preview.settings.guestNameFontScale !== draftSettings.guestNameFontScale ||
-    preview.settings.showTableOccupancy !== draftSettings.showTableOccupancy
+    preview.settings.showTableOccupancy !== draftSettings.showTableOccupancy ||
+    preview.settings.contentOffsetY !== draftSettings.contentOffsetY ||
+    preview.settings.centerAisleGap !== draftSettings.centerAisleGap
   );
   const canExport = preview && !isStale && !isExporting;
   const tableDragEnabled = preview?.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID && !isStale;
@@ -112,6 +114,8 @@ export default function FloorDesignExportModal({
     minVerticalTableGapMm: settings.vertical,
     guestNameFontScale: settings.guestNameFontScale,
     showTableOccupancy: settings.showTableOccupancy,
+    contentOffsetY: settings.contentOffsetY,
+    centerAisleGap: settings.centerAisleGap,
     labelOverrides: overrides.label ?? {},
     venueElementOverrides: overrides.venue ?? {},
     tableOverrides: settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID ? (overrides.table ?? {}) : {},
@@ -491,6 +495,21 @@ export default function FloorDesignExportModal({
                     onChange={event => handleSettingChange('vertical', Number(event.target.value))}
                   />
                 </label>
+
+                <label className="floor-export-modal__field" htmlFor="floor-preview-center-aisle-gap">
+                  <span>中間特別間隔</span>
+                  <strong>{draftSettings.centerAisleGap} mm</strong>
+                  <input
+                    id="floor-preview-center-aisle-gap"
+                    type="range"
+                    min="0"
+                    max="30"
+                    step="1"
+                    value={draftSettings.centerAisleGap}
+                    onInput={event => handleSettingChange('centerAisleGap', Number(event.target.value))}
+                    onChange={event => handleSettingChange('centerAisleGap', Number(event.target.value))}
+                  />
+                </label>
               </div>
             )}
 
@@ -506,6 +525,21 @@ export default function FloorDesignExportModal({
                 value={draftSettings.guestNameFontScale}
                 onInput={event => handleSettingChange('guestNameFontScale', Number(event.target.value))}
                 onChange={event => handleSettingChange('guestNameFontScale', Number(event.target.value))}
+              />
+            </label>
+
+            <label className="floor-export-modal__field" htmlFor="floor-preview-content-offset-y">
+              <span>桌子垂直偏移</span>
+              <strong>{draftSettings.contentOffsetY} mm</strong>
+              <input
+                id="floor-preview-content-offset-y"
+                type="range"
+                min="0"
+                max="40"
+                step="1"
+                value={draftSettings.contentOffsetY}
+                onInput={event => handleSettingChange('contentOffsetY', Number(event.target.value))}
+                onChange={event => handleSettingChange('contentOffsetY', Number(event.target.value))}
               />
             </label>
 
@@ -615,6 +649,16 @@ export default function FloorDesignExportModal({
                   <small>桌次人數</small>
                   <strong>{preview.settings.showTableOccupancy ? '顯示' : '隱藏'}</strong>
                 </span>
+                <span>
+                  <small>桌子垂直偏移</small>
+                  <strong>{model?.effectiveContentOffsetY ?? preview.settings.contentOffsetY} mm</strong>
+                </span>
+                {preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID && (
+                  <span>
+                    <small>中間特別間隔</small>
+                    <strong>{preview.settings.centerAisleGap} mm</strong>
+                  </span>
+                )}
               </div>
             )}
 

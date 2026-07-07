@@ -59,19 +59,8 @@ function renderTextLines(lines, center, fontSizePt, lineHeight = 0.34) {
     <tspan x="${formatNumber(center.x)}" y="${formatNumber(center.y + yOffset + index * fontSizePt * lineHeight)}">${attr(line)}</tspan>`).join('');
 }
 
-const CORNER_PHOTO_ASSET_DIR = 'floor-design-corners';
-const CORNER_PHOTO_FILES = {
-  'top-left': 'top_left.png',
-  'top-right': 'top_right.png',
-  'bottom-left': 'bottom_left.png',
-  'bottom-right': 'bottom_right.png',
-};
-const CORNER_PHOTO_BOXES = {
-  'top-left': { x: 0, y: 0, width: 70, height: 70, preserveAspectRatio: 'xMinYMin meet' },
-  'top-right': { x: 133.5, y: -2, width: 78, height: 78, preserveAspectRatio: 'xMaxYMin meet' },
-  'bottom-left': { x: -1.5, y: 229, width: 68, height: 68, preserveAspectRatio: 'xMinYMax meet', opacity: 0.62 },
-  'bottom-right': { x: 143.5, y: 229, width: 68, height: 68, preserveAspectRatio: 'xMaxYMax meet', opacity: 0.62 },
-};
+const BACKGROUND_IMAGE_ASSET_DIR = 'floor-design-background';
+const BACKGROUND_IMAGE_FILE = 'OUTPUT.png';
 const REFERENCE_PAGE = { width: 210, height: 297 };
 
 function pageScale(model) {
@@ -80,85 +69,69 @@ function pageScale(model) {
   return Math.min(1.08, Math.max(0.58, Math.min(widthScale, heightScale)));
 }
 
-function scaledCornerPhotoBox(position, model) {
-  const base = CORNER_PHOTO_BOXES[position];
-  const scale = pageScale(model);
-  const pageWidth = Number(model?.page?.width ?? REFERENCE_PAGE.width);
-  const pageHeight = Number(model?.page?.height ?? REFERENCE_PAGE.height);
-  const isRight = position.endsWith('right');
-  const isBottom = position.startsWith('bottom');
-  const x = isRight
-    ? pageWidth - (REFERENCE_PAGE.width - base.x) * scale
-    : base.x * scale;
-  const y = isBottom
-    ? pageHeight - (REFERENCE_PAGE.height - base.y) * scale
-    : base.y * scale;
-
-  return {
-    ...base,
-    x,
-    y,
-    width: base.width * scale,
-    height: base.height * scale,
-  };
-}
-
 function appBaseUrl() {
   const baseUrl = import.meta.env?.BASE_URL ?? '/';
   return baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
 }
 
-function cornerPhotoUrl(position, options = {}) {
-  const explicitUrl = options.cornerPhotoUrls?.[position];
-  if (explicitUrl) return explicitUrl;
+function backgroundImageUrl(options = {}) {
+  if (options.backgroundImageUrl) return options.backgroundImageUrl;
 
-  const baseUrl = options.cornerPhotoBaseUrl ?? `${appBaseUrl()}${CORNER_PHOTO_ASSET_DIR}/`;
+  const baseUrl = options.backgroundImageBaseUrl ?? `${appBaseUrl()}${BACKGROUND_IMAGE_ASSET_DIR}/`;
   const normalizedBaseUrl = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
-  return `${normalizedBaseUrl}${CORNER_PHOTO_FILES[position]}`;
+  return `${normalizedBaseUrl}${BACKGROUND_IMAGE_FILE}`;
 }
 
-function renderCornerPhoto(position, model, options = {}) {
-  const box = scaledCornerPhotoBox(position, model);
-  const href = cornerPhotoUrl(position, options);
+function renderBackgroundImage(model, options = {}) {
+  const href = backgroundImageUrl(options);
+  const pageWidth = Number(model?.page?.width ?? REFERENCE_PAGE.width);
+  const pageHeight = Number(model?.page?.height ?? REFERENCE_PAGE.height);
 
   return `
-    <image class="wfp-design-corner-photo wfp-design-corner-photo--${position}"
-      data-corner-photo="${position}"
+    <image class="wfp-design-background-image"
+      data-background-image="${attr(BACKGROUND_IMAGE_FILE)}"
       href="${attr(href)}"
-      x="${formatNumber(box.x)}"
-      y="${formatNumber(box.y)}"
-      width="${formatNumber(box.width)}"
-      height="${formatNumber(box.height)}"
-      preserveAspectRatio="${attr(box.preserveAspectRatio)}"
-      opacity="${formatNumber(box.opacity ?? 0.94)}"
+      x="0"
+      y="0"
+      width="${formatNumber(pageWidth)}"
+      height="${formatNumber(pageHeight)}"
+      preserveAspectRatio="none"
       aria-hidden="true"/>`;
 }
 
-function renderHeader(meta, model) {
-  const metaText = [
-    `列印日期：${meta.exportDate}`,
-    `共 ${meta.tableCount} 桌`,
-    `實際人數：${meta.guestCount} 位`,
-  ].join(' ｜ ');
-  const scale = pageScale(model);
-  const centerX = Number(model?.page?.width ?? REFERENCE_PAGE.width) / 2;
+function renderHeader(_meta, model, coupleNames) {
+  const names = coupleNames && typeof coupleNames === 'object' ? coupleNames : {};
+  const groomName = String(names.groomName ?? 'Jeremy').trim() || 'Jeremy';
+  const brideName = String(names.brideName ?? 'Yuri').trim() || 'Yuri';
+
+  const pageWidth = Number(model?.page?.width ?? REFERENCE_PAGE.width);
   const headerBottom = Number(model?.contentFrame?.y ?? 68);
-  const coupleY = Math.max(12 * scale, headerBottom * 0.36);
-  const ruleY = Math.max(coupleY + 5.4 * scale, headerBottom * 0.47);
-  const titleY = Math.max(ruleY + 8.2 * scale, headerBottom * 0.64);
-  const metaY = Math.min(headerBottom - 4.2 * scale, Math.max(titleY + 7.2 * scale, headerBottom * 0.79));
-  const ruleLength = 34 * scale;
-  const ruleGap = 9 * scale;
+  const centerX = pageWidth / 2;
+  const nameYEn = 77.5;
+  const nameYZh = 78;
+  const heartGap = 7.0;
+
+  function splitName(name) {
+    const match = name.match(/[\u4e00-\u9fa5]/);
+    if (match) {
+      return {
+        en: name.substring(0, match.index).trim(),
+        zh: name.substring(match.index).trim(),
+      };
+    }
+    return { en: name.trim(), zh: '' };
+  }
+
+  const groom = splitName(groomName);
+  const bride = splitName(brideName);
 
   return `
-    <g class="wfp-design-header">
-      <text class="wfp-design-couple" x="${formatNumber(centerX)}" y="${formatNumber(coupleY)}">${attr(meta.coupleDisplayName)}</text>
-      <line class="wfp-design-gold-rule" x1="${formatNumber(centerX - ruleGap - ruleLength)}" y1="${formatNumber(ruleY)}" x2="${formatNumber(centerX - ruleGap)}" y2="${formatNumber(ruleY)}"/>
-      <text class="wfp-design-heart" x="${formatNumber(centerX)}" y="${formatNumber(ruleY + 2 * scale)}">&#9829;</text>
-      <line class="wfp-design-gold-rule" x1="${formatNumber(centerX + ruleGap)}" y1="${formatNumber(ruleY)}" x2="${formatNumber(centerX + ruleGap + ruleLength)}" y2="${formatNumber(ruleY)}"/>
-      <text class="wfp-design-title" x="${formatNumber(centerX)}" y="${formatNumber(titleY)}">婚 禮 桌 次 位 置 圖</text>
-      <text class="wfp-design-meta" x="${formatNumber(centerX)}" y="${formatNumber(metaY)}">${attr(metaText)}</text>
-    </g>`;
+    <text class="wfp-design-couple-name wfp-design-couple-name--groom"
+      x="${formatNumber(centerX - heartGap)}"
+      y="${formatNumber(nameYEn)}">${attr(groom.en)}${groom.zh ? `<tspan dy="0.5"> ${attr(groom.zh)}</tspan>` : ''}</text>
+    <text class="wfp-design-couple-name wfp-design-couple-name--bride"
+      x="${formatNumber(centerX + heartGap)}"
+      y="${formatNumber(nameYEn)}">${attr(bride.en)}${bride.zh ? `<tspan dy="0.5"> ${attr(bride.zh)}</tspan>` : ''}</text>`;
 }
 
 
@@ -518,7 +491,7 @@ function renderStyles() {
       }
       .wfp-design-paper { fill: var(--wfp-paper); }
       .wfp-design-paper-wash { fill: url(#wfp-design-paper-wash); opacity: 0.84; }
-      .wfp-design-corner-photo {
+      .wfp-design-background-image {
         pointer-events: none;
       }
       .wfp-design-rose { opacity: 0.82; }
@@ -552,6 +525,19 @@ function renderStyles() {
         font-family: var(--wfp-font-en-text);
         font-size: calc(5.2px * var(--wfp-page-scale, 1));
         text-anchor: middle;
+      }
+      .wfp-design-couple-name {
+        fill: var(--wfp-brown-ink);
+        font-family: 'Cormorant Garamond', 'Noto Serif TC', 'Songti TC', 'BiauKai', 'PMingLiU', serif;
+        font-size: calc(8.5px * var(--wfp-page-scale, 1));
+        font-weight: 700;
+        dominant-baseline: central;
+      }
+      .wfp-design-couple-name--groom {
+        text-anchor: end;
+      }
+      .wfp-design-couple-name--bride {
+        text-anchor: start;
       }
       .wfp-design-content-frame {
         fill: none;
@@ -790,11 +776,8 @@ export function buildWeddingFloorDesignSvg(model, options = {}) {
     ${renderStyles()}
     <rect class="wfp-design-paper" width="${model.page.width}" height="${model.page.height}"/>
     <rect class="wfp-design-paper-wash" width="${model.page.width}" height="${model.page.height}"/>
-    ${renderCornerPhoto('top-left', model, options)}
-    ${renderCornerPhoto('top-right', model, options)}
-    ${renderCornerPhoto('bottom-left', model, options)}
-    ${renderCornerPhoto('bottom-right', model, options)}
-    ${renderHeader(meta, model)}
+    ${renderBackgroundImage(model, options)}
+    ${renderHeader(meta, model, options.coupleNames)}
     <rect class="wfp-design-content-frame"
       x="${formatNumber(contentFrame.x)}"
       y="${formatNumber(contentFrame.y)}"

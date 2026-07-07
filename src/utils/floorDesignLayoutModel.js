@@ -1004,7 +1004,8 @@ function solveTableCenters(
   radius,
   frame,
   minHorizontalGapMm,
-  minVerticalGapMm
+  minVerticalGapMm,
+  centerAisleExtraGapMm = CENTER_AISLE_EXTRA_GAP_MM
 ) {
   const clampedCenters = baseCenters.map(center => clampCenterToFrame(center, radius, frame));
   const horizontalAnchorIndexes = findHorizontalAnchorTableIndexes(
@@ -1020,7 +1021,7 @@ function solveTableCenters(
     frame.x + frame.width,
     minHorizontalGapMm,
     horizontalAnchorIndexes,
-    horizontalAnchorIndexes.length > 0 ? CENTER_AISLE_EXTRA_GAP_MM : 0
+    horizontalAnchorIndexes.length > 0 ? centerAisleExtraGapMm : 0
   );
   const vertical = enforceAxisLaneSpacing(
     clampedCenters.map(center => center.y),
@@ -1653,6 +1654,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
   const showTableOccupancy = options.showTableOccupancy !== false;
   const layoutMode = normalizeLayoutMode(options);
   const autoSpacing = layoutMode === LAYOUT_MODE_ALIGNED_GRID;
+  const centerAisleGapMm = normalizeNonNegativeNumber(options.centerAisleGap, CENTER_AISLE_EXTRA_GAP_MM);
   const tableOverrides = autoSpacing ? normalizeTableOverrides(options.tableOverrides) : {};
   const tableOverrideSignature = buildTableOverrideSignature(tableOverrides);
 
@@ -1671,6 +1673,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
   const contentFrame = options.contentFrame
     ? normalizeFrame(options.contentFrame, resolveFloorDesignContentFrame(page))
     : resolveFloorDesignContentFrame(page);
+  const contentOffsetY = normalizeNonNegativeNumber(options.contentOffsetY, 0);
   const headerMetrics = resolveFloorDesignHeaderMetrics(page, contentFrame);
   const manualAdjustmentFrame = resolveFloorDesignManualAdjustmentFrame(page, contentFrame);
   const tableEntries = resolveTableEntries(state, tableGeometry);
@@ -1680,7 +1683,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
   const {
     sourceCenterBoundingBox,
     sourceBoundingBox,
-    transform,
+    transform: rawTransform,
   } = buildPositionTransform({
     contentFrame,
     sourceCentroid,
@@ -1689,12 +1692,13 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     canvasWidth: canvasW,
     canvasHeight: canvasH,
   });
-  const printTableRadius = tableGeometry.footprintRadius * transform.scalePxToMm;
-  // Use seat-orbit radius for spacing calculations — this is the visible ring of
-  // seat dots that the user perceives as "the table". The footprint radius is larger
-  // (includes label bleed) and would make gap=0 still show negative values.
-  const printSpacingRadius = tableGeometry.seatOrbitRadius * transform.scalePxToMm;
-  const basePrintCenters = sourceCenters.map(center => transformPoint(center, transform));
+  // Phase 1: compute layout with original contentFrame (no offset).
+  // The offset is applied as a pure Y shift AFTER the solver finishes,
+  // so horizontal distribution, anchor detection, and scale are all unaffected.
+  const baseTransform = rawTransform;
+  const printTableRadius = tableGeometry.footprintRadius * baseTransform.scalePxToMm;
+  const printSpacingRadius = tableGeometry.seatOrbitRadius * baseTransform.scalePxToMm;
+  const basePrintCenters = sourceCenters.map(center => transformPoint(center, baseTransform));
   const spacingSolution = autoSpacing
     ? solveTableCenters(
       basePrintCenters,
@@ -1702,7 +1706,8 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
       printSpacingRadius,
       contentFrame,
       minHorizontalTableGapMm,
-      minVerticalTableGapMm
+      minVerticalTableGapMm,
+      centerAisleGapMm
     )
     : measureSourcePositionCenters(
       basePrintCenters,
@@ -1712,8 +1717,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     );
   const printCenters = spacingSolution.centers;
   const hasExplicitMainTable = tableEntries.some(table => isExplicitMainTableLabel(table.label));
-  const venueElements = buildVenueElementLayouts(venueEntries, transform, venueElementOverrides, manualAdjustmentFrame);
-  const resolvedPrintCenters = tableEntries.map((table, index) => {
+  const baseResolvedPrintCenters = tableEntries.map((table, index) => {
     const override = tableOverrides[table.id];
     if (!override) return printCenters[index];
 
@@ -1723,6 +1727,35 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     };
     return clampCenterToFrame(center, printSpacingRadius, contentFrame);
   });
+
+  // Phase 2: compute effective offset — cap at the available room below
+  // the bottom-most table so tables never overflow the content frame.
+  // Only the table center is constrained (not the full circle), allowing
+  // the bottom-most table to partially extend beyond the frame edge.
+  // The user controls this via the slider and can see the result in preview.
+  const maxTableBottomY = baseResolvedPrintCenters.length > 0
+    ? Math.max(...baseResolvedPrintCenters.map(c => c.y))
+    : contentFrame.y;
+  const contentBottomY = contentFrame.y + contentFrame.height;
+  const maxContentOffsetY = Math.max(0, round(contentBottomY - maxTableBottomY));
+  const effectiveContentOffsetY = Math.min(contentOffsetY, maxContentOffsetY);
+
+  // Phase 3: apply effective offset as a pure Y shift.
+  const resolvedPrintCenters = effectiveContentOffsetY > 0
+    ? baseResolvedPrintCenters.map(c => ({ x: c.x, y: c.y + effectiveContentOffsetY }))
+    : baseResolvedPrintCenters;
+  const transform = effectiveContentOffsetY > 0
+    ? { ...baseTransform, translateY: round(baseTransform.translateY + effectiveContentOffsetY, 6) }
+    : baseTransform;
+  const shiftedManualAdjustmentFrame = effectiveContentOffsetY > 0
+    ? {
+      x: manualAdjustmentFrame.x,
+      y: round(manualAdjustmentFrame.y + effectiveContentOffsetY),
+      width: manualAdjustmentFrame.width,
+      height: manualAdjustmentFrame.height,
+    }
+    : manualAdjustmentFrame;
+  const venueElements = buildVenueElementLayouts(venueEntries, transform, venueElementOverrides, shiftedManualAdjustmentFrame);
   const printCentroid = buildCentroid(resolvedPrintCenters);
 
   const tables = tableEntries.map((table, index) => {
@@ -1742,7 +1775,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
       hasExplicitMainTable,
       guestNameFontScale,
       labelOverrides,
-      manualAdjustmentFrame
+      shiftedManualAdjustmentFrame
     );
 
     return {
@@ -1818,6 +1851,8 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
     tableOverrides,
     tableOverrideSignature,
     showTableOccupancy,
+    effectiveContentOffsetY,
+    centerAisleGapMm,
     axisSpacing: {
       horizontal: spacingSolution.horizontal,
       vertical: spacingSolution.vertical,
