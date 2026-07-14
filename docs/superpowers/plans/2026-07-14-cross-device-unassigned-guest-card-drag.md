@@ -4,7 +4,7 @@
 
 **Goal:** 讓手機與桌機的未分配賓客卡片在非多選模式下都可從「編／刪」以外的整張卡片啟動拖曳，同時保留手機 250ms 長按、桌機 8px 滑鼠門檻及桌次內賓客既有行為。
 
-**Architecture:** 將整卡拖曳規則收斂到唯一的 `UnassignedPool`，由它在 `!selectMode` 時固定傳入 `surfaceDraggable`，不再由 `App` 的手機 breakpoint 控制。`GuestCard` 沿用既有通用 activator 切換與 action 事件隔離；不改 sensor、collision、drop、overlay 或持久化流程。
+**Architecture:** 將整卡拖曳規則收斂到唯一的 `UnassignedPool`，由它在 `!selectMode` 時固定傳入 `surfaceDraggable`，並以 `dragDisabled={selectMode}` 從 `useDraggable` 來源停用多選模式，不再由 `App` 的手機 breakpoint 控制。`GuestCard` 沿用既有通用 activator 切換與 action 事件隔離；不改 sensor、collision、drop、overlay 或持久化流程。
 
 **Tech Stack:** React 19、Vite 8、`@dnd-kit/core` 6.3、JavaScript/JSX、Node assertion gates、Codex in-app Browser。
 
@@ -18,6 +18,10 @@
 - 不新增 npm dependency；所有人類可見文字維持繁體中文。
 - 工作樹包含使用者既有修改，尤其 `src/App.jsx` 與 `scripts/check-mobile-workspace.mjs`；只做精確局部編輯，不 stage 或 commit source。
 - Subagent 僅用於獨立唯讀審查或隔離 QA；共享 source 修改由單一執行者完成。
+
+**Execution baseline adjustment (2026-07-14):** `scripts/check-mobile-workspace.mjs` 已被另一個進行中的 mobile import dialog 流程加入 RED 契約；基線先精確失敗於 `src/components/MobileOptionsDialog.jsx must exist`，對方流程前進後目前改為 `src/components/ImportOptionsDialog.jsx must exist`。本任務保留該 test-first 契約且不實作、刪除或繞過它；以 focused gate 與 Phase 5 gate 判定本功能，並在對方流程完成後重試共享 gate。
+
+**Execution correction (2026-07-14):** 初版把 `surfaceDraggable` 設為 false 只會把 activator 退回左側 grip，並沒有停用 `useDraggable`；真實瀏覽器因此在多選模式看到「拖曳」按鈕。修正採第二個 TDD cycle：focused gate 先因缺少 `dragDisabled={selectMode}` 精確 RED，再由 `GuestCard.dragDisabled` 傳入 `useDraggable({ disabled })`，同時移除 root／grip activator、surface cursor class 與可及性 role/tabindex。手機與桌機多選 rendered QA 均證實只剩選取行為。
 
 ---
 
@@ -33,13 +37,12 @@
 - Modify: `src/components/GuestCard.jsx:96-111`
 - Modify: `src/components/GuestCard.css:20-29, 70-82`
 - Read only: `src/hooks/useGuestDragAndDrop.js`
-- Read only: `src/components/GuestCard.css`
 
 **Interfaces:**
-- Consumes: `GuestCard.surfaceDraggable: boolean`、`GuestCard` 既有 action 事件隔離、MouseSensor `distance: 8`、TouchSensor `delay: 250/tolerance: 8`。
-- Produces: `UnassignedPool` 的不變量 `surfaceDraggable={!selectMode}`；`App` 不再傳遞 `dragFromCardSurface`。
+- Consumes: `GuestCard.surfaceDraggable: boolean`、`GuestCard.dragDisabled: boolean`、`GuestCard` 既有 action 事件隔離、MouseSensor `distance: 8`、TouchSensor `delay: 250/tolerance: 8`。
+- Produces: `UnassignedPool` 的不變量 `surfaceDraggable={!selectMode}` 與 `dragDisabled={selectMode}`；`App` 不再傳遞 `dragFromCardSurface`。
 
-- [ ] **Step 1: 建立會失敗的跨裝置 focused gate**
+- [x] **Step 1: 建立會失敗的跨裝置 focused gate**
 
 以以下完整內容新增 `scripts/check-unassigned-guest-card-drag.mjs`，並刪除舊的 `scripts/check-mobile-guest-card-drag.mjs`：
 
@@ -79,18 +82,22 @@ assert.equal(
 
 assertIncludes(unassignedPoolSource, [
   'surfaceDraggable={!selectMode}',
+  'dragDisabled={selectMode}',
   'if (e.target !== e.currentTarget) return;',
-], 'Unassigned guests must use the whole card outside multi-select mode on every device');
+], 'Unassigned guests must use the whole card outside multi-select mode and fully disable drag during multi-select');
 
 assertIncludes(guestCardSource, [
   'surfaceDraggable = false',
-  'const usesCardSurface = compact || surfaceDraggable',
+  'dragDisabled = false',
+  'disabled: dragDisabled',
+  'const usesCardSurface = !dragDisabled && (compact || surfaceDraggable)',
+  'const gripIsDecorative = dragDisabled || usesCardSurface',
   'const rootDragProps = usesCardSurface',
-  'const gripDragProps = usesCardSurface',
+  'const gripDragProps = !dragDisabled && !usesCardSurface',
   'setSurfaceDraggableNodeRef',
-  'ref={surfaceDraggable ? setSurfaceDraggableNodeRef : setNodeRef}',
-  'ref={usesCardSurface ? undefined : setActivatorNodeRef}',
-  "surfaceDraggable ? 'guest-card--surface-draggable' : ''",
+  'ref={surfaceDraggable && !dragDisabled ? setSurfaceDraggableNodeRef : setNodeRef}',
+  'ref={gripIsDecorative ? undefined : setActivatorNodeRef}',
+  "surfaceDraggable && !dragDisabled ? 'guest-card--surface-draggable' : ''",
 ], 'GuestCard must keep the reusable whole-card activator without changing other card surfaces');
 
 for (const eventProp of [
@@ -149,7 +156,7 @@ console.log('Cross-device unassigned guest card drag checks passed.');
 "check:unassigned-guest-card-drag": "node scripts/check-unassigned-guest-card-drag.mjs"
 ```
 
-- [ ] **Step 2: 執行 focused gate 並確認 RED**
+- [x] **Step 2: 執行 focused gate 並確認 RED**
 
 Run:
 
@@ -159,7 +166,7 @@ npm run check:unassigned-guest-card-drag
 
 Expected: FAIL，訊息為 `App must not couple unassigned-card drag activation to a responsive breakpoint`；現況仍有 `dragFromCardSurface={isMobileWorkspace}`，不得意外通過。
 
-- [ ] **Step 3: 實作最小跨裝置 wiring**
+- [x] **Step 3: 實作最小跨裝置 wiring**
 
 在 `src/App.jsx` 的唯一 `<UnassignedPool>` 移除：
 
@@ -189,6 +196,7 @@ surfaceDraggable={dragFromCardSurface && !selectMode}
 
 ```jsx
 surfaceDraggable={!selectMode}
+dragDisabled={selectMode}
 ```
 
 將 `handleGuestKeyDown` 開頭的 grip-specific guard：
@@ -205,12 +213,21 @@ if (e.target !== e.currentTarget) return;
 
 這讓外層 list Arrow-key 導覽只在 `UnassignedGuestItem` 自身聚焦時執行；整卡 dnd activator 的鍵盤事件不會同時移動 sibling focus。
 
-不得修改 `GuestCard` 預設值；`surfaceDraggable = false` 必須繼續保護其他非 compact 卡片。
+`GuestCard` 必須新增預設 `dragDisabled = false`，並將它傳入 `useDraggable({ disabled: dragDisabled })`。activator 狀態需明確分成：
+
+```js
+const usesCardSurface = !dragDisabled && (compact || surfaceDraggable);
+const gripIsDecorative = dragDisabled || usesCardSurface;
+const rootDragProps = usesCardSurface ? { ...listeners, ...attributes } : {};
+const gripDragProps = !dragDisabled && !usesCardSurface ? { ...listeners, ...attributes } : {};
+```
+
+當 `dragDisabled` 為 true，root 與 grip 均不得接收 activator ref／listeners／attributes，grip 必須為 `aria-hidden`，root 不得有 surface cursor class。`surfaceDraggable = false` 與 `dragDisabled = false` 的預設值必須繼續保護其他卡片呼叫端。
 
 在 `src/components/GuestCard.jsx` 的 root class list 中，緊接 compact class 加入：
 
 ```jsx
-surfaceDraggable ? 'guest-card--surface-draggable' : '',
+surfaceDraggable && !dragDisabled ? 'guest-card--surface-draggable' : '',
 ```
 
 在 `src/components/GuestCard.css` 保留非 compact 的 default cursor，並在該區塊後新增：
@@ -227,7 +244,7 @@ surfaceDraggable ? 'guest-card--surface-draggable' : '',
 
 不得直接刪除 `.guest-card:not(.guest-card--compact)` 的 default 規則，否則多選模式會顯示錯誤的 grab cursor。selector 必須同時包含 `.guest-card` 與 `.guest-card--surface-draggable`，使 specificity 足以覆蓋既有 non-compact default／active 規則。
 
-- [ ] **Step 4: 同步共享 mobile workspace gate**
+- [x] **Step 4: 同步共享 mobile workspace gate**
 
 在 `scripts/check-mobile-workspace.mjs` 以以下區塊取代舊的 `dragFromCardSurface` 三組斷言；只動這個契約區塊：
 
@@ -246,18 +263,22 @@ assert.equal(
 
 assertIncludes(unassignedPoolSource, [
   'surfaceDraggable={!selectMode}',
+  'dragDisabled={selectMode}',
   'if (e.target !== e.currentTarget) return;',
-], 'Unassigned guests must use the whole card outside multi-select mode on every device');
+], 'Unassigned guests must use the whole card outside multi-select mode and fully disable drag during multi-select');
 
 assertIncludes(guestCardSource, [
   'surfaceDraggable = false',
-  'const usesCardSurface = compact || surfaceDraggable',
+  'dragDisabled = false',
+  'disabled: dragDisabled',
+  'const usesCardSurface = !dragDisabled && (compact || surfaceDraggable)',
+  'const gripIsDecorative = dragDisabled || usesCardSurface',
   'const rootDragProps = usesCardSurface',
-  'const gripDragProps = usesCardSurface',
+  'const gripDragProps = !dragDisabled && !usesCardSurface',
   'setSurfaceDraggableNodeRef',
-  'ref={surfaceDraggable ? setSurfaceDraggableNodeRef : setNodeRef}',
-  'ref={usesCardSurface ? undefined : setActivatorNodeRef}',
-  "surfaceDraggable ? 'guest-card--surface-draggable' : ''",
+  'ref={surfaceDraggable && !dragDisabled ? setSurfaceDraggableNodeRef : setNodeRef}',
+  'ref={gripIsDecorative ? undefined : setActivatorNodeRef}',
+  "surfaceDraggable && !dragDisabled ? 'guest-card--surface-draggable' : ''",
 ], 'Unassigned guests must use the whole card on every device without changing other card surfaces');
 ```
 
@@ -303,7 +324,7 @@ assert.match(
 );
 ```
 
-- [ ] **Step 5: 執行 focused GREEN 與鄰近回歸 gates**
+- [x] **Step 5: 執行 focused GREEN 與鄰近回歸 gates**
 
 Run:
 
@@ -321,7 +342,9 @@ Mobile workspace smoke passed.
 Phase 5 DnD refactor smoke passed
 ```
 
-- [ ] **Step 6: 執行 static 與 production 驗證**
+若並行的 mobile import dialog 尚未完成，`check:mobile-workspace` 允許保留唯一外部 RED：`src/components/MobileOptionsDialog.jsx must exist`；不得修改該契約。本功能自己的 cross-device 斷言必須由 focused gate GREEN 證明。
+
+- [x] **Step 6: 執行 static 與 production 驗證**
 
 Run:
 
@@ -333,7 +356,7 @@ git diff --check
 
 Expected: ESLint 0 errors、Vite build exit 0、`git diff --check` 無 whitespace error；既有 chunk-size warning 可記錄但不視為失敗。
 
-- [ ] **Step 7: 複核變更範圍且不提交 shared source**
+- [x] **Step 7: 複核變更範圍且不提交 shared source**
 
 Run:
 
@@ -357,11 +380,11 @@ Expected: 本任務只移除 breakpoint prop、把未分配卡片改成 `surface
 - Consumes: Task 1 的 `surfaceDraggable={!selectMode}`、既有 action isolation、MouseSensor 8px 與 TouchSensor 250ms/8px。
 - Produces: 手機／桌機未分配整卡拖曳、action 排除、多選優先及桌次內卡片不變的 rendered evidence。
 
-- [ ] **Step 1: 啟動隔離的 Vite server 並確認 fresh origin**
+- [x] **Step 1: 啟動隔離的 Vite server 並確認 fresh origin**
 
 在隱藏視窗啟動 `127.0.0.1:4173`；若該 origin 命中既有 Service Worker 舊頁面，改用同一 listener 的 `localhost:4173/wedding_seat/` fresh origin。啟動前若 4173 已被占用，先驗證 PID command line 屬於 `D:\Wedding\排座位` 與 Vite；不得依 port 盲目終止程序。
 
-- [ ] **Step 2: 驗證 390×844 手機契約**
+- [x] **Step 2: 驗證 390×844 手機契約**
 
 在獨立 local storage 建立至少兩位暫存未分配賓客，驗證：
 
@@ -371,7 +394,7 @@ Expected: 本任務只移除 breakpoint prop、把未分配卡片改成 `surface
 4. console 無 error/warning，無 Vite/React/DnD error overlay。
 5. 若 runtime 無法產生 trusted touch-hold，明確記錄限制；250ms/8px 以 source gate 證明。
 
-- [ ] **Step 3: 驗證 1440×900 桌機契約**
+- [x] **Step 3: 驗證 1440×900 桌機契約**
 
 驗證：
 
@@ -383,11 +406,11 @@ Expected: 本任務只移除 breakpoint prop、把未分配卡片改成 `surface
 6. 將一位暫存賓客分配到桌次後，驗證實際 `TableZone` 座位的拖曳與 action 行為維持既有契約；不得誤以 compact `GuestCard` 代替 `TableZone` 驗證。
 7. console 仍無相關 error/warning。
 
-- [ ] **Step 4: 安全清理 Browser 與 Vite server**
+- [x] **Step 4: 安全清理 Browser 與 Vite server**
 
 先 reset viewport，再 finalize Browser tabs。查詢 4173 listener 並核對 command line 同時包含 `D:\Wedding\排座位` 與 `vite` 後才停止 owning PID；停止後確認 listener 數為 0。
 
-- [ ] **Step 5: 寫回 Review Evidence 並只提交計畫證據**
+- [x] **Step 5: 寫回 Review Evidence 並只提交計畫證據**
 
 將本文件已完成步驟勾選，記錄 RED/GREEN、lint/build、Browser matrix、console、runtime 限制與 server cleanup。只提交本計畫文件：
 
@@ -401,4 +424,14 @@ Expected: commit 僅包含本計畫文件；source 與既有 dirty worktree 保�
 
 ## Review Evidence
 
-Execution has not started. Task 2 Step 5 records the observed RED failure, GREEN outputs, lint/build results, mobile/desktop interaction evidence, console health, Browser limitations, safe server cleanup, and final scope review here.
+- TDD cycle 1：新 focused gate 先精確 RED 於 `App must not couple unassigned-card drag activation to a responsive breakpoint`；移除 breakpoint prop、收斂到 `UnassignedPool` 後轉為 GREEN。
+- TDD cycle 2：手機 rendered QA 發現多選會退回左側 grip，新增停用契約後先精確 RED 於缺少 `dragDisabled={selectMode}`；以 `useDraggable({ disabled: dragDisabled })`、decorative grip 與無 activator root 修正後轉為 GREEN。
+- Fresh automated GREEN：`check:unassigned-guest-card-drag`、`check:phase5-dnd-refactor`、`check:mobile-workspace` 全部 exit 0；共享 gate 在並行 mobile 工作完成前曾短暫 RED 於外部 44px layer-button 契約，最終重試通過。
+- Static／production：`npm run lint` exit 0；Vite 8.1.2 production build exit 0（僅既有 >500k chunk warning）；scoped `git diff --check` 無 whitespace error，僅 Windows LF→CRLF 提示。
+- 手機 390×844：一般模式 root 為 `role=button`／`tabindex=0`、computed cursor `grab`、`touch-action: pan-y`；姓名/body 與編刪間隙皆啟動 dnd-kit，編輯只開啟 `編輯賓客`、刪除只進入二次確認，DragOverlay 均為 0。多選時 root／grip 無 role 或 tabindex、cursor `default`、grip `aria-hidden=true`，點卡片只變成 `已選 1 位`。
+- 手機 runtime 限制：Codex in-app Browser 的 responsive CUA 路徑無法單獨證明 trusted touch-hold 的 250ms 時序；`TouchSensor delay: 250/tolerance: 8` 由 focused source gate 驗證，並保留 `pan-y` rendered evidence。
+- 桌機 1440×900：姓名/body 與編刪間隙移動超過門檻後，live announcement 均顯示 dropped over `unassigned-pool`；編／刪分別只開啟 dialog／二次確認。Space → ArrowDown → Escape 全程焦點留在卡片 root，方向鍵移到 seat target，最後 `Dragging was cancelled` 且賓客仍未分配。
+- 桌機多選與邊界：多選 root／grip 無 activator role/tabindex、cursor `default`、DragOverlay 0；實際 `TableZone` 的「拖曳測試甲」仍由既有 filled-seat button 擁有 `role=button`／`tabindex=0`，未套用未分配卡的 surface class。
+- Browser 健康：手機與桌機驗證後 console warning/error 為空；完成畫面已以 Browser screenshot 檢視。
+- 安全清理：先 reset viewport 並 finalize tabs；4173 listener 的 PID 60300 command line 同時包含 `D:\Wedding\排座位` 與 `vite`，停止後 `ListenerAfter=0`。
+- Scope review：source 與共享 dirty worktree 保持未暫存、未提交；只提交本計畫證據，未修改 sensor、collision、drop、overlay、持久化、桌次內賓客或資料 schema。
