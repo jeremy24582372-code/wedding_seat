@@ -21,6 +21,10 @@ export function resolveActiveGuestId({ active, tables }) {
     ?? null;
 }
 
+export function resolveDropPointer({ inputMode, lastPointer }) {
+  return inputMode === 'keyboard' ? null : lastPointer ?? null;
+}
+
 export function findSeatDropTarget(elements) {
   for (const element of elements ?? []) {
     // Skip elements inside a visibility-hidden subtree (e.g. the hidden

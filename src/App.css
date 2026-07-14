@@ -701,6 +701,146 @@ input, textarea, select {
   }
 }
 
+@media (width <= 760px) {
+  .seating-workspace {
+    position: relative;
+    height: 100%;
+    min-height: 0;
+    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+    overflow-x: hidden;
+  }
+
+  .seating-workspace__toolbar-surface,
+  .seating-workspace__objects-surface,
+  .seating-workspace .app-sidebar {
+    position: absolute;
+    right: var(--space-3);
+    bottom: calc(68px + env(safe-area-inset-bottom) + var(--space-3));
+    left: var(--space-3);
+    z-index: calc(var(--z-toolbar-menu) - 1);
+    width: auto;
+    max-height: min(72dvh, calc(100dvh - 136px));
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xl);
+    background: var(--color-bg-surface);
+    box-shadow: var(--shadow-card-hover);
+    opacity: 0;
+    transform: translateY(calc(100% + 24px));
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity var(--transition-base),
+      transform var(--transition-base),
+      visibility 0s linear var(--transition-base);
+  }
+
+  .seating-workspace__mobile-sheet--active,
+  .seating-workspace .app-sidebar.seating-workspace__mobile-sheet--active {
+    opacity: 1;
+    transform: translateY(0);
+    visibility: visible;
+    pointer-events: auto;
+    transition-delay: 0s;
+  }
+
+  .seating-workspace__toolbar-surface {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .seating-workspace__toolbar-surface .toolbar {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .seating-workspace__toolbar-surface .toolbar button,
+  .seating-workspace__toolbar-surface .toolbar input,
+  .seating-workspace__toolbar-surface .toolbar select {
+    min-height: 44px;
+  }
+
+  .seating-workspace .app-sidebar {
+    max-height: min(78dvh, calc(100dvh - 120px));
+    border-right: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--color-border);
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .seating-workspace .app-sidebar button,
+  .seating-workspace .app-sidebar input,
+  .seating-workspace .app-sidebar select {
+    min-height: 44px;
+  }
+
+  .seating-workspace .app-sidebar button {
+    min-width: 44px;
+  }
+
+  .seating-workspace .app-sidebar--collapsed {
+    width: auto;
+  }
+
+  .seating-workspace .unassigned-pool--collapsed {
+    flex-direction: row;
+  }
+
+  .seating-workspace__objects-surface {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .seating-workspace__objects-empty {
+    display: grid;
+    gap: var(--space-2);
+    min-height: 180px;
+    place-content: center;
+    padding: var(--space-6);
+    color: var(--color-text-secondary);
+    text-align: center;
+  }
+
+  .seating-workspace__objects-empty strong {
+    color: var(--color-text-primary);
+    font-size: var(--text-base);
+  }
+
+  .seating-workspace__objects-empty span {
+    font-size: var(--text-sm);
+  }
+
+  .seating-workspace__statusbar {
+    display: none;
+  }
+
+  .seating-workspace__layout {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .seating-workspace__layout .app-main {
+    width: 100%;
+    min-height: 0;
+  }
+
+  .seating-workspace__toolbar-surface :is(input, select, textarea),
+  .seating-workspace .app-sidebar :is(input, select, textarea),
+  .seating-workspace__objects-surface :is(input, select, textarea) {
+    font-size: 16px;
+  }
+}
+
+@media (width <= 760px) and (prefers-reduced-motion: reduce) {
+  .seating-workspace__toolbar-surface,
+  .seating-workspace__objects-surface,
+  .seating-workspace .app-sidebar {
+    transition: none;
+  }
+}
+
 /* ============================================================
    ACCESSIBILITY: REDUCED MOTION
    符合 WCAG 2.1 SC 2.3.3 (AAA) 及 SC 2.3.1 (AA) 要求

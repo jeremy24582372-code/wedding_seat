@@ -1368,10 +1368,52 @@
   }
 }
 
-@media (max-width: 760px) {
+@media (width <= 760px) {
+  .floor-plan__viewport {
+    touch-action: none;
+    overscroll-behavior: contain;
+  }
+
   .floor-plan__control-panel {
     top: var(--space-3);
     right: var(--space-3);
+    max-height: calc(100% - 2 * var(--space-3));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .floor-plan__ctrl-btn,
+  .floor-plan__history-btn,
+  .floor-plan__layer-btn,
+  .floor-plan__help-trigger,
+  .floor-plan__layer-trigger {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .floor-plan__control-group,
+  .floor-plan__history-actions,
+  .floor-plan__layer-actions {
+    gap: var(--space-2);
+  }
+
+  .floor-plan__layer-actions {
+    grid-template-columns: repeat(4, 44px);
+  }
+
+  .floor-plan__pos-input,
+  .floor-plan__venue-editor-input,
+  .floor-plan__venue-font-number,
+  .floor-plan__venue-font-range {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .floor-plan__venue-actions button,
+  .floor-plan__venue-label-btn {
+    min-width: 44px;
+    min-height: 44px;
   }
 
   .floor-plan__help {
@@ -1396,6 +1438,52 @@
   .floor-plan__layer-actions {
     grid-column: 1 / -1;
     justify-content: end;
+  }
+
+  .floor-plan__drag-handle,
+  .floor-plan__venue-resize-handle,
+  .floor-plan__venue-rotate-handle,
+  .floor-plan__table-rotate-handle {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .floor-plan__venue-element--selected .floor-plan__venue-resize-handle,
+  .floor-plan__venue-element--selected .floor-plan__venue-rotate-handle {
+    opacity: 1;
+  }
+
+  .floor-plan__venue-resize-handle {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    background: transparent;
+  }
+
+  .floor-plan__venue-resize-handle::after {
+    width: 12px;
+    height: 12px;
+    border: 1.5px solid var(--color-bg-surface);
+    border-radius: 3px;
+    background: var(--color-accent);
+    content: '';
+  }
+
+  .floor-plan__venue-resize-handle--nw { top: -22px; left: -22px; }
+  .floor-plan__venue-resize-handle--ne { top: -22px; right: -22px; }
+  .floor-plan__venue-resize-handle--sw { bottom: -22px; left: -22px; }
+  .floor-plan__venue-resize-handle--se { right: -22px; bottom: -22px; }
+
+  .floor-plan__venue-rotate-handle {
+    top: -50px;
+    justify-content: end;
+  }
+
+  .floor-plan__table-rotate-handle {
+    right: -22px;
+    justify-content: center;
   }
 }
 

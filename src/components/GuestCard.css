@@ -15,8 +15,16 @@
     transform var(--transition-fast),
     opacity var(--transition-fast);
   position: relative;
-  touch-action: none;
+  touch-action: pan-y;
   will-change: transform;
+}
+
+.guest-card:not(.guest-card--compact) {
+  cursor: default;
+}
+
+.guest-card:not(.guest-card--compact):active {
+  cursor: default;
 }
 
 /* Drag grip handle — 6-dot pattern */
@@ -28,6 +36,7 @@
   cursor: grab;
   transition: color var(--transition-fast), transform var(--transition-fast);
   letter-spacing: -0.06em;
+  touch-action: none;
 }
 
 .guest-card--party {
@@ -77,6 +86,18 @@
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
   font-size: var(--text-xs);
+  touch-action: none;
+}
+
+@media (width <= 760px) {
+  .guest-card:not(.guest-card--compact) .guest-card__grip {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: calc(var(--space-2) * -1) 0 calc(var(--space-2) * -1) calc(var(--space-2) * -1);
+  }
 }
 
 .guest-card--compact .guest-card__grip {
@@ -261,6 +282,23 @@
 /* Drag overlay 不顯示按鈕群 */
 .guest-card-drag-overlay .guest-card__actions {
   display: none;
+}
+
+@media (width <= 760px) {
+  .guest-card:not(.guest-card--compact) {
+    padding-right: calc(104px + var(--space-2));
+  }
+
+  .guest-card:not(.guest-card--compact) .guest-card__actions {
+    gap: var(--space-2);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .guest-card:not(.guest-card--compact) .guest-card__action-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

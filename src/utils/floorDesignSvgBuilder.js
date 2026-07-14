@@ -105,10 +105,8 @@ function renderHeader(_meta, model, coupleNames) {
   const brideName = String(names.brideName ?? 'Yuri').trim() || 'Yuri';
 
   const pageWidth = Number(model?.page?.width ?? REFERENCE_PAGE.width);
-  const headerBottom = Number(model?.contentFrame?.y ?? 68);
   const centerX = pageWidth / 2;
   const nameYEn = 77.5;
-  const nameYZh = 78;
   const heartGap = 7.0;
 
   function splitName(name) {

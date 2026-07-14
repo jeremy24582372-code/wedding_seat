@@ -1,6 +1,6 @@
 # Wedding Seating Helper — Project Context
 
-> Desktop-only Local-first React/Vite app for Jeremy and Yuri's wedding planning. It imports guest rows, manages multiple seating activities, supports drag-and-drop seating, and exports restore-grade backups plus handoff/print assets.
+> Responsive Local-first React/Vite app for Jeremy and Yuri's wedding planning. It imports guest rows, manages multiple seating activities, supports complete desktop and touch-first mobile seating workflows, and exports restore-grade backups plus handoff/print assets.
 
 ## Current Status
 
@@ -9,6 +9,7 @@
 - Latest locally observed release commit: `76144a8 v1.3.0 大改版`.
 - Public MVP is Local-first: IndexedDB is the primary persistence layer and Firebase is legacy/private integration code only.
 - `README.md`, `.github/workflows/deploy.yml`, and Cloudflare Pages project env now follow the public Local-first runtime: no Firebase/password build variables are injected.
+- The responsive editor uses the touch-first mobile workspace at widths up to 760px and preserves the existing desktop workspace above 760px.
 
 ## Core Architecture Rules
 
@@ -18,7 +19,7 @@
 4. **Google Sheets import-only**: users can paste spreadsheet rows or provide an Apps Script Web App URL in `ImportGuestsModal`; public UI must not offer Google Sheets write-back.
 5. **Legacy Firebase boundary**: `src/firebase.js`, `src/hooks/useFirebase.js`, `src/utils/legacyFirebasePersistence.js`, `database.rules.json`, `.firebaserc`, and `firebase.json` exist for legacy/private sync evidence. They are not the public persistence target.
 6. **10-seat hard limit**: every table has exactly 10 seats. State repair must preserve unique guest location across `tables[].guestIds`, `guests[].tableId`, and `unassignedGuestIds`.
-7. **Desktop-only support**: default verification targets desktop Chrome/Edge. Mobile/tablet work is out of scope unless explicitly requested.
+7. **Responsive editor support**: widths up to 760px use the touch-first mobile workspace; widths above 760px use the desktop workspace. Release verification covers both sides of the breakpoint.
 8. **Traditional Chinese UI**: all user-facing app copy is Traditional Chinese.
 9. **Environment safety**: `.env` is local/user-owned and must not be committed. Legacy `VITE_PASSWORD_HASH` may exist locally but is unused by the current app.
 10. **Donate isolation**: `functions/api/donate/*` is a Cloudflare Pages Functions spike for ECPay checkout creation and notification verification. It must remain server-side only and must not read IndexedDB, app state, guest lists, tables, or seating models.
@@ -33,6 +34,7 @@
 | Persistence | IndexedDB adapter; legacy Firebase adapter retained but not public target |
 | Import/export | Google Apps Script import, manual paste grid, SheetJS, JSON backup, browser print/SVG/PNG |
 | Styling | Vanilla CSS with custom properties in `src/design-tokens.css` |
+| Responsive workspace | Mobile bottom navigation and accessible sheets at widths up to 760px; desktop editor above 760px |
 | Deployment | Cloudflare Pages production; GitHub Pages workflow remains legacy/compatibility |
 | Server-side spike | Cloudflare Pages Functions donate API; ECPay merchant secrets must be Cloudflare secrets only |
 
@@ -141,6 +143,7 @@ Use focused gates for narrow work and `npm run check:qa` for broad release confi
 | Multi-activity events | `npm run check:phase3-events` |
 | Activity backup | `npm run check:phase4-activity-backup` |
 | Desktop UX | `npm run check:phase5-desktop-ux` |
+| Mobile workspace | `npm run check:mobile-workspace` |
 | Conflicts | `npm run check:phase6-conflicts` |
 | Portable snapshot | `npm run check:portable-snapshot` |
 | Floor design | `npm run check:floor-design-layout`, `npm run check:floor-design-export` |

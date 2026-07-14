@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
-import { moveGuestByDropTarget, resolveActiveGuestId, resolveDropTarget } from '../utils/dndDrop';
+import { KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
+import {
+  moveGuestByDropTarget,
+  resolveActiveGuestId,
+  resolveDropPointer,
+  resolveDropTarget,
+} from '../utils/dndDrop';
 import { createCenterOnPointerModifier } from '../utils/dndOverlay';
+import { guestKeyboardCoordinates } from '../utils/guestKeyboardCoordinates';
 
 export function useGuestDragAndDrop({
   state,
@@ -12,7 +18,9 @@ export function useGuestDragAndDrop({
   toast,
 }) {
   const [activeGuestId, setActiveGuestId] = useState(null);
+  const [dragInputMode, setDragInputMode] = useState(null);
   const activeGuestIdRef = useRef(null);
+  const dragInputModeRef = useRef('pointer');
   const activeGuest = useMemo(
     () => activeGuestId ? getGuestById(activeGuestId) : null,
     [activeGuestId, getGuestById]
@@ -38,25 +46,37 @@ export function useGuestDragAndDrop({
   );
 
   const sensors = useSensors(
-    useSensor(PointerSensor, {
+    useSensor(MouseSensor, {
       activationConstraint: { distance: 8 },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 250, tolerance: 8 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: guestKeyboardCoordinates,
     })
   );
 
-  const handleDragStart = useCallback(({ active }) => {
+  const handleDragStart = useCallback(({ active, activatorEvent }) => {
     const guestId = resolveActiveGuestId({ active, tables: state.tables });
+    const inputMode = activatorEvent?.type === 'keydown' ? 'keyboard' : 'pointer';
     activeGuestIdRef.current = guestId;
+    dragInputModeRef.current = inputMode;
     setActiveGuestId(guestId);
+    setDragInputMode(inputMode);
   }, [state.tables]);
 
   const handleDragEnd = useCallback(async ({ active, over }) => {
     const guestId = activeGuestIdRef.current ?? resolveActiveGuestId({ active, tables: state.tables });
+    const inputMode = dragInputModeRef.current;
     activeGuestIdRef.current = null;
+    dragInputModeRef.current = 'pointer';
     setActiveGuestId(null);
+    setDragInputMode(null);
 
     const dropTarget = resolveDropTarget({
       over,
-      pointer: lastPointer.current,
+      pointer: resolveDropPointer({ inputMode, lastPointer: lastPointer.current }),
       elementsFromPoint: document.elementsFromPoint.bind(document),
     });
 
@@ -73,7 +93,9 @@ export function useGuestDragAndDrop({
 
   const handleDragCancel = useCallback(() => {
     activeGuestIdRef.current = null;
+    dragInputModeRef.current = 'pointer';
     setActiveGuestId(null);
+    setDragInputMode(null);
   }, []);
 
   return {
@@ -82,6 +104,6 @@ export function useGuestDragAndDrop({
     handleDragStart,
     handleDragEnd,
     handleDragCancel,
-    dragOverlayModifiers,
+    dragOverlayModifiers: dragInputMode === 'keyboard' ? [] : dragOverlayModifiers,
   };
 }

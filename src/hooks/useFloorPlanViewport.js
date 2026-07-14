@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFloorPlanTouchGestures } from './useFloorPlanTouchGestures';
+import { clampFloorPlanZoom } from '../utils/floorPlanTouch';
 
 const DEFAULT_ZOOM = 0.85;
 const MIN_ZOOM = 0.3;
@@ -10,16 +12,18 @@ function normalizeWheelDelta(delta, deltaMode, pageSize) {
   return delta;
 }
 
-export function useFloorPlanViewport({ zoom: controlledZoom, onZoomChange } = {}) {
+export function useFloorPlanViewport({ zoom: controlledZoom, onZoomChange, onTouchGestureStart } = {}) {
   const viewportRef = useRef(null);
   const [uncontrolledZoom, setUncontrolledZoom] = useState(DEFAULT_ZOOM);
-  const zoom = Number.isFinite(controlledZoom) ? controlledZoom : uncontrolledZoom;
+  const persistedZoom = Number.isFinite(controlledZoom) ? controlledZoom : uncontrolledZoom;
+  const [previewZoom, setPreviewZoom] = useState(null);
+  const zoom = Number.isFinite(previewZoom) ? previewZoom : persistedZoom;
 
   const setZoomValue = useCallback((valueOrUpdater) => {
     const nextValue = typeof valueOrUpdater === 'function'
-      ? valueOrUpdater(zoom)
+      ? valueOrUpdater(persistedZoom)
       : valueOrUpdater;
-    const nextZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number(nextValue) || DEFAULT_ZOOM));
+    const nextZoom = clampFloorPlanZoom(Number(nextValue) || DEFAULT_ZOOM);
 
     if (typeof onZoomChange === 'function') {
       onZoomChange(nextZoom);
@@ -27,9 +31,25 @@ export function useFloorPlanViewport({ zoom: controlledZoom, onZoomChange } = {}
     }
 
     setUncontrolledZoom(nextZoom);
-  }, [onZoomChange, zoom]);
+  }, [onZoomChange, persistedZoom]);
+
+  const commitTouchZoom = useCallback((nextZoom) => {
+    setPreviewZoom(null);
+    setZoomValue(nextZoom);
+  }, [setZoomValue]);
+
+  const cancelTouchZoom = useCallback(() => setPreviewZoom(null), []);
+  const { isTouchGestureActive, touchGestureHandlers } = useFloorPlanTouchGestures({
+    viewportRef,
+    zoom,
+    onPreviewZoom: setPreviewZoom,
+    onCommitZoom: commitTouchZoom,
+    onCancelZoom: cancelTouchZoom,
+    onGestureStart: onTouchGestureStart,
+  });
 
   const resetView = useCallback(() => {
+    setPreviewZoom(null);
     setZoomValue(DEFAULT_ZOOM);
     requestAnimationFrame(() => {
       viewportRef.current?.scrollTo({ left: 0, top: 0 });
@@ -140,5 +160,7 @@ export function useFloorPlanViewport({ zoom: controlledZoom, onZoomChange } = {}
     zoomOut,
     resetView,
     fitToView,
+    touchGestureHandlers,
+    isTouchGestureActive,
   };
 }

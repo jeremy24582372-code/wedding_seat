@@ -10,6 +10,7 @@ const nodeGates = [
   ['Phase 3 multi-activity events', 'scripts/check-phase3-events.mjs'],
   ['Phase 4 activity backup', 'scripts/check-phase4-activity-backup.mjs'],
   ['Phase 5 desktop UX', 'scripts/check-phase5-desktop-ux.mjs'],
+  ['Mobile seating workspace', 'scripts/check-mobile-workspace.mjs'],
   ['Phase 6 conflicts', 'scripts/check-phase6-conflicts.mjs'],
   ['Phase 8 Cloudflare Pages', 'scripts/check-phase8-cloudflare-pages.mjs'],
   ['Phase 9 Donate spike', 'scripts/check-phase9-donate-spike.mjs'],

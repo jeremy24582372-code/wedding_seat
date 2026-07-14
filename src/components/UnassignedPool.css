@@ -87,6 +87,14 @@
   color: var(--color-accent);
 }
 
+@media (width <= 760px) {
+  .unassigned-pool__expand-btn,
+  .unassigned-pool__collapse-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 .unassigned-pool__header {
   display: flex;
   align-items: center;

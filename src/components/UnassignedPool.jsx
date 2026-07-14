@@ -130,6 +130,7 @@ export default function UnassignedPool({
 
   // Keyboard navigation within the list
   const handleGuestKeyDown = useCallback((e, guestId) => {
+    if (e.target?.closest?.('.guest-card__grip')) return;
     if (selectMode) {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();

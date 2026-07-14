@@ -3,7 +3,6 @@ import {
   DndContext,
   DragOverlay,
   MeasuringStrategy,
-  pointerWithin,
 } from '@dnd-kit/core';
 
 import './App.css';
@@ -24,6 +23,9 @@ import ToastContainer from './components/Toast';
 import ConfirmDialog from './components/ConfirmDialog';
 import OnboardingOverlay, { ONBOARDING_STORAGE_KEY } from './components/OnboardingOverlay';
 import CanvasSettingsModal from './components/CanvasSettingsModal';
+import MobileWorkspace, { MobileSheetHeader } from './components/MobileWorkspace';
+import { useMobileWorkspaceMode } from './hooks/useMobileWorkspaceMode';
+import MobileObjectInspector from './components/MobileObjectInspector';
 
 import { useSeatingState } from './hooks/useSeatingState';
 import { useGoogleSheets } from './hooks/useGoogleSheets';
@@ -43,6 +45,7 @@ import {
 import { replaceAllFloorDesignLabelOverrides } from './utils/floorDesignLabelOverrides';
 import { replaceAllFloorDesignVenueOverrides } from './utils/floorDesignVenueOverrides';
 import { replaceAllFloorDesignTableOverrides } from './utils/floorDesignTableOverrides';
+import { guestCollisionDetection } from './utils/guestCollisionDetection';
 import { decryptPortableSnapshot, isEncryptedPortableSnapshotFileName } from './utils/encryptedPortableSnapshot';
 import {
   buildBuiltInExampleEventInput,
@@ -229,6 +232,9 @@ export default function App() {
   const [showImportGuests, setShowImportGuests] = useState(false);
   const [editingGuest, setEditingGuest] = useState(null); // Guest object being edited
   const [activeTab, setActiveTab] = useState('overview');
+  const [mobilePanel, setMobilePanel] = useState('canvas');
+  const [mobileSelection, setMobileSelection] = useState({ tableIds: [], venueElementIds: [] });
+  const isMobileWorkspace = useMobileWorkspaceMode();
   const [floorExportMode, setFloorExportMode] = useState(null);
   const [showCanvasSettings, setShowCanvasSettings] = useState(false);
   const [tableLockVersion, setTableLockVersion] = useState(0);
@@ -243,6 +249,11 @@ export default function App() {
   });
   const previousTablesLockedRef = useRef(workspaceSettings.floorPlan.tablesLocked);
   const tablesLocked = workspaceSettings.floorPlan.tablesLocked;
+
+  const handlePlannerTabChange = useCallback((nextTab) => {
+    setMobilePanel('canvas');
+    setActiveTab(nextTab);
+  }, []);
 
   const handleCreateEvent = useCallback(async (eventInput) => {
     try {
@@ -376,6 +387,15 @@ export default function App() {
 
     removeTable(tableId);
   }, [removeTable, requestConfirm, state.tables, tablesLocked]);
+
+  const handleRemoveVenueElementRequest = useCallback(async (elementId) => {
+    const targetElement = (state.venueElements ?? []).find(element => element.id === elementId);
+    if (!targetElement) return;
+
+    const confirmed = await requestConfirm(buildVenueDeleteConfirmConfig(targetElement));
+    if (!confirmed) return;
+    removeVenueElement(elementId);
+  }, [removeVenueElement, requestConfirm, state.venueElements]);
 
   useEffect(() => {
     if (!previousTablesLockedRef.current && tablesLocked) {
@@ -710,7 +730,7 @@ export default function App() {
       {/* Main DnD context — manages GUEST drag-and-drop only */}
       <DndContext
         sensors={sensors}
-        collisionDetection={pointerWithin}
+        collisionDetection={guestCollisionDetection}
         measuring={{
           droppable: {
             strategy: MeasuringStrategy.Always,
@@ -723,7 +743,7 @@ export default function App() {
         <AppShell
           activeTab={activeTab}
           tabs={plannerTabs}
-          onTabChange={setActiveTab}
+          onTabChange={handlePlannerTabChange}
           coupleNames={workspaceSettings.coupleNames}
           storageStatus={storageStatus}
           lastSaved={state.lastSaved}
@@ -798,9 +818,21 @@ export default function App() {
               onGoToSeats={() => setActiveTab('seating')}
             />
           ) : (
-            <div className={`planner-workspace seating-workspace${activeGuest ? ' seating-workspace--dragging' : ''}`}>
+            <div
+              className={`planner-workspace seating-workspace${activeGuest ? ' seating-workspace--dragging' : ''}`}
+              data-mobile-panel={isMobileWorkspace ? mobilePanel : 'canvas'}
+            >
               {/* Toolbar */}
-               <Toolbar
+              <div
+                id="mobile-more-sheet"
+                className={`seating-workspace__toolbar-surface${isMobileWorkspace && mobilePanel === 'more' ? ' seating-workspace__mobile-sheet--active' : ''}`}
+                role={isMobileWorkspace && mobilePanel === 'more' ? 'dialog' : undefined}
+                aria-modal={isMobileWorkspace && mobilePanel === 'more' ? 'true' : undefined}
+                aria-labelledby={isMobileWorkspace && mobilePanel === 'more' ? 'mobile-more-sheet-title' : undefined}
+                inert={isMobileWorkspace && mobilePanel !== 'more' ? true : undefined}
+              >
+                <MobileSheetHeader id="mobile-more-sheet-title" title="更多工具" onClose={() => setMobilePanel('canvas')} />
+                <Toolbar
                 onImport={handleOpenImportGuests}
                 onUseExample={() => handleUseExample({ skipConfirm: onboardingActive })}
                 onAddTable={addTable}
@@ -818,8 +850,9 @@ export default function App() {
                 onExportFloorPDF={() => setFloorExportMode('pdf')}
                 onExportFloorDesignSVG={() => setFloorExportMode('svg')}
                 onExportFloorDesignPNG={() => setFloorExportMode('png')}
-                  importLoading={importLoading}
-              />
+                importLoading={importLoading}
+                />
+              </div>
 
               <section className="seating-workspace__statusbar" aria-label="座位圖操作提示">
                 <div className="seating-workspace__status-copy">
@@ -835,7 +868,15 @@ export default function App() {
               {/* App body */}
               <div className="app-layout seating-workspace__layout">
                 {/* Left sidebar — unassigned guests */}
-                <div className={`app-sidebar${poolCollapsed ? ' app-sidebar--collapsed' : ''}`}>
+                <div
+                  id="mobile-guests-sheet"
+                  className={`app-sidebar${poolCollapsed ? ' app-sidebar--collapsed' : ''}${isMobileWorkspace && mobilePanel === 'guests' ? ' seating-workspace__mobile-sheet--active' : ''}`}
+                  role={isMobileWorkspace && mobilePanel === 'guests' ? 'dialog' : undefined}
+                  aria-modal={isMobileWorkspace && mobilePanel === 'guests' ? 'true' : undefined}
+                  aria-labelledby={isMobileWorkspace && mobilePanel === 'guests' ? 'mobile-guests-sheet-title' : undefined}
+                  inert={isMobileWorkspace && mobilePanel !== 'guests' ? true : undefined}
+                >
+                  <MobileSheetHeader id="mobile-guests-sheet-title" title="未分配賓客" onClose={() => setMobilePanel('canvas')} />
                   <UnassignedPool
                     guests={state.guests}
                     unassignedIds={state.unassignedGuestIds}
@@ -852,7 +893,11 @@ export default function App() {
                 </div>
 
                 {/* Main area — Floor Plan canvas */}
-                <main className="app-main" id="tables-area">
+                <main
+                  className="app-main"
+                  id="tables-area"
+                  inert={isMobileWorkspace && mobilePanel !== 'canvas' ? true : undefined}
+                >
                   {state.tables.length === 0 ? (
                     <div className="app-empty-tables">
                       <p>尚無桌次</p>
@@ -894,10 +939,46 @@ export default function App() {
                       floorPlanSettings={workspaceSettings.floorPlan}
                       onFloorPlanSettingsChange={updateFloorPlanSettings}
                       isDraggingGuest={Boolean(activeGuest)}
+                      onSelectionChange={setMobileSelection}
                     />
                   )}
                 </main>
               </div>
+
+              <section
+                id="mobile-objects-sheet"
+                className={`seating-workspace__objects-surface${isMobileWorkspace && mobilePanel === 'objects' ? ' seating-workspace__mobile-sheet--active' : ''}`}
+                role={isMobileWorkspace && mobilePanel === 'objects' ? 'dialog' : undefined}
+                aria-modal={isMobileWorkspace && mobilePanel === 'objects' ? 'true' : undefined}
+                aria-labelledby={isMobileWorkspace && mobilePanel === 'objects' ? 'mobile-objects-sheet-title' : undefined}
+                inert={isMobileWorkspace && mobilePanel !== 'objects' ? true : undefined}
+              >
+                <MobileSheetHeader id="mobile-objects-sheet-title" title="物件編輯" onClose={() => setMobilePanel('canvas')} />
+                <MobileObjectInspector
+                  selection={mobileSelection}
+                  tables={state.tables}
+                  positions={state.tablePositions ?? {}}
+                  venueElements={state.venueElements ?? []}
+                  canvasLayerOrder={state.canvasLayerOrder ?? []}
+                  tablesLocked={tablesLocked}
+                  onRenameTable={renameTable}
+                  onUpdateTablePosition={updateTablePosition}
+                  onUpdateTableSettings={updateTableSettings}
+                  onRemoveTable={handleRemoveTableRequest}
+                  onToggleTablesLocked={toggleTablesLocked}
+                  onUpdateVenueElement={updateVenueElement}
+                  onDuplicateVenueElement={duplicateVenueElement}
+                  onRemoveVenueElement={handleRemoveVenueElementRequest}
+                  onReorderCanvasLayer={reorderCanvasLayer}
+                />
+              </section>
+
+              <MobileWorkspace
+                activePanel={isMobileWorkspace ? mobilePanel : 'canvas'}
+                onPanelChange={setMobilePanel}
+                unassignedCount={stats.unassignedSeats}
+                selectionLabel={buildMobileSelectionLabel(mobileSelection, state)}
+              />
             </div>
           )}
         </AppShell>
@@ -1086,6 +1167,36 @@ function buildClearAllLocalDataConfirmConfig(events) {
     confirmTone: 'warning',
   };
 }
+function buildMobileSelectionLabel(selection, state) {
+  const tableIds = selection?.tableIds ?? [];
+  const venueElementIds = selection?.venueElementIds ?? [];
+  const count = tableIds.length + venueElementIds.length;
+  if (count === 0) return '未選取';
+  if (count > 1) return `${count} 個項目`;
+
+  if (tableIds.length === 1) {
+    return state.tables.find(table => table.id === tableIds[0])?.label ?? '桌次';
+  }
+  return (state.venueElements ?? []).find(element => element.id === venueElementIds[0])?.label || '場地物件';
+}
+
+function buildVenueDeleteConfirmConfig(element) {
+  const label = String(element?.label ?? '').trim() || '未命名場地物件';
+  return {
+    kicker: '刪除場地物件',
+    title: `確定要刪除「${label}」嗎？`,
+    description: '刪除後會從座位圖與正式桌次圖輸出中移除此物件。',
+    tone: 'warning',
+    metrics: [
+      { label: '物件', value: label },
+      { label: '類型', value: element?.type ?? '自訂' },
+    ],
+    cancelLabel: '取消',
+    confirmLabel: '刪除物件',
+    confirmTone: 'danger',
+  };
+}
+
 function buildTableDeleteConfirmConfig(table) {
   const tableLabel = String(table?.label ?? '未命名桌次').trim() || '未命名桌次';
   const guestCount = (table?.guestIds ?? []).filter(Boolean).length;

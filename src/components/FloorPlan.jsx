@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback, useMemo } from 'react';
+import { useRef, useState, useCallback, useEffect, useMemo } from 'react';
 import TableZone from './TableZone';
 import './FloorPlan.css';
 import {
@@ -33,6 +33,7 @@ import {
   toVenueCustomShapeSvgPoints,
   updateVenueCustomShapePoint,
 } from '../utils/venueCustomShape';
+import { resolveTouchEditIntent } from '../utils/floorPlanTouch';
 
 const GRID_SIZES = [20, 40, 60, 80];
 const TABLE_BOUNDS_WIDTH = 280;
@@ -92,6 +93,7 @@ export default function FloorPlan({
   floorPlanSettings = {},
   onFloorPlanSettingsChange = () => {},
   isDraggingGuest = false,
+  onSelectionChange = () => {},
 }) {
   // ── Dynamic canvas dimensions from settings ────────────────
   const canvasWidth = floorPlanSettings.canvasWidth ?? DEFAULT_CANVAS_WIDTH;
@@ -123,6 +125,7 @@ export default function FloorPlan({
   const [editingVenueShapeId, setEditingVenueShapeId] = useState(null);
   const [selectedVenueShapePoint, setSelectedVenueShapePoint] = useState(null);
   const venueShapeDragRef = useRef(null);
+  const [venueShapePreview, setVenueShapePreview] = useState(null);
   const [draggedLayerIndex, setDraggedLayerIndex] = useState(null);
   const [dragOverLayerIndex, setDragOverLayerIndex] = useState(null);
 
@@ -130,6 +133,8 @@ export default function FloorPlan({
   const getPos = useCallback((table, index) => {
     return table ? positions?.[table.id] ?? defaultTablePosition(index) : defaultTablePosition(index);
   }, [positions]);
+  const cancelCanvasInteractionRef = useRef(() => {});
+  const handleTouchGestureStart = useCallback(() => cancelCanvasInteractionRef.current(), []);
 
   const {
     viewportRef,
@@ -138,12 +143,14 @@ export default function FloorPlan({
     zoomOut,
     resetView,
     fitToView,
+    touchGestureHandlers,
   } = useFloorPlanViewport({
     zoom: floorPlanSettings.zoom,
     onZoomChange: zoomValue => onFloorPlanSettingsChange(current => ({
       ...current,
       zoom: zoomValue,
     })),
+    onTouchGestureStart: handleTouchGestureStart,
   });
 
   const {
@@ -157,6 +164,13 @@ export default function FloorPlan({
     handleCanvasPointerMove,
     handleCanvasPointerUp,
   } = useFloorPlanSelection({ viewportRef });
+
+  useEffect(() => {
+    onSelectionChange({
+      tableIds: tables.filter(table => selectedTableIds.has(table.id)).map(table => table.id).sort(),
+      venueElementIds: venueElements.filter(element => selectedVenueElementIds.has(element.id)).map(element => element.id).sort(),
+    });
+  }, [onSelectionChange, selectedTableIds, selectedVenueElementIds, tables, venueElements]);
 
   const selectTableFromPointer = useCallback((event, tableId) => {
     if (!isAdditiveSelectionEvent(event)) {
@@ -188,6 +202,7 @@ export default function FloorPlan({
     handleTableDragStart,
     handleTableDragMove,
     handleTableDragEnd,
+    handleTableDragCancel,
   } = useFloorPlanTableDrag({
     tables,
     positions,
@@ -240,6 +255,7 @@ export default function FloorPlan({
   }, [clearSelectedTables]);
 
   const handleFloorPlanCanvasPointerDown = useCallback((event) => {
+    if (event.pointerType === 'touch') return;
     if (
       event.button === 0 &&
       !isAdditiveSelectionEvent(event) &&
@@ -249,6 +265,16 @@ export default function FloorPlan({
     }
     handleCanvasPointerDown(event);
   }, [handleCanvasPointerDown]);
+
+  const handleFloorPlanCanvasPointerMove = useCallback((event) => {
+    if (event.pointerType === 'touch') return;
+    handleCanvasPointerMove(event);
+  }, [handleCanvasPointerMove]);
+
+  const handleFloorPlanCanvasPointerUp = useCallback((event) => {
+    if (event.pointerType === 'touch') return;
+    handleCanvasPointerUp(event);
+  }, [handleCanvasPointerUp]);
 
   const getCanvasPointer = useCallback((event) => {
     const rect = viewportRef.current?.getBoundingClientRect();
@@ -277,10 +303,13 @@ export default function FloorPlan({
   }, [viewportRef, zoom]);
 
   const handleVenuePointerDown = useCallback((event, element) => {
-    if (element.locked) return;
+    if (element.locked && event.pointerType !== 'touch') return;
+    const wasSelected = selectedVenueElementIds.size === 1 && selectedVenueElementIds.has(element.id);
+    const touchEditIntent = resolveTouchEditIntent({ pointerType: event.pointerType, isSelected: wasSelected });
     selectVenueElementFromPointer(event, element.id);
     event.stopPropagation();
     event.preventDefault();
+    if (element.locked || touchEditIntent === 'select-only') return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
     setVenueDrag({
       id: element.id,
@@ -292,7 +321,7 @@ export default function FloorPlan({
       width: element.width ?? 160,
       height: element.height ?? 64,
     });
-  }, [selectVenueElementFromPointer]);
+  }, [selectVenueElementFromPointer, selectedVenueElementIds]);
 
   const handleVenuePointerMove = useCallback((event) => {
     if (!venueDrag || venueDrag.pointerId !== event.pointerId) return;
@@ -335,9 +364,26 @@ export default function FloorPlan({
     setVenueDrag(null);
   }, [canvasHeight, canvasWidth, onUpdateVenueElement, venueDrag]);
 
+  const handleVenuePointerCancel = useCallback((event) => {
+    if (!venueDrag || venueDrag.pointerId !== event.pointerId) return;
+    event.stopPropagation();
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    setVenueDrag(null);
+  }, [venueDrag]);
+
   // ── Venue element resize ──────────────────────────────────
   const handleVenueResizeStart = useCallback((event, element, corner) => {
     if (element.locked) return;
+    const touchEditIntent = resolveTouchEditIntent({
+      pointerType: event.pointerType,
+      isSelected: selectedVenueElementIds.has(element.id),
+    });
+    if (touchEditIntent === 'select-only') {
+      selectVenueElementFromPointer(event, element.id);
+      event.stopPropagation();
+      event.preventDefault();
+      return;
+    }
     event.stopPropagation();
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -353,7 +399,7 @@ export default function FloorPlan({
       startHeight: element.height ?? 64,
       rotation: element.rotation ?? 0,
     });
-  }, []);
+  }, [selectVenueElementFromPointer, selectedVenueElementIds]);
 
   const handleVenueResizeMove = useCallback((event) => {
     if (!venueResize || venueResize.pointerId !== event.pointerId) return;
@@ -440,9 +486,26 @@ export default function FloorPlan({
     setVenueResize(null);
   }, [canvasHeight, canvasWidth, onUpdateVenueElement, venueResize]);
 
+  const handleVenueResizeCancel = useCallback((event) => {
+    if (!venueResize || venueResize.pointerId !== event.pointerId) return;
+    event.stopPropagation();
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    setVenueResize(null);
+  }, [venueResize]);
+
   // ── Venue element rotate ──────────────────────────────────
   const handleVenueRotateStart = useCallback((event, element) => {
     if (element.locked) return;
+    const touchEditIntent = resolveTouchEditIntent({
+      pointerType: event.pointerType,
+      isSelected: selectedVenueElementIds.has(element.id),
+    });
+    if (touchEditIntent === 'select-only') {
+      selectVenueElementFromPointer(event, element.id);
+      event.stopPropagation();
+      event.preventDefault();
+      return;
+    }
     event.stopPropagation();
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -459,7 +522,7 @@ export default function FloorPlan({
       startRotation: element.rotation ?? 0,
       currentRotation: element.rotation ?? 0,
     });
-  }, []);
+  }, [selectVenueElementFromPointer, selectedVenueElementIds]);
 
   const handleVenueRotateMove = useCallback((event) => {
     if (!venueRotate || venueRotate.pointerId !== event.pointerId) return;
@@ -499,6 +562,13 @@ export default function FloorPlan({
     setVenueRotate(null);
   }, [onUpdateVenueElement, venueRotate]);
 
+  const handleVenueRotateCancel = useCallback((event) => {
+    if (!venueRotate || venueRotate.pointerId !== event.pointerId) return;
+    event.stopPropagation();
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    setVenueRotate(null);
+  }, [venueRotate]);
+
   const commitVenueCustomShape = useCallback((elementId, nextShape) => {
     const normalized = normalizeVenueCustomShape(nextShape);
     if (normalized) onUpdateVenueElement?.(elementId, { customShape: normalized });
@@ -531,6 +601,7 @@ export default function FloorPlan({
     setVenueResize(null);
     setVenueRotate(null);
     venueShapeDragRef.current = null;
+    setVenueShapePreview(null);
     setSelectedVenueShapePoint(null);
     setEditingVenueShapeId(current => (current === element.id ? null : element.id));
   }, []);
@@ -565,14 +636,14 @@ export default function FloorPlan({
     event.stopPropagation();
     event.preventDefault();
     const currentPoint = getVenueCustomShapePoint(event);
-    commitVenueCustomShape(
-      element.id,
-      moveVenueCustomShape(activeDrag.startShape, {
+    setVenueShapePreview({
+      elementId: element.id,
+      shape: moveVenueCustomShape(activeDrag.startShape, {
         x: currentPoint.x - activeDrag.startPoint.x,
         y: currentPoint.y - activeDrag.startPoint.y,
-      })
-    );
-  }, [commitVenueCustomShape, getVenueCustomShapePoint]);
+      }),
+    });
+  }, [getVenueCustomShapePoint]);
 
   const handleVenueShapePointerUp = useCallback((event) => {
     const activeDrag = venueShapeDragRef.current;
@@ -581,8 +652,27 @@ export default function FloorPlan({
     event.stopPropagation();
     event.preventDefault();
     event.currentTarget.releasePointerCapture?.(event.pointerId);
+    if (venueShapePreview?.elementId === activeDrag.elementId) {
+      commitVenueCustomShape(activeDrag.elementId, venueShapePreview.shape);
+    }
     venueShapeDragRef.current = null;
+    setVenueShapePreview(null);
+  }, [commitVenueCustomShape, venueShapePreview]);
+
+  const restoreVenueShapeDrag = useCallback(() => {
+    venueShapeDragRef.current = null;
+    setVenueShapePreview(null);
   }, []);
+
+  const handleVenueShapePointerCancel = useCallback((event) => {
+    const activeDrag = venueShapeDragRef.current;
+    if (!activeDrag || activeDrag.pointerId !== event.pointerId) return;
+
+    event.stopPropagation();
+    event.preventDefault();
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    restoreVenueShapeDrag();
+  }, [restoreVenueShapeDrag]);
 
   const handleVenueShapePointPointerDown = useCallback((event, element, pointIndex) => {
     if (element.locked || editingVenueShapeId !== element.id) return;
@@ -596,6 +686,7 @@ export default function FloorPlan({
       pointerId: event.pointerId,
       elementId: element.id,
       pointIndex,
+      startShape: resolveVenueCustomShape(element.customShape),
     };
     setSelectedVenueShapePoint(pointIndex);
   }, [editingVenueShapeId]);
@@ -612,11 +703,11 @@ export default function FloorPlan({
 
     event.stopPropagation();
     event.preventDefault();
-    commitVenueCustomShape(
-      element.id,
-      updateVenueCustomShapePoint(element.customShape, pointIndex, getVenueCustomShapePoint(event))
-    );
-  }, [commitVenueCustomShape, getVenueCustomShapePoint]);
+    setVenueShapePreview({
+      elementId: element.id,
+      shape: updateVenueCustomShapePoint(activeDrag.startShape, pointIndex, getVenueCustomShapePoint(event)),
+    });
+  }, [getVenueCustomShapePoint]);
 
   const handleVenueShapeDoubleClick = useCallback((event, element) => {
     if (element.locked || editingVenueShapeId !== element.id) return;
@@ -637,7 +728,7 @@ export default function FloorPlan({
       event.preventDefault();
       setEditingVenueShapeId(null);
       setSelectedVenueShapePoint(null);
-      venueShapeDragRef.current = null;
+      restoreVenueShapeDrag();
       return;
     }
 
@@ -647,13 +738,18 @@ export default function FloorPlan({
       commitVenueCustomShape(element.id, nextShape);
       setSelectedVenueShapePoint(Math.min(selectedVenueShapePoint, nextShape.points.length - 1));
     }
-  }, [commitVenueCustomShape, editingVenueShapeId, selectedVenueShapePoint]);
+  }, [commitVenueCustomShape, editingVenueShapeId, restoreVenueShapeDrag, selectedVenueShapePoint]);
 
   const handleTableRotateStart = useCallback((event, table) => {
     if (tablesLocked || !isRotatableTableType(table.type)) return;
+    const touchEditIntent = resolveTouchEditIntent({
+      pointerType: event.pointerType,
+      isSelected: selectedTableIds.has(table.id),
+    });
     ensureTableSelectedFromPointer(event, table.id);
     event.stopPropagation();
     event.preventDefault();
+    if (touchEditIntent === 'select-only') return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
 
     const center = getTableDiagramCenter(event);
@@ -674,7 +770,7 @@ export default function FloorPlan({
       startRotation,
       currentRotation: startRotation,
     });
-  }, [ensureTableSelectedFromPointer, getCanvasPointer, getTableDiagramCenter, tablesLocked]);
+  }, [ensureTableSelectedFromPointer, getCanvasPointer, getTableDiagramCenter, selectedTableIds, tablesLocked]);
 
   const handleTableRotateMove = useCallback((event) => {
     if (!tableRotate || tableRotate.pointerId !== event.pointerId) return;
@@ -717,6 +813,25 @@ export default function FloorPlan({
     }
     setTableRotate(null);
   }, [onUpdateTableSettings, tableRotate, tables]);
+
+  const handleTableRotateCancel = useCallback((event) => {
+    if (!tableRotate || tableRotate.pointerId !== event.pointerId) return;
+    event.stopPropagation();
+    event.preventDefault();
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    setTableRotate(null);
+  }, [tableRotate]);
+
+  useEffect(() => {
+    cancelCanvasInteractionRef.current = () => {
+      handleTableDragCancel();
+      setVenueDrag(null);
+      setVenueResize(null);
+      setVenueRotate(null);
+      setTableRotate(null);
+      restoreVenueShapeDrag();
+    };
+  }, [handleTableDragCancel, restoreVenueShapeDrag]);
 
   const selectedTableCount = tables.reduce(
     (count, table) => count + (selectedTableIds.has(table.id) ? 1 : 0),
@@ -1260,10 +1375,14 @@ export default function FloorPlan({
       <div
         className="floor-plan__viewport"
         ref={viewportRef}
+        onPointerDownCapture={touchGestureHandlers.handlePointerDownCapture}
+        onPointerMoveCapture={touchGestureHandlers.handlePointerMoveCapture}
+        onPointerUpCapture={touchGestureHandlers.handlePointerUpCapture}
+        onPointerCancelCapture={touchGestureHandlers.handlePointerCancelCapture}
         onPointerDown={handleFloorPlanCanvasPointerDown}
-        onPointerMove={handleCanvasPointerMove}
-        onPointerUp={handleCanvasPointerUp}
-        onPointerCancel={handleCanvasPointerUp}
+        onPointerMove={handleFloorPlanCanvasPointerMove}
+        onPointerUp={handleFloorPlanCanvasPointerUp}
+        onPointerCancel={handleFloorPlanCanvasPointerUp}
       >
         <div
           className="floor-plan__canvas-scroll-area"
@@ -1316,7 +1435,11 @@ export default function FloorPlan({
             const venueLabelText = String(element.label ?? '').trim();
             const isVenueLabelEmpty = venueLabelText.length === 0;
             const venueLabelControlLabel = isVenueLabelEmpty ? '未命名場地物件' : venueLabelText;
-            const venueCustomShape = element.type === 'custom-shape' ? resolveVenueCustomShape(element.customShape) : null;
+            const venueCustomShape = element.type === 'custom-shape'
+              ? venueShapePreview?.elementId === element.id
+                ? venueShapePreview.shape
+                : resolveVenueCustomShape(element.customShape)
+              : null;
             const isVenueShapeEditing = Boolean(venueCustomShape && editingVenueShapeId === element.id && !element.locked);
             const venueCustomShapePoints = venueCustomShape?.points ?? [];
 
@@ -1348,7 +1471,7 @@ export default function FloorPlan({
                 onPointerDown={event => handleVenuePointerDown(event, element)}
                 onPointerMove={handleVenuePointerMove}
                 onPointerUp={handleVenuePointerUp}
-                onPointerCancel={handleVenuePointerUp}
+                onPointerCancel={handleVenuePointerCancel}
                 onKeyDown={event => handleVenueShapeEditorKeyDown(event, element)}
                 tabIndex={isVenueShapeEditing ? 0 : undefined}
                 data-custom-shape-editing={isVenueShapeEditing ? 'true' : undefined}
@@ -1367,7 +1490,7 @@ export default function FloorPlan({
                   onPointerDown={isVenueShapeEditing ? event => handleVenueShapePointerDown(event, element) : undefined}
                   onPointerMove={isVenueShapeEditing ? event => handleVenueShapePointerMove(event, element) : undefined}
                   onPointerUp={handleVenueShapePointerUp}
-                  onPointerCancel={handleVenueShapePointerUp}
+                  onPointerCancel={handleVenueShapePointerCancel}
                   onDoubleClick={event => handleVenueShapeDoubleClick(event, element)}
                 >
                   <polygon points={toVenueCustomShapeSvgPoints(venueCustomShapePoints)} />
@@ -1391,7 +1514,7 @@ export default function FloorPlan({
                       onPointerDown={event => handleVenueShapePointPointerDown(event, element, index)}
                       onPointerMove={event => handleVenueShapePointPointerMove(event, element, index)}
                       onPointerUp={handleVenueShapePointerUp}
-                      onPointerCancel={handleVenueShapePointerUp}
+                      onPointerCancel={handleVenueShapePointerCancel}
                     />
                   ))}
                 </svg>
@@ -1486,7 +1609,7 @@ export default function FloorPlan({
                   onPointerDown={event => handleVenueRotateStart(event, element)}
                   onPointerMove={handleVenueRotateMove}
                   onPointerUp={handleVenueRotateUp}
-                  onPointerCancel={handleVenueRotateUp}
+                  onPointerCancel={handleVenueRotateCancel}
                   title="拖曳旋轉（按住 Shift 吸附 15°）"
                   aria-label="旋轉場地元素"
                 >
@@ -1503,7 +1626,7 @@ export default function FloorPlan({
                   onPointerDown={event => handleVenueResizeStart(event, element, corner)}
                   onPointerMove={handleVenueResizeMove}
                   onPointerUp={handleVenueResizeUp}
-                  onPointerCancel={handleVenueResizeUp}
+                  onPointerCancel={handleVenueResizeCancel}
                   title="拖曳調整大小"
                   aria-label={`從${corner}角調整大小`}
                 />
@@ -1611,6 +1734,12 @@ export default function FloorPlan({
                   className="floor-plan__drag-handle"
                   onPointerDown={(e) => {
                     if (e.target.closest('.floor-plan__rename-input, .floor-plan__drag-label')) return;
+                    if (e.pointerType === 'touch' && !isSelected) {
+                      ensureTableSelectedFromPointer(e, table.id);
+                      e.stopPropagation();
+                      e.preventDefault();
+                      return;
+                    }
                     if (tablesLocked) {
                       e.stopPropagation();
                       e.preventDefault();
@@ -1620,7 +1749,7 @@ export default function FloorPlan({
                   }}
                   onPointerMove={handleTableDragMove}
                   onPointerUp={handleTableDragEnd}
-                  onPointerCancel={handleTableDragEnd}
+                  onPointerCancel={handleTableDragCancel}
                   title={tablesLocked ? '桌子位置已鎖定' : '拖曳桌名列移動此桌'}
                   aria-label={tablesLocked ? `${table.label} 位置已鎖定` : `移動 ${table.label}`}
                 >
@@ -1685,7 +1814,7 @@ export default function FloorPlan({
                   onPointerDown={event => handleTableRotateStart(event, table)}
                   onPointerMove={handleTableRotateMove}
                   onPointerUp={handleTableRotateUp}
-                  onPointerCancel={handleTableRotateUp}
+                  onPointerCancel={handleTableRotateCancel}
                   title="拖曳旋轉桌子，按住 Shift 吸附 15 度"
                   aria-label={`旋轉 ${table.label}`}
                 >

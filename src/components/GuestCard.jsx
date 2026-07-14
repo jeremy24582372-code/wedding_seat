@@ -16,7 +16,7 @@ import LockBadge from './LockBadge';
  *   className — optional visual variant, e.g. drag overlay
  */
 export default function GuestCard({ guest, onRemove, onEdit, onDelete, compact = false, className = '', locked = false }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } = useDraggable({
     id: guest.id,
     data: { guestId: guest.id, tableId: guest.tableId },
   });
@@ -33,6 +33,8 @@ export default function GuestCard({ guest, onRemove, onEdit, onDelete, compact =
     '--guest-cat-color': categoryVisual.color,
     '--guest-cat-bg': categoryVisual.background,
   };
+  const rootDragProps = compact ? { ...listeners, ...attributes } : {};
+  const gripDragProps = compact ? {} : { ...listeners, ...attributes };
 
   // ── 二次確認刪除狀態 ────────────────────────────────────────────
   const [pendingDelete, setPendingDelete] = useState(false);
@@ -85,8 +87,7 @@ export default function GuestCard({ guest, onRemove, onEdit, onDelete, compact =
         locked ? 'guest-card--locked' : '',
         className,
       ].join(' ')}
-      {...listeners}
-      {...attributes}
+      {...rootDragProps}
       onContextMenu={(e) => {
         e.preventDefault();
         onRemove?.();
@@ -95,7 +96,13 @@ export default function GuestCard({ guest, onRemove, onEdit, onDelete, compact =
       title={`${guest.name}｜${categoryVisual.label}${guest.diet ? `｜飲食: ${guest.diet}` : ''}\n右鍵移回未分配`}
     >
       {/* Drag grip handle */}
-      <span className="guest-card__grip" aria-hidden="true">⠿</span>
+      <span
+        ref={compact ? undefined : setActivatorNodeRef}
+        className="guest-card__grip"
+        aria-hidden={compact ? 'true' : undefined}
+        aria-label={compact ? undefined : `拖曳 ${guest.name}`}
+        {...gripDragProps}
+      >⠿</span>
 
       {/* Category color bar */}
       <span

@@ -117,7 +117,11 @@ export default function AppShell({
   }, [donateOpen]);
 
   return (
-    <div id="root-layout" className={`app-shell${isOnboardingActive ? ' app-shell--onboarding-active' : ''}`}>
+    <div
+      id="root-layout"
+      className={`app-shell${isOnboardingActive ? ' app-shell--onboarding-active' : ''}`}
+      data-active-tab={activeTab}
+    >
       <header className="app-shell__header">
         <div className="app-shell__brand-block">
           <span className="app-shell__brand-mark" aria-hidden="true" />

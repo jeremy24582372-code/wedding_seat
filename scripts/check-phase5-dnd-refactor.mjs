@@ -4,8 +4,10 @@ import {
   findGuestSeat,
   moveGuestByDropTarget,
   resolveActiveGuestId,
+  resolveDropPointer,
   resolveDropTarget,
 } from '../src/utils/dndDrop.js';
+import { createGuestCollisionDetection } from '../src/utils/guestCollisionDetection.js';
 import { createCenterOnPointerModifier } from '../src/utils/dndOverlay.js';
 import { isValidSeatIndex } from '../src/utils/seatingStateCore.js';
 
@@ -58,6 +60,29 @@ async function captureMove({ guestId = 'g1', target, tables, moveResult = { succ
 }
 
 const emptySeats = Array.from({ length: 10 }, () => null);
+
+const pointerCollision = { id: 'pointer-seat' };
+const rectCollision = { id: 'keyboard-seat' };
+const pointerFirstCollisionDetection = createGuestCollisionDetection({
+  pointerStrategy: () => [pointerCollision],
+  rectStrategy: () => [rectCollision],
+});
+assert.deepEqual(pointerFirstCollisionDetection({}), [pointerCollision]);
+const keyboardFallbackCollisionDetection = createGuestCollisionDetection({
+  pointerStrategy: () => [],
+  rectStrategy: () => [rectCollision],
+});
+assert.deepEqual(keyboardFallbackCollisionDetection({}), [rectCollision]);
+assert.deepEqual(
+  keyboardFallbackCollisionDetection({ pointerCoordinates: { x: 10, y: 10 } }),
+  [],
+  'pointer drags must not fall back to a wide collision rectangle after pointerWithin misses'
+);
+assert.equal(resolveDropPointer({ inputMode: 'keyboard', lastPointer: { x: 80, y: 90 } }), null);
+assert.deepEqual(
+  resolveDropPointer({ inputMode: 'pointer', lastPointer: { x: 80, y: 90 } }),
+  { x: 80, y: 90 }
+);
 
 assert.deepEqual(findGuestSeat([
   { id: 't1', guestIds: ['g1', null] },
@@ -248,6 +273,11 @@ assert.match(
   'cross-table swap must reject out-of-range seat indexes before mutating guestIds'
 );
 
+assert.match(
+  appSource,
+  /collisionDetection=\{guestCollisionDetection\}/,
+  'DndContext must fall back to rectangle collisions for keyboard drags'
+);
 assert.match(
   appSource,
   /const tablesLocked = workspaceSettings\.floorPlan\.tablesLocked/,

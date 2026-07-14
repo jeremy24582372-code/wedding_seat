@@ -291,6 +291,15 @@ export function useFloorPlanTableDrag({
     resetDragState();
   }, [onSelectTableFromPointer, onUpdatePosition, resetDragState]);
 
+  const handleTableDragCancel = useCallback((event) => {
+    const pointerId = tableDrag.current?.pointerId;
+    if (pointerId !== undefined && event?.currentTarget?.hasPointerCapture?.(pointerId)) {
+      event.currentTarget.releasePointerCapture(pointerId);
+    }
+    setGuides({ h: [], v: [] });
+    resetDragState();
+  }, [resetDragState]);
+
   const getLivePosForTable = useCallback((tableId) => {
     if (!draggingTableId || !livePos) return null;
     if (!dragGroupState.includes(tableId)) return null;
@@ -317,5 +326,6 @@ export function useFloorPlanTableDrag({
     handleTableDragStart,
     handleTableDragMove,
     handleTableDragEnd,
+    handleTableDragCancel,
   };
 }
