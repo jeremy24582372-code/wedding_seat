@@ -29,6 +29,7 @@
 - 「編」與「刪」按鈕在 dnd-kit 使用的觸控、滑鼠與鍵盤啟動事件上停止冒泡，按鈕原有 click 行為保持不變。
 - 未分配卡片 root 在手機與桌機都成為正確的 activator node，讓 dnd-kit 的焦點復原與鍵盤屬性對應實際拖曳熱區。
 - 未分配清單的外層鍵盤導覽只處理 wrapper 本身發出的事件；卡片 root 或其他子控制項的按鍵事件留給各自的 dnd-kit／button 行為，避免整卡 activator 後 Arrow key 同時移動清單焦點。
+- `surfaceDraggable` 同時套用專用 cursor class：非多選時整卡顯示 grab／grabbing，多選模式回到 default，讓桌機視覺提示與實際 activator 範圍一致。
 - 左側 grip 在未分配卡片中只保留為跨裝置一致的視覺提示，不建立第二套拖曳事件或獨立聚焦點。
 - 卡片保留 `touch-action: pan-y`，避免擴大熱區後破壞清單垂直捲動。
 
@@ -47,6 +48,7 @@
    - 多選模式仍可點選賓客。
 5. 在桌面 viewport 驗證：
    - 從姓名、卡片空白區及左側 grip 都可啟動拖曳。
+   - 非多選整卡 cursor 為 grab，多選模式恢復 default。
    - 「編」與「刪」不會誤啟動拖曳。
    - 多選模式仍優先選取。
    - 桌次內已分配賓客維持原有行為。
@@ -54,6 +56,6 @@
 ## 非目標
 
 - 不調整手機 250ms 長按時間、8px tolerance 或桌機 MouseSensor `distance: 8` activation constraint。
-- 不重設卡片外觀、action 位置或手機面板版面。
+- 不重設卡片版面、色彩、action 位置、CSS token 或手機面板版面；只讓 cursor 反映實際 activator 範圍。
 - 不改桌次內已分配賓客、桌次物件或場地物件的拖曳契約。
 - 不新增套件或持久化欄位。
