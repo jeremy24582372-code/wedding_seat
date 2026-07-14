@@ -19,8 +19,8 @@
 - [x] 比較純密度調整、專屬手機排版與寬度分級方案。
 - [x] 取得保留原順序的方案核准。
 - [x] 建立正式設計規格。
-- [ ] 完成規格自我檢查與使用者書面審閱。
-- [ ] 建立 TDD implementation plan。
+- [x] 完成規格自我檢查與使用者書面審閱。
+- [x] 建立 TDD implementation plan。
 - [ ] 新增精準守門並取得 RED。
 - [ ] 實作 initial-focus 與手機 CSS，取得 GREEN。
 - [ ] 驗證 375／390／430／760／761／1440px、focus、keyboard、touch target 與 overflow。
