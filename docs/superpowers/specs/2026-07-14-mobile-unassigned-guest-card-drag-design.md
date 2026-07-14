@@ -8,7 +8,7 @@
 
 - 手機與桌機的未分配賓客一律以整張卡片作為拖曳啟動區，不再依賴 breakpoint 決定 activator 範圍。
 - 保留既有 TouchSensor 的 `250ms` 長按門檻與 `8px` tolerance；長按前的垂直移動仍視為清單捲動，不啟動拖曳。
-- 桌機沿用既有 PointerSensor activation constraint，不增加觸控用的 250ms 延遲。
+- 桌機沿用既有 MouseSensor `distance: 8` activation constraint，不增加觸控用的 250ms 延遲。
 - 「編」與「刪」按鈕不論以觸控、滑鼠或鍵盤操作，都不得啟動父層拖曳。
 - 兩個 action 按鈕之間及卡片其餘空白區仍屬可拖曳範圍。
 - 多選模式維持既有整列點選行為，不開放單筆拖曳。
@@ -52,7 +52,7 @@
 
 ## 非目標
 
-- 不調整手機 250ms 長按時間、8px tolerance 或桌機 PointerSensor activation constraint。
+- 不調整手機 250ms 長按時間、8px tolerance 或桌機 MouseSensor `distance: 8` activation constraint。
 - 不重設卡片外觀、action 位置或手機面板版面。
 - 不改桌次內已分配賓客、桌次物件或場地物件的拖曳契約。
 - 不新增套件或持久化欄位。
