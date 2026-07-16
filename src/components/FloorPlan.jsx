@@ -33,7 +33,10 @@ import {
   toVenueCustomShapeSvgPoints,
   updateVenueCustomShapePoint,
 } from '../utils/venueCustomShape';
-import { resolveTouchEditIntent } from '../utils/floorPlanTouch';
+import {
+  canUseMobileSeatEditing,
+  resolveTouchEditIntent,
+} from '../utils/floorPlanTouch';
 
 const GRID_SIZES = [20, 40, 60, 80];
 const TABLE_BOUNDS_WIDTH = 280;
@@ -93,6 +96,7 @@ export default function FloorPlan({
   floorPlanSettings = {},
   onFloorPlanSettingsChange = () => {},
   isDraggingGuest = false,
+  mobileWorkspace = false,
   onSelectionChange = () => {},
 }) {
   // ── Dynamic canvas dimensions from settings ────────────────
@@ -105,12 +109,15 @@ export default function FloorPlan({
   const renameInputRef = useRef(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [layerOpen, setLayerOpen] = useState(false);
+  const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
   const toggleHelpPanel = () => {
     setLayerOpen(false);
+    setMobileControlsOpen(false);
     setHelpOpen(open => !open);
   };
   const toggleLayerPanel = () => {
     setHelpOpen(false);
+    setMobileControlsOpen(false);
     setLayerOpen(open => !open);
   };
   const [venueDrag, setVenueDrag] = useState(null);
@@ -152,6 +159,7 @@ export default function FloorPlan({
     })),
     onTouchGestureStart: handleTouchGestureStart,
   });
+  const mobileSeatEditingEnabled = !mobileWorkspace || canUseMobileSeatEditing(zoom);
 
   const {
     selectedTableIds,
@@ -1021,7 +1029,28 @@ export default function FloorPlan({
   return (
     <div className="floor-plan" id="floor-plan">
       {/* ── Controls overlay ─────────────────────────── */}
-      <div className="floor-plan__controls floor-plan__control-panel" aria-label="場地視圖控制">
+      <div
+        className={`floor-plan__controls floor-plan__control-panel${mobileControlsOpen ? ' floor-plan__control-panel--expanded' : ''}`}
+        aria-label="場地視圖控制"
+      >
+        <button
+          className="floor-plan__controls-toggle"
+          type="button"
+          onClick={() => {
+            setHelpOpen(false);
+            setLayerOpen(false);
+            setMobileControlsOpen(open => !open);
+          }}
+          aria-expanded={mobileControlsOpen}
+          aria-controls="floor-plan-advanced-controls"
+        >
+          {mobileControlsOpen ? '收合控制' : `畫布控制 ${Math.round(zoom * 100)}%`}
+        </button>
+        <div
+          id="floor-plan-advanced-controls"
+          className="floor-plan__advanced-controls"
+          hidden={mobileWorkspace && !mobileControlsOpen}
+        >
         <div className="floor-plan__control-group" aria-label="縮放與視角">
           <span className="floor-plan__control-label">視角</span>
           <button
@@ -1037,11 +1066,11 @@ export default function FloorPlan({
             aria-label="縮小"
           >－</button>
           <button
-            className="floor-plan__ctrl-btn"
+            className="floor-plan__ctrl-btn floor-plan__ctrl-btn--wide"
             onClick={resetView}
-            title="重置為預設視角"
-            aria-label="重置視角"
-          >⌂</button>
+            title="回到預設視角（65%）"
+            aria-label="回到預設視角（65%）"
+          >預設</button>
           <button
             className="floor-plan__ctrl-btn floor-plan__ctrl-btn--wide"
             onClick={() => fitToView(positions)}
@@ -1182,6 +1211,7 @@ export default function FloorPlan({
           </div>
         )}
         <span className="floor-plan__zoom-label">{Math.round(zoom * 100)}%</span>
+        </div>
       </div>
 
       <div className="floor-plan__help">
@@ -1275,7 +1305,7 @@ export default function FloorPlan({
         {layerOpen && (
           <div className="floor-plan__layer-panel" id="floor-plan-layer-panel" aria-label="圖層順序">
             <div className="floor-plan__layer-header">
-              <strong>圖層</strong>
+              <strong>圖層順序</strong>
               <span>上方顯示最上層</span>
             </div>
             <ol className="floor-plan__layer-list">
@@ -1399,6 +1429,12 @@ export default function FloorPlan({
               height: canvasHeight,
               transform: `scale(${zoom})`,
               transformOrigin: '0 0',
+              '--floor-plan-touch-target': `${44 / zoom}px`,
+              '--floor-plan-touch-gap': `${8 / zoom}px`,
+              '--floor-plan-action-font-size': `${12 / zoom}px`,
+              '--floor-plan-input-font-size': `${16 / zoom}px`,
+              '--floor-plan-handle-offset': `${-22 / zoom}px`,
+              '--floor-plan-rotate-offset': `${-50 / zoom}px`,
               backgroundSize: `${gridSize}px ${gridSize}px, ${gridSize}px ${gridSize}px, ${gridSize}px ${gridSize}px`,
             }}
           >
@@ -1799,6 +1835,7 @@ export default function FloorPlan({
                   tableLocked={tablesLocked}
                   tableLockVersion={tableLockVersion}
                   isDraggingGuest={isDraggingGuest}
+                  seatInteractionDisabled={!mobileSeatEditingEnabled}
                 />
 
                 {isRotating && (

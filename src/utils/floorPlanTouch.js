@@ -1,5 +1,6 @@
 export const MIN_FLOOR_PLAN_ZOOM = 0.3;
 export const MAX_FLOOR_PLAN_ZOOM = 2;
+export const MOBILE_FLOOR_PLAN_EDIT_ZOOM = 0.65;
 export const FLOOR_PLAN_OBJECT_SELECTOR = '.floor-plan__table-wrapper, .floor-plan__venue-element';
 
 export function isFloorPlanObjectTarget(target) {
@@ -10,6 +11,10 @@ export function clampFloorPlanZoom(value) {
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) return MIN_FLOOR_PLAN_ZOOM;
   return Math.min(MAX_FLOOR_PLAN_ZOOM, Math.max(MIN_FLOOR_PLAN_ZOOM, parsed));
+}
+
+export function canUseMobileSeatEditing(zoom) {
+  return Number(zoom) >= MOBILE_FLOOR_PLAN_EDIT_ZOOM;
 }
 
 export function getTouchDistance(first, second) {

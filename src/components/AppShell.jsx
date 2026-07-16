@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import PlannerTabs from './PlannerTabs';
 import DonatePanel from './DonatePanel';
 import { formatCoupleNames } from '../utils/workspaceSettings';
+import { useMobileVisualViewport } from '../hooks/useMobileVisualViewport';
 import './AppShell.css';
 
 const LEGAL_NOTICES = {
@@ -47,6 +48,7 @@ export default function AppShell({
   const [legalDialog, setLegalDialog] = useState(null);
   const donateButtonRef = useRef(null);
   const donatePopoverRef = useRef(null);
+  useMobileVisualViewport();
   const storageTone = saveFailure
     ? 'error'
     : storageStatus === 'saving'

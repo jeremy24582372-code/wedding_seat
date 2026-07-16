@@ -1,0 +1,262 @@
+- generic [ref=e2]:
+  - generic [ref=e32]:
+    - banner [ref=e33]:
+      - heading "排座位幫手" [level=1] [ref=e278]
+      - generic "系統狀態" [ref=e39]: 本機已啟用
+    - navigation "排座工作台分頁" [ref=e47]:
+      - button "總覽 0/0" [ref=e48] [cursor=pointer]:
+        - generic [ref=e49]: 總覽
+        - generic [ref=e50]: 0/0
+      - button "賓客 0 筆" [ref=e51] [cursor=pointer]:
+        - generic [ref=e52]: 賓客
+        - generic [ref=e53]: 0 筆
+      - button "群組 0 組" [ref=e54] [cursor=pointer]:
+        - generic [ref=e55]: 群組
+        - generic [ref=e56]: 0 組
+      - button "座位圖 10 桌" [active] [ref=e57] [cursor=pointer]:
+        - generic [ref=e58]: 座位圖
+        - generic [ref=e59]: 10 桌
+    - generic [ref=e279]:
+      - generic [ref=e280]:
+        - option "全部分類" [selected]
+        - option "新郎親友"
+        - option "新娘親友"
+        - option "共同朋友"
+        - option "同事"
+        - option "其他"
+        - main [ref=e281]:
+          - generic [ref=e282]:
+            - generic "場地視圖控制" [ref=e283]:
+              - button "畫布控制 65%" [ref=e284] [cursor=pointer]
+            - generic [ref=e286]:
+              - button "操作說明" [ref=e287] [cursor=pointer]
+              - button "圖層" [ref=e288] [cursor=pointer]
+              - generic "編輯操作" [ref=e289]:
+                - button "撤銷上一步操作" [disabled] [ref=e290]:
+                  - generic [ref=e291]: ↶
+                - button "重做下一步操作" [disabled] [ref=e292]:
+                  - generic [ref=e293]: ↷
+            - generic [ref=e296]:
+              - generic: 婚宴廳
+              - generic [ref=e297]:
+                - generic "移動 1桌" [ref=e298]:
+                  - generic [ref=e299]: 移動
+                  - generic "點擊改名" [ref=e300]:
+                    - text: 1桌
+                    - generic: 改名
+                - article "1桌，0/10 人，主桌" [ref=e301]:
+                  - generic [ref=e302]:
+                    - generic "座位 1（空）" [ref=e305] [cursor=pointer]: "1"
+                    - generic "座位 2（空）" [ref=e306] [cursor=pointer]: "2"
+                    - generic "座位 3（空）" [ref=e307] [cursor=pointer]: "3"
+                    - generic "座位 4（空）" [ref=e308] [cursor=pointer]: "4"
+                    - generic "座位 5（空）" [ref=e309] [cursor=pointer]: "5"
+                    - generic "座位 6（空）" [ref=e310] [cursor=pointer]: "6"
+                    - generic "座位 7（空）" [ref=e311] [cursor=pointer]: "7"
+                    - generic "座位 8（空）" [ref=e312] [cursor=pointer]: "8"
+                    - generic "座位 9（空）" [ref=e313] [cursor=pointer]: "9"
+                    - generic "座位 10（空）" [ref=e314] [cursor=pointer]: "10"
+                    - generic:
+                      - generic "雙擊重新命名" [ref=e315] [cursor=pointer]: 1桌
+                      - generic: 0/10
+                - button "旋轉 1桌" [ref=e316]:
+                  - generic [ref=e318]: ↻
+              - generic [ref=e319]:
+                - generic "移動 2桌" [ref=e320]:
+                  - generic [ref=e321]: 移動
+                  - generic "點擊改名" [ref=e322]:
+                    - text: 2桌
+                    - generic: 改名
+                - article "2桌，0/10 人，圓桌" [ref=e323]:
+                  - generic [ref=e324]:
+                    - generic "座位 1（空）" [ref=e327] [cursor=pointer]: "1"
+                    - generic "座位 2（空）" [ref=e328] [cursor=pointer]: "2"
+                    - generic "座位 3（空）" [ref=e329] [cursor=pointer]: "3"
+                    - generic "座位 4（空）" [ref=e330] [cursor=pointer]: "4"
+                    - generic "座位 5（空）" [ref=e331] [cursor=pointer]: "5"
+                    - generic "座位 6（空）" [ref=e332] [cursor=pointer]: "6"
+                    - generic "座位 7（空）" [ref=e333] [cursor=pointer]: "7"
+                    - generic "座位 8（空）" [ref=e334] [cursor=pointer]: "8"
+                    - generic "座位 9（空）" [ref=e335] [cursor=pointer]: "9"
+                    - generic "座位 10（空）" [ref=e336] [cursor=pointer]: "10"
+                    - generic:
+                      - generic "雙擊重新命名" [ref=e337] [cursor=pointer]: 2桌
+                      - generic: 0/10
+              - generic [ref=e338]:
+                - generic "移動 3桌" [ref=e339]:
+                  - generic [ref=e340]: 移動
+                  - generic "點擊改名" [ref=e341]:
+                    - text: 3桌
+                    - generic: 改名
+                - article "3桌，0/10 人，圓桌" [ref=e342]:
+                  - generic [ref=e343]:
+                    - generic "座位 1（空）" [ref=e346] [cursor=pointer]: "1"
+                    - generic "座位 2（空）" [ref=e347] [cursor=pointer]: "2"
+                    - generic "座位 3（空）" [ref=e348] [cursor=pointer]: "3"
+                    - generic "座位 4（空）" [ref=e349] [cursor=pointer]: "4"
+                    - generic "座位 5（空）" [ref=e350] [cursor=pointer]: "5"
+                    - generic "座位 6（空）" [ref=e351] [cursor=pointer]: "6"
+                    - generic "座位 7（空）" [ref=e352] [cursor=pointer]: "7"
+                    - generic "座位 8（空）" [ref=e353] [cursor=pointer]: "8"
+                    - generic "座位 9（空）" [ref=e354] [cursor=pointer]: "9"
+                    - generic "座位 10（空）" [ref=e355] [cursor=pointer]: "10"
+                    - generic:
+                      - generic "雙擊重新命名" [ref=e356] [cursor=pointer]: 3桌
+                      - generic: 0/10
+              - generic [ref=e357]:
+                - generic "移動 4桌" [ref=e358]:
+                  - generic [ref=e359]: 移動
+                  - generic "點擊改名" [ref=e360]:
+                    - text: 4桌
+                    - generic: 改名
+                - article "4桌，0/10 人，圓桌" [ref=e361]:
+                  - generic [ref=e362]:
+                    - generic "座位 1（空）" [ref=e365] [cursor=pointer]: "1"
+                    - generic "座位 2（空）" [ref=e366] [cursor=pointer]: "2"
+                    - generic "座位 3（空）" [ref=e367] [cursor=pointer]: "3"
+                    - generic "座位 4（空）" [ref=e368] [cursor=pointer]: "4"
+                    - generic "座位 5（空）" [ref=e369] [cursor=pointer]: "5"
+                    - generic "座位 6（空）" [ref=e370] [cursor=pointer]: "6"
+                    - generic "座位 7（空）" [ref=e371] [cursor=pointer]: "7"
+                    - generic "座位 8（空）" [ref=e372] [cursor=pointer]: "8"
+                    - generic "座位 9（空）" [ref=e373] [cursor=pointer]: "9"
+                    - generic "座位 10（空）" [ref=e374] [cursor=pointer]: "10"
+                    - generic:
+                      - generic "雙擊重新命名" [ref=e375] [cursor=pointer]: 4桌
+                      - generic: 0/10
+              - generic [ref=e376]:
+                - generic "移動 5桌" [ref=e377]:
+                  - generic [ref=e378]: 移動
+                  - generic "點擊改名" [ref=e379]:
+                    - text: 5桌
+                    - generic: 改名
+                - article "5桌，0/10 人，圓桌" [ref=e380]:
+                  - generic [ref=e381]:
+                    - generic "座位 1（空）" [ref=e384] [cursor=pointer]: "1"
+                    - generic "座位 2（空）" [ref=e385] [cursor=pointer]: "2"
+                    - generic "座位 3（空）" [ref=e386] [cursor=pointer]: "3"
+                    - generic "座位 4（空）" [ref=e387] [cursor=pointer]: "4"
+                    - generic "座位 5（空）" [ref=e388] [cursor=pointer]: "5"
+                    - generic "座位 6（空）" [ref=e389] [cursor=pointer]: "6"
+                    - generic "座位 7（空）" [ref=e390] [cursor=pointer]: "7"
+                    - generic "座位 8（空）" [ref=e391] [cursor=pointer]: "8"
+                    - generic "座位 9（空）" [ref=e392] [cursor=pointer]: "9"
+                    - generic "座位 10（空）" [ref=e393] [cursor=pointer]: "10"
+                    - generic:
+                      - generic "雙擊重新命名" [ref=e394] [cursor=pointer]: 5桌
+                      - generic: 0/10
+              - generic [ref=e395]:
+                - generic "移動 6桌" [ref=e396]:
+                  - generic [ref=e397]: 移動
+                  - generic "點擊改名" [ref=e398]:
+                    - text: 6桌
+                    - generic: 改名
+                - article "6桌，0/10 人，圓桌" [ref=e399]:
+                  - generic [ref=e400]:
+                    - generic "座位 1（空）" [ref=e403] [cursor=pointer]: "1"
+                    - generic "座位 2（空）" [ref=e404] [cursor=pointer]: "2"
+                    - generic "座位 3（空）" [ref=e405] [cursor=pointer]: "3"
+                    - generic "座位 4（空）" [ref=e406] [cursor=pointer]: "4"
+                    - generic "座位 5（空）" [ref=e407] [cursor=pointer]: "5"
+                    - generic "座位 6（空）" [ref=e408] [cursor=pointer]: "6"
+                    - generic "座位 7（空）" [ref=e409] [cursor=pointer]: "7"
+                    - generic "座位 8（空）" [ref=e410] [cursor=pointer]: "8"
+                    - generic "座位 9（空）" [ref=e411] [cursor=pointer]: "9"
+                    - generic "座位 10（空）" [ref=e412] [cursor=pointer]: "10"
+                    - generic:
+                      - generic "雙擊重新命名" [ref=e413] [cursor=pointer]: 6桌
+                      - generic: 0/10
+              - generic [ref=e414]:
+                - generic "移動 7桌" [ref=e415]:
+                  - generic [ref=e416]: 移動
+                  - generic "點擊改名" [ref=e417]:
+                    - text: 7桌
+                    - generic: 改名
+                - article "7桌，0/10 人，圓桌" [ref=e418]:
+                  - generic [ref=e419]:
+                    - generic "座位 1（空）" [ref=e422] [cursor=pointer]: "1"
+                    - generic "座位 2（空）" [ref=e423] [cursor=pointer]: "2"
+                    - generic "座位 3（空）" [ref=e424] [cursor=pointer]: "3"
+                    - generic "座位 4（空）" [ref=e425] [cursor=pointer]: "4"
+                    - generic "座位 5（空）" [ref=e426] [cursor=pointer]: "5"
+                    - generic "座位 6（空）" [ref=e427] [cursor=pointer]: "6"
+                    - generic "座位 7（空）" [ref=e428] [cursor=pointer]: "7"
+                    - generic "座位 8（空）" [ref=e429] [cursor=pointer]: "8"
+                    - generic "座位 9（空）" [ref=e430] [cursor=pointer]: "9"
+                    - generic "座位 10（空）" [ref=e431] [cursor=pointer]: "10"
+                    - generic:
+                      - generic "雙擊重新命名" [ref=e432] [cursor=pointer]: 7桌
+                      - generic: 0/10
+              - generic [ref=e433]:
+                - generic "移動 8桌" [ref=e434]:
+                  - generic [ref=e435]: 移動
+                  - generic "點擊改名" [ref=e436]:
+                    - text: 8桌
+                    - generic: 改名
+                - article "8桌，0/10 人，圓桌" [ref=e437]:
+                  - generic [ref=e438]:
+                    - generic "座位 1（空）" [ref=e441] [cursor=pointer]: "1"
+                    - generic "座位 2（空）" [ref=e442] [cursor=pointer]: "2"
+                    - generic "座位 3（空）" [ref=e443] [cursor=pointer]: "3"
+                    - generic "座位 4（空）" [ref=e444] [cursor=pointer]: "4"
+                    - generic "座位 5（空）" [ref=e445] [cursor=pointer]: "5"
+                    - generic "座位 6（空）" [ref=e446] [cursor=pointer]: "6"
+                    - generic "座位 7（空）" [ref=e447] [cursor=pointer]: "7"
+                    - generic "座位 8（空）" [ref=e448] [cursor=pointer]: "8"
+                    - generic "座位 9（空）" [ref=e449] [cursor=pointer]: "9"
+                    - generic "座位 10（空）" [ref=e450] [cursor=pointer]: "10"
+                    - generic:
+                      - generic "雙擊重新命名" [ref=e451] [cursor=pointer]: 8桌
+                      - generic: 0/10
+              - generic [ref=e452]:
+                - generic "移動 9桌" [ref=e453]:
+                  - generic [ref=e454]: 移動
+                  - generic "點擊改名" [ref=e455]:
+                    - text: 9桌
+                    - generic: 改名
+                - article "9桌，0/10 人，圓桌" [ref=e456]:
+                  - generic [ref=e457]:
+                    - generic "座位 1（空）" [ref=e460] [cursor=pointer]: "1"
+                    - generic "座位 2（空）" [ref=e461] [cursor=pointer]: "2"
+                    - generic "座位 3（空）" [ref=e462] [cursor=pointer]: "3"
+                    - generic "座位 4（空）" [ref=e463] [cursor=pointer]: "4"
+                    - generic "座位 5（空）" [ref=e464] [cursor=pointer]: "5"
+                    - generic "座位 6（空）" [ref=e465] [cursor=pointer]: "6"
+                    - generic "座位 7（空）" [ref=e466] [cursor=pointer]: "7"
+                    - generic "座位 8（空）" [ref=e467] [cursor=pointer]: "8"
+                    - generic "座位 9（空）" [ref=e468] [cursor=pointer]: "9"
+                    - generic "座位 10（空）" [ref=e469] [cursor=pointer]: "10"
+                    - generic:
+                      - generic "雙擊重新命名" [ref=e470] [cursor=pointer]: 9桌
+                      - generic: 0/10
+              - generic [ref=e471]:
+                - generic "移動 10桌" [ref=e472]:
+                  - generic [ref=e473]: 移動
+                  - generic "點擊改名" [ref=e474]:
+                    - text: 10桌
+                    - generic: 改名
+                - article "10桌，0/10 人，圓桌" [ref=e475]:
+                  - generic [ref=e476]:
+                    - generic "座位 1（空）" [ref=e479] [cursor=pointer]: "1"
+                    - generic "座位 2（空）" [ref=e480] [cursor=pointer]: "2"
+                    - generic "座位 3（空）" [ref=e481] [cursor=pointer]: "3"
+                    - generic "座位 4（空）" [ref=e482] [cursor=pointer]: "4"
+                    - generic "座位 5（空）" [ref=e483] [cursor=pointer]: "5"
+                    - generic "座位 6（空）" [ref=e484] [cursor=pointer]: "6"
+                    - generic "座位 7（空）" [ref=e485] [cursor=pointer]: "7"
+                    - generic "座位 8（空）" [ref=e486] [cursor=pointer]: "8"
+                    - generic "座位 9（空）" [ref=e487] [cursor=pointer]: "9"
+                    - generic "座位 10（空）" [ref=e488] [cursor=pointer]: "10"
+                    - generic:
+                      - generic "雙擊重新命名" [ref=e489] [cursor=pointer]: 10桌
+                      - generic: 0/10
+      - navigation "手機座位圖導覽" [ref=e490]:
+        - button "畫布" [ref=e491] [cursor=pointer]
+        - button "賓客 0 位" [ref=e494] [cursor=pointer]:
+          - generic [ref=e496]: 賓客
+          - generic [ref=e497]: 0 位
+        - button "物件 未選取" [ref=e498] [cursor=pointer]:
+          - generic [ref=e500]: 物件
+          - generic [ref=e501]: 未選取
+        - button "更多" [ref=e502] [cursor=pointer]
+  - status [ref=e259]

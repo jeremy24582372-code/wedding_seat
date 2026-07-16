@@ -31,11 +31,17 @@ function assertCssRuleIncludes(source, selector, fragments, message) {
 const mobileSource = read('src/components/MobileWorkspace.jsx');
 const mobileCss = read('src/components/MobileWorkspace.css');
 const mobileModeSource = read('src/hooks/useMobileWorkspaceMode.js');
+const mobileViewportHookSource = read('src/hooks/useMobileVisualViewport.js');
+const dialogFocusScopeSource = read('src/hooks/useDialogFocusScope.js');
+const mobileViewportUtilsSource = read('src/utils/mobileViewport.js');
+const mobileWorkspaceUtilsSource = read('src/utils/mobileWorkspace.js');
 const inspectorSource = read('src/components/MobileObjectInspector.jsx');
 const inspectorCss = read('src/components/MobileObjectInspector.css');
 const inspectorUtilsSource = read('src/utils/mobileInspector.js');
 const floorPlanSource = read('src/components/FloorPlan.jsx');
 const floorPlanCss = read('src/components/FloorPlan.css');
+const tableZoneSource = read('src/components/TableZone.jsx');
+const tableZoneCss = read('src/components/TableZone.css');
 const floorTouchSource = read('src/utils/floorPlanTouch.js');
 const touchGestureSource = read('src/hooks/useFloorPlanTouchGestures.js');
 const viewportSource = read('src/hooks/useFloorPlanViewport.js');
@@ -48,9 +54,24 @@ const guestCardCss = read('src/components/GuestCard.css');
 const unassignedPoolSource = read('src/components/UnassignedPool.jsx');
 const appSource = read('src/App.jsx');
 const appCss = read('src/App.css');
+const toolbarSource = read('src/components/Toolbar.jsx');
+const mobileOptionsDialogSource = read('src/components/MobileOptionsDialog.jsx');
+const mobileOptionsDialogCss = read('src/components/MobileOptionsDialog.css');
+const exportDialogSource = read('src/components/ExportOptionsDialog.jsx');
+const importDialogSource = read('src/components/ImportOptionsDialog.jsx');
 const appShellSource = read('src/components/AppShell.jsx');
 const appShellCss = read('src/components/AppShell.css');
 const indexSource = read('index.html');
+const mainSource = read('src/main.jsx');
+const manifest = JSON.parse(read('public/site.webmanifest'));
+const mobileModalSources = [
+  read('src/components/AddGuestModal.jsx'),
+  read('src/components/AutoSeatRulesModal.jsx'),
+  read('src/components/CanvasSettingsModal.jsx'),
+  mobileOptionsDialogSource,
+  read('src/components/FloorDesignExportModal.jsx'),
+  read('src/components/ImportGuestsModal.jsx'),
+];
 
 assertIncludes(mobileSource, [
   'useLayoutEffect',
@@ -64,28 +85,126 @@ assertIncludes(mobileSource, [
   "event.key === 'Escape'",
   "onPanelChange('canvas')",
   'data-mobile-sheet-close',
-  "event.key !== 'Tab'",
-  'focusableElements',
-], 'Mobile workspace must expose four accessible navigation destinations and close active sheets');
+  'event.defaultPrevented',
+  'hasOpenModalAbovePanel',
+], 'Mobile workspace must expose four accessible navigation destinations and close its non-modal panels');
+
+assert.equal(mobileSource.includes("event.key !== 'Tab'"), false, 'Bottom-navigation panels must not claim modal semantics with a focus trap');
+
+assertIncludes(mobileWorkspaceUtilsSource, [
+  'export function hasOpenModalAbovePanel',
+  '[role="dialog"][aria-modal="true"]',
+  'document.querySelectorAll',
+], 'Nested modal detection must live outside the Fast Refresh component module');
 
 assertIncludes(mobileModeSource, [
   'export function useMobileWorkspaceMode',
   "window.matchMedia('(width <= 760px)')",
   "mediaQuery.addEventListener('change', handleChange)",
   "mediaQuery.removeEventListener('change', handleChange)",
+  'onExitMobile',
+  'if (!event.matches) onExitMobile?.()',
 ], 'Mobile breakpoint state must live in a dedicated, cleaned-up hook module');
 
-assertIncludes(mobileCss, [
+assertIncludes(mobileViewportHookSource, [
+  'export function useMobileVisualViewport',
+  'window.visualViewport',
+  "visualViewport?.addEventListener('resize', scheduleSync)",
+  "visualViewport?.addEventListener('scroll', scheduleSync)",
+  "visualViewport?.removeEventListener('resize', scheduleSync)",
+  "visualViewport?.removeEventListener('scroll', scheduleSync)",
+  "window.addEventListener('orientationchange', scheduleSync)",
+  "window.removeEventListener('orientationchange', scheduleSync)",
+  "document.addEventListener('focusin', handleFocusIn)",
+  "document.removeEventListener('focusin', handleFocusIn)",
+  '--mobile-visual-viewport-height',
+  '--mobile-visual-viewport-width',
+  '--mobile-visual-viewport-offset-top',
+  '--mobile-visual-viewport-offset-left',
+  '--mobile-keyboard-inset',
+  'data-mobile-sheet',
+  'data-mobile-modal',
+  "scrollIntoView({ block: 'nearest' })",
+  'cancelAnimationFrame',
+], 'Safari viewport hook must track the visual viewport, keyboard, focused fields, and clean up every resource');
+
+assertIncludes(dialogFocusScopeSource, [
+  'export function useDialogFocusScope',
+  '[role="dialog"][aria-modal="true"]',
+  'previousActiveElement',
+  'requestAnimationFrame',
+  "event.key === 'Escape'",
+  "event.key !== 'Tab'",
+  'querySelectorAll',
+  'document.addEventListener',
+  'document.removeEventListener',
+  'preventScroll: true',
+  'isTopmostDialogScope',
+], 'Top-level modals must share one cleaned-up focus, Escape, and return-focus contract');
+
+const { isTopmostDialogScope } = await import(pathToFileURL(file('src/hooks/useDialogFocusScope.js')).href);
+const originalDocument = globalThis.document;
+const originalHTMLElement = globalThis.HTMLElement;
+class FakeDialogElement {
+  hasAttribute() { return false; }
+  getAttribute() { return null; }
+}
+const parentDialog = new FakeDialogElement();
+const childDialog = new FakeDialogElement();
+try {
+  globalThis.HTMLElement = FakeDialogElement;
+  globalThis.document = {
+    querySelectorAll(selector) {
+      assert.equal(selector, '[role="dialog"][aria-modal="true"]');
+      return [parentDialog, childDialog];
+    },
+  };
+  assert.equal(
+    isTopmostDialogScope(parentDialog),
+    false,
+    'A shared focus scope must yield Tab and Escape to any nested aria-modal dialog'
+  );
+  assert.equal(isTopmostDialogScope(childDialog), true, 'The actual topmost aria-modal dialog owns the focus scope');
+} finally {
+  if (originalDocument === undefined) delete globalThis.document;
+  else globalThis.document = originalDocument;
+  if (originalHTMLElement === undefined) delete globalThis.HTMLElement;
+  else globalThis.HTMLElement = originalHTMLElement;
+}
+
+for (const source of mobileModalSources) {
+  assert.equal(source.includes('data-mobile-modal="true"'), true, 'Every form modal must opt into VisualViewport positioning');
+}
+
+for (const source of mobileModalSources) {
+  assert.equal(source.includes('useDialogFocusScope'), true, 'Every form modal must use the shared focus scope');
+}
+
+assertIncludes(mobileViewportUtilsSource, [
+  'export const MOBILE_KEYBOARD_THRESHOLD',
+  'export function getMobileViewportMetrics',
+  'keyboardInset',
+  'keyboardOpen',
+], 'Visual viewport geometry must be isolated in a directly testable pure module');
+
+assertIncludes(`${mobileCss}\n${appCss}\n${appShellCss}`, [
   '@media (width <= 760px)',
   'min-height: 44px',
   'min-width: 44px',
   'env(safe-area-inset-bottom)',
+  'env(safe-area-inset-top)',
+  'env(safe-area-inset-right)',
+  'env(safe-area-inset-left)',
   '100dvh',
   'gap: var(--space-2)',
+  "html[data-mobile-keyboard-open='true']",
+  'visibility: hidden',
+  '-webkit-backdrop-filter',
 ], 'Mobile workspace must define touch-sized, safe-area-aware mobile layout rules');
 
 assertIncludes(appShellSource, [
   'data-active-tab={activeTab}',
+  'useMobileVisualViewport()',
 ], 'AppShell must expose the active tab so the seating editor can own one viewport without changing other pages');
 
 assertIncludes(appShellCss, [
@@ -95,24 +214,32 @@ assertIncludes(appShellCss, [
   ".app-shell[data-active-tab='seating'] .app-shell__legal-footer",
   'overflow: hidden',
   'height: 100%',
+  'env(safe-area-inset-top)',
+  'env(safe-area-inset-right)',
+  'env(safe-area-inset-left)',
 ], 'Mobile seating AppShell must constrain canvas and bottom navigation to one dynamic viewport');
 
 assertIncludes(appSource, [
   "from './components/MobileWorkspace'",
   "const [mobilePanel, setMobilePanel] = useState('canvas')",
-  'const isMobileWorkspace = useMobileWorkspaceMode()',
+  "useMobileWorkspaceMode({ onExitMobile: closeMobileWorkspace })",
+  'const closeMobileWorkspace = useCallback',
   'const handlePlannerTabChange = useCallback',
   '<MobileWorkspace',
   "activePanel={isMobileWorkspace ? mobilePanel : 'canvas'}",
   'onPanelChange={setMobilePanel}',
-  "role={isMobileWorkspace && mobilePanel === 'guests' ? 'dialog' : undefined}",
-  "role={isMobileWorkspace && mobilePanel === 'more' ? 'dialog' : undefined}",
-  "aria-modal={isMobileWorkspace && mobilePanel === 'guests' ? 'true' : undefined}",
-  "aria-modal={isMobileWorkspace && mobilePanel === 'more' ? 'true' : undefined}",
-  "role={isMobileWorkspace && mobilePanel === 'objects' ? 'dialog' : undefined}",
+  "role={isMobileWorkspace && mobilePanel === 'more' ? 'region' : undefined}",
+  "role={isMobileWorkspace && mobilePanel === 'guests' ? 'region' : undefined}",
+  "role={isMobileWorkspace && mobilePanel === 'objects' ? 'region' : undefined}",
   'seating-workspace__mobile-sheet--active',
   'inert={isMobileWorkspace',
+  'const handleGuestDragStart = useCallback',
+  'if (isMobileWorkspace) closeMobileWorkspace()',
+  'onDragStart={handleGuestDragStart}',
+  'data-mobile-sheet="true"',
 ], 'App must wire one mobile panel controller around existing seating surfaces');
+
+assert.equal(appSource.includes("aria-modal={isMobileWorkspace && mobilePanel"), false, 'Mobile navigation panels must use non-modal region semantics');
 
 assert.equal(
   /useEffect\(\(\) => \{\s*if \(activeTab !== 'seating'\) setMobilePanel/.test(appSource),
@@ -130,26 +257,326 @@ assert.equal((appSource.match(/<Toolbar\b/g) ?? []).length, 1, 'App must render 
 assert.equal((appSource.match(/<UnassignedPool\b/g) ?? []).length, 1, 'App must render exactly one UnassignedPool');
 assert.equal((appSource.match(/<FloorPlan\b/g) ?? []).length, 1, 'App must render exactly one FloorPlan');
 
+assertIncludes(appSource, [
+  "import ExportOptionsDialog from './components/ExportOptionsDialog'",
+  'const [mobileExportDialogOpen, setMobileExportDialogOpen] = useState(false)',
+  'const openMobileExportDialog = useCallback(() => {',
+  '<ExportOptionsDialog',
+  'mobileExportDialogOpen={mobileExportDialogOpen}',
+  'onOpenMobileExportDialog={openMobileExportDialog}',
+  'onClose={() => setMobileExportDialogOpen(false)}',
+], 'App must own the mobile export chooser outside the transformed tool sheet and route the single Toolbar trigger to it');
+
+assert.equal(
+  appSource.indexOf('<ExportOptionsDialog') < appSource.indexOf('<DndContext'),
+  true,
+  'The mobile export chooser must render at the App modal layer before the transformed DnD workspace'
+);
+
+assertIncludes(appSource, [
+  "import ImportOptionsDialog from './components/ImportOptionsDialog'",
+  'const [mobileImportDialogOpen, setMobileImportDialogOpen] = useState(false)',
+  'const openMobileImportDialog = useCallback(() => {',
+  '<ImportOptionsDialog',
+  'onImportPortableSnapshot={handleOpenSnapshotImport}',
+  'mobileImportDialogOpen={mobileImportDialogOpen}',
+  'onOpenMobileImportDialog={openMobileImportDialog}',
+  'setMobileImportDialogOpen(false)',
+], 'App must own the mobile import chooser and preserve the existing snapshot file callback');
+
+assert.equal(
+  appSource.indexOf('<ImportOptionsDialog') < appSource.indexOf('<DndContext'),
+  true,
+  'The mobile import chooser must render at the App modal layer before the transformed DnD workspace'
+);
+
+assertIncludes(toolbarSource, [
+  'mobileWorkspace = false',
+  'mobileExportDialogOpen = false',
+  'onOpenMobileExportDialog',
+  "if (mobileWorkspace) {",
+  'onOpenMobileExportDialog?.()',
+  "aria-haspopup={mobileWorkspace ? 'dialog' : 'menu'}",
+  "aria-controls={mobileWorkspace ? 'mobile-export-options-dialog' : 'toolbar-export-menu'}",
+  'aria-expanded={mobileWorkspace ? mobileExportDialogOpen : exportOpen}',
+  '{!mobileWorkspace && exportOpen ? (',
+  'id="toolbar-export-menu"',
+], 'Toolbar must open a dialog on mobile and preserve its existing dropdown above 760px');
+
+assertIncludes(toolbarSource, [
+  'mobileImportDialogOpen = false',
+  'onOpenMobileImportDialog',
+  'const handleImportToggle = () => {',
+  'onOpenMobileImportDialog?.()',
+  "aria-haspopup={mobileWorkspace ? 'dialog' : 'menu'}",
+  "aria-controls={mobileWorkspace ? 'mobile-import-options-dialog' : 'toolbar-import-menu'}",
+  'aria-expanded={mobileWorkspace ? mobileImportDialogOpen : importOpen}',
+  '{!mobileWorkspace && importOpen ? (',
+  'id="toolbar-import-menu"',
+], 'Toolbar must open a dialog on mobile and preserve the snapshot menu above 760px');
+
+assertIncludes(appSource, [
+  "key={isMobileWorkspace ? 'mobile-toolbar' : 'desktop-toolbar'}",
+], 'Changing workspace modes must remount Toolbar so hidden desktop menu state cannot reappear later');
+
+assertIncludes(mobileOptionsDialogSource, [
+  "import { useDialogFocusScope } from '../hooks/useDialogFocusScope'",
+  'data-mobile-modal="true"',
+  'role="dialog"',
+  'aria-modal="true"',
+  'useDialogFocusScope({ containerRef: dialogRef, initialFocusRef: firstOptionRef, onClose })',
+  'onClose();',
+  'option.onSelect?.();',
+], 'MobileOptionsDialog must own modal geometry, focus scope, and close-before-action behavior');
+
+assertIncludes(exportDialogSource, [
+  "import MobileOptionsDialog from './MobileOptionsDialog'",
+  'id="mobile-export-options-dialog"',
+  '選擇匯出格式',
+  '資料檔案',
+  '列印',
+  '桌次圖',
+  'btn-export-json',
+  'btn-export-csv',
+  'btn-export-pdf',
+  'btn-export-floor-pdf',
+  'btn-export-floor-design-png',
+  'btn-export-floor-design-svg',
+  'btn-export-portable-snapshot',
+  'dataTour: \'floor-design-png\'',
+  'dataTour: \'portable-snapshot-export\'',
+], 'ExportOptionsDialog must preserve every export and onboarding contract through the shared shell');
+
+assertIncludes(importDialogSource, [
+  "import MobileOptionsDialog from './MobileOptionsDialog'",
+  'id="mobile-import-options-dialog"',
+  '選擇匯入方式',
+  '支援 JSON 與加密快照',
+  '活動備份',
+  'btn-import-portable-snapshot',
+  '匯入完整快照',
+  'onSelect: onImportPortableSnapshot',
+], 'ImportOptionsDialog must explain and route the existing restore-grade snapshot import');
+
+assertIncludes(mobileOptionsDialogCss, [
+  'z-index: var(--z-modal)',
+  'overflow-x: clip',
+  'grid-template-columns: repeat(2, minmax(0, 1fr))',
+  'gap: var(--space-2)',
+  'min-width: 44px',
+  'min-height: 44px',
+  'max-height: 100%',
+  '.mobile-options-dialog__option:only-child',
+  'grid-column: 1 / -1',
+  'var(--color-',
+], 'Shared mobile option dialogs must preserve token-based touch and overflow contracts');
+
 assertIncludes(`${appCss}\n${mobileCss}`, [
   '.seating-workspace__mobile-sheet--active',
   '.seating-workspace .app-sidebar.seating-workspace__mobile-sheet--active',
   '.seating-workspace__mobile-sheet-header',
+  'position: sticky',
+  '--mobile-keyboard-inset',
+  '--mobile-visual-viewport-height',
+  '--mobile-visual-viewport-width',
+  '--mobile-visual-viewport-offset-top',
+  '--mobile-visual-viewport-offset-left',
+  '[data-mobile-modal="true"]',
   'font-size: 16px',
   '.seating-workspace__toolbar-surface .toolbar button',
   '.seating-workspace__toolbar-surface .toolbar input',
   '.seating-workspace__toolbar-surface .toolbar select',
 ], 'App mobile CSS must turn the existing surfaces into sheets and avoid iOS input zoom');
 
+assertIncludes(appShellCss, [
+  'max(var(--space-6), env(safe-area-inset-right))',
+  'max(var(--space-6), env(safe-area-inset-left))',
+], 'Desktop-width iPhone landscape shells must still honor horizontal safe areas');
+
+assertIncludes(appShellCss, [
+  '@media (760px < width <= 1024px) and (height <= 500px)',
+  ".app-shell[data-active-tab='seating'] .app-shell__main",
+  ".app-shell[data-active-tab='seating'] .app-shell__legal-footer",
+], 'Short landscape seating shells must reuse only the constrained-height contract without changing desktop header safe spacing or the 760px mode boundary');
+
+assertIncludes(appCss, [
+  '@media (760px < width <= 1024px) and (height <= 500px)',
+  '.seating-workspace__statusbar',
+  '.seating-workspace__layout',
+  'flex-direction: row',
+  'width: clamp(190px, 26vw, 220px)',
+], 'Desktop-mode iPhone landscape must keep the sidebar beside a visible seating canvas');
+
+assertCssRuleIncludes(
+  appCss,
+  '.seating-workspace__objects-surface',
+  ['display: none'],
+  'The mobile-only object inspector surface must not consume desktop seating-canvas height'
+);
+
+assertCssRuleIncludes(
+  appCss,
+  '.seating-workspace',
+  ['overflow: clip'],
+  'Mobile workspace must use overflow clip so focusing an opening sheet cannot programmatically scroll the canvas shell'
+);
+
 assertIncludes(indexSource, [
+  '<html lang="zh-Hant">',
   'width=device-width, initial-scale=1.0, viewport-fit=cover',
-], 'Viewport metadata must enable iPhone safe-area insets');
+  'name="theme-color"',
+  'name="apple-mobile-web-app-capable" content="yes"',
+  'name="apple-mobile-web-app-status-bar-style"',
+  'name="apple-mobile-web-app-title"',
+  'rel="apple-touch-icon"',
+  'rel="manifest"',
+  '%BASE_URL%site.webmanifest',
+], 'Viewport and standalone metadata must support iPhone safe areas and Add to Home Screen');
+
+assert.equal(manifest.lang, 'zh-Hant');
+assert.equal(manifest.display, 'standalone');
+assert.equal(manifest.start_url, './');
+assert.equal(manifest.scope, './');
+assert.equal(Array.isArray(manifest.icons) && manifest.icons.length > 0, true, 'manifest must expose a branded app icon');
+assert.equal(existsSync(file('public/app-icon.png')), true, 'standalone app icon must exist');
+assert.equal(`${appSource}\n${mainSource}`.includes('serviceWorker'), false, 'standalone appearance must not register offline caching');
+
+const viewportMath = await import(pathToFileURL(file('src/utils/mobileViewport.js')).href);
+assert.deepEqual(viewportMath.getMobileViewportMetrics({
+  layoutHeight: 844,
+  viewportHeight: 844,
+  viewportOffsetTop: 0,
+  viewportOffsetLeft: 0,
+}), {
+  height: 844,
+  offsetTop: 0,
+  offsetLeft: 0,
+  keyboardInset: 0,
+  keyboardOpen: false,
+});
+assert.deepEqual(viewportMath.getMobileViewportMetrics({
+  layoutHeight: 844,
+  viewportHeight: 480,
+  viewportOffsetTop: 4,
+  viewportOffsetLeft: 0,
+}), {
+  height: 480,
+  offsetTop: 4,
+  offsetLeft: 0,
+  keyboardInset: 360,
+  keyboardOpen: true,
+});
+assert.equal(viewportMath.getMobileViewportMetrics({
+  layoutHeight: 844,
+  viewportHeight: 420,
+  viewportOffsetTop: 80,
+  viewportScale: 2,
+}).keyboardOpen, false, 'Pinch zoom must not be mistaken for the software keyboard');
 
 assertIncludes(floorPlanSource, [
+  '<strong>圖層順序</strong>',
+  "onReorderCanvasLayer(item.ref, 'top')",
+  "onReorderCanvasLayer(item.ref, 'up')",
+  "onReorderCanvasLayer(item.ref, 'down')",
+  "onReorderCanvasLayer(item.ref, 'bottom')",
+], 'Mobile layer order must expose its heading and all four existing actions');
+
+assert.equal(
+  floorPlanSource.includes('<strong>圖層</strong>'),
+  false,
+  'The layer panel heading must use the complete 圖層順序 label'
+);
+
+assertCssRuleIncludes(
+  floorPlanCss,
+  '.floor-plan__layer-item',
+  ['grid-template-columns: 26px minmax(0, 1fr) auto', 'gap: 2px'],
+  'Mobile layer rows must keep the label and all actions on one row'
+);
+
+assertCssRuleIncludes(
+  floorPlanCss,
+  '.floor-plan__layer-actions',
+  ['grid-column: auto', 'grid-template-columns: repeat(4, 44px)', 'gap: var(--space-2)'],
+  'Mobile layer actions must remain in-row with four touch targets and 8px gaps'
+);
+
+assertCssRuleIncludes(
+  floorPlanCss,
+  '.floor-plan__layer-list',
+  ['align-content: start', 'grid-auto-rows: max-content'],
+  'Mobile layer lists must preserve content-sized rows and scroll instead of compressing touch targets'
+);
+
+assertIncludes(floorPlanSource, [
+  'mobileWorkspace = false',
+  'mobileControlsOpen',
+  'floor-plan__controls-toggle',
+  'aria-expanded={mobileControlsOpen}',
+  'floor-plan__advanced-controls',
+  'canUseMobileSeatEditing',
+  'seatInteractionDisabled',
   'onSelectionChange = () => {}',
   'tables.filter(table => selectedTableIds.has(table.id))',
   'venueElements.filter(element => selectedVenueElementIds.has(element.id))',
   'onSelectionChange({',
+  "'--floor-plan-touch-target'",
+  '44 / zoom',
+  "'--floor-plan-handle-offset'",
+  '22 / zoom',
 ], 'FloorPlan must publish its existing selection without moving selection ownership');
+
+for (const removedNoticeFragment of [
+  'floor-plan__edit-zoom-notice',
+  'mobileOverviewNoticeMode',
+  'mobileOverviewNoticeRef',
+  'mobileOverviewNoticeExpanded',
+  '目前為全景選取模式',
+  '收合全景模式提示',
+]) {
+  assert.equal(
+    floorPlanSource.includes(removedNoticeFragment),
+    false,
+    `FloorPlan must not retain removed overview notice code: ${removedNoticeFragment}`
+  );
+}
+assert.equal(
+  floorPlanCss.includes('.floor-plan__edit-zoom-notice'),
+  false,
+  'FloorPlan CSS must not retain removed overview notice styles'
+);
+assert.equal(
+  floorTouchSource.includes('resolveMobileOverviewNoticeMode'),
+  false,
+  'Touch utilities must not retain the removed overview notice state resolver'
+);
+
+assertIncludes(tableZoneSource, [
+  'seatInteractionDisabled = false',
+  'interactionDisabled={seatInteractionDisabled}',
+  'MOBILE_FLOOR_PLAN_EDIT_ZOOM',
+  'Math.round(MOBILE_FLOOR_PLAN_EDIT_ZOOM * 100)',
+  'lastPointerTypeRef',
+  'event.pointerType',
+  "lastPointerTypeRef.current === 'touch'",
+  'event.currentTarget.focus({ preventScroll: true })',
+  'data-seat-action="move-out"',
+], 'Touching an occupied seat must reveal explicit actions instead of immediately moving the guest out');
+
+assert.equal(
+  tableZoneSource.includes('請先放大至 85% 編輯座位'),
+  false,
+  'Disabled seat guidance must not retain the superseded 85% threshold'
+);
+
+assertIncludes(tableZoneCss, [
+  '@media (width <= 760px) and (hover: none)',
+  'var(--floor-plan-touch-target',
+  '.table-zone__seat:focus-within .table-zone__seat-actions',
+  '.table-zone__settings',
+  'display: none',
+  'var(--floor-plan-input-font-size',
+], 'Mobile occupied-seat actions must be focus-driven and retain screen-space touch targets');
 
 assertIncludes(appSource, [
   "import MobileObjectInspector from './components/MobileObjectInspector'",
@@ -223,6 +650,8 @@ assertIncludes(inspectorCss, [
 ], 'Mobile inspector controls must be touch sized, iOS-safe, and token based');
 
 assertIncludes(floorTouchSource, [
+  'export const MOBILE_FLOOR_PLAN_EDIT_ZOOM',
+  'export function canUseMobileSeatEditing',
   'export function clampFloorPlanZoom',
   'export function getTouchDistance',
   'export function getTouchMidpoint',
@@ -236,6 +665,9 @@ assertIncludes(floorTouchSource, [
 const touchMath = await import(pathToFileURL(file('src/utils/floorPlanTouch.js')).href);
 assert.equal(touchMath.clampFloorPlanZoom(0.1), 0.3);
 assert.equal(touchMath.clampFloorPlanZoom(3), 2);
+assert.equal(touchMath.MOBILE_FLOOR_PLAN_EDIT_ZOOM, 0.65);
+assert.equal(touchMath.canUseMobileSeatEditing(0.64), false);
+assert.equal(touchMath.canUseMobileSeatEditing(0.65), true);
 assert.equal(touchMath.getTouchDistance({ x: 0, y: 0 }, { x: 3, y: 4 }), 5);
 assert.deepEqual(touchMath.getTouchMidpoint({ x: 10, y: 20 }, { x: 30, y: 40 }), { x: 20, y: 30 });
 assert.deepEqual(touchMath.getAnchoredViewportScroll({
@@ -338,18 +770,54 @@ assert.equal(guestKeyboard.resolveGuestKeyboardCoordinates({
   droppables: keyboardRects,
 }), undefined);
 
-assertIncludes(guestCardSource, [
-  'const rootDragProps = compact',
-  'const gripDragProps = compact',
-  '{...rootDragProps}',
-  '{...gripDragProps}',
-  'setActivatorNodeRef',
-  'ref={compact ? undefined : setActivatorNodeRef}',
-], 'Unassigned guest cards must limit touch drag listeners to the grip');
+assert.equal(
+  appSource.includes('dragFromCardSurface='),
+  false,
+  'App must not couple unassigned-card drag activation to a responsive breakpoint'
+);
+
+assert.equal(
+  unassignedPoolSource.includes('dragFromCardSurface'),
+  false,
+  'UnassignedPool must own the cross-device card-surface contract directly'
+);
 
 assertIncludes(unassignedPoolSource, [
-  "e.target?.closest?.('.guest-card__grip')",
-], 'Guest-list arrow navigation must ignore grip events without blocking the document KeyboardSensor');
+  'surfaceDraggable={!selectMode}',
+  'dragDisabled={selectMode}',
+  'if (e.target !== e.currentTarget) return;',
+], 'Unassigned guests must use the whole card outside multi-select mode and fully disable drag during multi-select');
+
+assertIncludes(guestCardSource, [
+  'surfaceDraggable = false',
+  'dragDisabled = false',
+  'disabled: dragDisabled',
+  'const usesCardSurface = !dragDisabled && (compact || surfaceDraggable)',
+  'const gripIsDecorative = dragDisabled || usesCardSurface',
+  'const rootDragProps = usesCardSurface',
+  'const gripDragProps = !dragDisabled && !usesCardSurface',
+  'setSurfaceDraggableNodeRef',
+  'ref={surfaceDraggable && !dragDisabled ? setSurfaceDraggableNodeRef : setNodeRef}',
+  'ref={gripIsDecorative ? undefined : setActivatorNodeRef}',
+  "surfaceDraggable && !dragDisabled ? 'guest-card--surface-draggable' : ''",
+], 'Unassigned guests must use the whole card on every device without changing other card surfaces');
+
+for (const eventProp of [
+  'onPointerDown={stopDragActivation}',
+  'onMouseDown={stopDragActivation}',
+  'onTouchStart={stopDragActivation}',
+  'onKeyDown={stopDragActivation}',
+]) {
+  assert.equal(
+    guestCardSource.split(eventProp).length - 1,
+    2,
+    `Both guest action buttons must isolate ${eventProp}`
+  );
+}
+
+assertIncludes(unassignedPoolSource, [
+  'if (e.target !== e.currentTarget) return;',
+], 'Guest-list arrow navigation must ignore every nested activator/control event without blocking the document KeyboardSensor');
 
 assertIncludes(`${guestCardCss}\n${floorPlanCss}`, [
   'touch-action: pan-y',
@@ -360,8 +828,14 @@ assertIncludes(`${guestCardCss}\n${floorPlanCss}`, [
 
 assert.match(
   guestCardCss,
-  /\.guest-card:not\(\.guest-card--compact\)\s*\{[^}]*cursor:\s*default/,
-  'Non-compact guest cards must reserve the grab cursor for the actual grip'
+  /\.guest-card\.guest-card--surface-draggable\s*\{[^}]*cursor:\s*grab/,
+  'Whole-card draggable guests must expose a matching grab cursor'
+);
+
+assert.match(
+  guestCardCss,
+  /\.guest-card\.guest-card--surface-draggable:active\s*\{[^}]*cursor:\s*grabbing/,
+  'Active whole-card draggable guests must expose a matching grabbing cursor'
 );
 
 assertIncludes(tableDragSource, [
@@ -383,11 +857,38 @@ assertIncludes(floorPlanSource, [
 
 assertIncludes(floorPlanCss, [
   '@media (width <= 760px)',
+  '.floor-plan__control-panel--expanded',
+  '.floor-plan__advanced-controls',
+  '.floor-plan__controls-toggle',
+  '.floor-plan__venue-resize-handle--nw',
+  '.floor-plan__venue-resize-handle--ne',
+  '.floor-plan__venue-resize-handle--sw',
+  'display: none',
   '.floor-plan__venue-element--selected .floor-plan__venue-resize-handle',
   '.floor-plan__venue-element--selected .floor-plan__venue-rotate-handle',
   'min-width: 44px',
   'min-height: 44px',
 ], 'Selected mobile objects must expose discoverable 44px resize and rotate targets');
+
+assertIncludes(floorPlanCss, [
+  '@media (width <= 760px), (760px < width <= 1024px) and (height <= 500px)',
+  '@media (760px < width <= 1024px) and (height <= 500px)',
+  '.floor-plan__control-panel--expanded .floor-plan__advanced-controls',
+], 'Short landscape Safari viewports must collapse the full canvas control rail without enabling the mobile workspace shell');
+
+for (const selector of [
+  '.floor-plan__drag-handle',
+  '.floor-plan__venue-resize-handle',
+  '.floor-plan__venue-rotate-handle',
+  '.floor-plan__table-rotate-handle',
+]) {
+  assertCssRuleIncludes(
+    floorPlanCss,
+    selector,
+    ['min-width: var(--floor-plan-touch-target)', 'min-height: var(--floor-plan-touch-target)'],
+    `${selector} must remain 44px in screen space at every canvas zoom`
+  );
+}
 
 for (const selector of [
   '.floor-plan__ctrl-btn',
@@ -403,6 +904,18 @@ for (const selector of [
     `${selector} must expose a 44px mobile touch target`
   );
 }
+
+const mobileLayerButtonRules = [...floorPlanCss.matchAll(/\.floor-plan__layer-btn\s*\{([^{}]*)\}/g)];
+assert.equal(
+  mobileLayerButtonRules.some(([, body]) => (
+    /(?:^|\n)\s*width:\s*44px;/.test(body)
+      && /(?:^|\n)\s*height:\s*44px;/.test(body)
+      && /(?:^|\n)\s*min-width:\s*44px;/.test(body)
+      && /(?:^|\n)\s*min-height:\s*44px;/.test(body)
+  )),
+  true,
+  'Mobile layer buttons must use explicit 44px dimensions so grid rows contain their full touch targets'
+);
 
 assertCssRuleIncludes(
   floorPlanCss,

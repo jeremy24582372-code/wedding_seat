@@ -1,0 +1,222 @@
+- generic [ref=f1e2]:
+  - generic [ref=f1e30]:
+    - banner [ref=f1e31]:
+      - heading "Jeremy & Yuri Wedding Seating 排座位幫手" [level=1] [ref=f1e35]:
+        - generic [ref=f1e36]: Jeremy & Yuri Wedding Seating
+        - text: 排座位幫手
+      - generic "系統狀態" [ref=f1e37]:
+        - button "新手引導" [ref=f1e275] [cursor=pointer]
+        - button "贊助" [ref=f1e40] [cursor=pointer]
+        - generic [ref=f1e41]: 本機已啟用
+        - generic [ref=f1e43]: 尚未儲存
+        - generic [ref=f1e44]: 尚未備份
+    - navigation "排座工作台分頁" [ref=f1e45]:
+      - button "總覽 0/0" [ref=f1e46] [cursor=pointer]:
+        - generic [ref=f1e47]: 總覽
+        - generic [ref=f1e48]: 0/0
+      - button "賓客 0 筆" [ref=f1e49] [cursor=pointer]:
+        - generic [ref=f1e50]: 賓客
+        - generic [ref=f1e51]: 0 筆
+      - button "群組 0 組" [ref=f1e52] [cursor=pointer]:
+        - generic [ref=f1e53]: 群組
+        - generic [ref=f1e54]: 0 組
+      - button "座位圖 10 桌" [ref=f1e55] [cursor=pointer]:
+        - generic [ref=f1e56]: 座位圖
+        - generic [ref=f1e57]: 10 桌
+    - generic [ref=f1e58]:
+      - generic [ref=f1e59]:
+        - region "活動管理" [ref=f1e60]:
+          - button "活動管理 預設婚禮排座" [ref=f1e61] [cursor=pointer]:
+            - generic [ref=f1e62]: 活動管理
+            - strong [ref=f1e64]: 預設婚禮排座
+            - generic [ref=f1e65]: 展開
+        - main "總覽工作台" [ref=f1e66]:
+          - generic [ref=f1e67]:
+            - generic [ref=f1e68]:
+              - generic [ref=f1e69]:
+                - heading "排座進度" [level=2] [ref=f1e70]
+                - generic [ref=f1e71]: 0/0 已安排
+              - paragraph [ref=f1e72]: 先處理未分配與同行例外，再進入座位圖微調與匯出。
+            - button "匯入賓客" [ref=f1e74] [cursor=pointer]
+          - region "排座統計" [ref=f1e75]:
+            - generic [ref=f1e76]:
+              - generic [ref=f1e77]: 來源筆數
+              - strong [ref=f1e78]: "0"
+              - generic [ref=f1e79]: Google Sheets 來源列
+            - generic [ref=f1e80]:
+              - generic [ref=f1e81]: 實際人數
+              - strong [ref=f1e82]: "0"
+              - generic [ref=f1e83]: 需要安排的座位
+            - generic [ref=f1e84]:
+              - generic [ref=f1e85]: 已分配座位
+              - strong [ref=f1e86]: "0"
+              - generic [ref=f1e87]: 0% 完成
+            - generic [ref=f1e88]:
+              - generic [ref=f1e89]: 未分配座位
+              - strong [ref=f1e90]: "0"
+              - generic [ref=f1e91]: 無待安排座位
+            - generic [ref=f1e92]:
+              - generic [ref=f1e93]: 桌次數
+              - strong [ref=f1e94]: "10"
+              - generic [ref=f1e95]: 總容量 100 位
+            - generic [ref=f1e96]:
+              - generic [ref=f1e97]: 滿桌數
+              - strong [ref=f1e98]: "0"
+              - generic [ref=f1e99]: 仍有餘裕
+          - region "本機資料提醒" [ref=f1e100]:
+            - generic [ref=f1e101]:
+              - heading "資料只保存在此瀏覽器" [level=2] [ref=f1e102]
+              - paragraph [ref=f1e103]: 目前活動只存在這台桌面瀏覽器。請定期備份；清除瀏覽器資料或改用其他裝置時，可能看不到這份排座資料。
+              - generic "目前活動摘要" [ref=f1e104]:
+                - strong [ref=f1e105]: 預設婚禮排座
+                - generic [ref=f1e106]: 日期未設定 · 場地未設定
+            - generic [ref=f1e107]:
+              - generic [ref=f1e108]: 尚未備份
+              - button "立即備份" [ref=f1e109] [cursor=pointer]
+          - region "資料安全" [ref=f1e110]:
+            - generic [ref=f1e111]:
+              - heading "資料安全" [level=2] [ref=f1e112]
+              - paragraph [ref=f1e113]: 備份、還原與清除資料集中在這裡，避免和日常排座操作混在一起。
+            - generic [ref=f1e114]:
+              - button "匯出完整快照 搬移到其他電腦使用，可選擇加密保護" [ref=f1e115] [cursor=pointer]:
+                - generic [ref=f1e116]: 匯出完整快照
+                - generic [ref=f1e117]: 搬移到其他電腦使用，可選擇加密保護
+              - button "匯入備份 匯入完整快照，還原資料與畫布設定" [ref=f1e118] [cursor=pointer]:
+                - generic [ref=f1e119]: 匯入備份
+                - generic [ref=f1e120]: 匯入完整快照，還原資料與畫布設定
+              - button "清除目前活動資料 只清除此活動，保留其他本機活動" [ref=f1e121] [cursor=pointer]:
+                - generic [ref=f1e122]: 清除目前活動資料
+                - generic [ref=f1e123]: 只清除此活動，保留其他本機活動
+              - button "清除所有本機資料 清空此瀏覽器中的婚禮排座資料" [ref=f1e124] [cursor=pointer]:
+                - generic [ref=f1e125]: 清除所有本機資料
+                - generic [ref=f1e126]: 清空此瀏覽器中的婚禮排座資料
+          - region "活動範本" [ref=f1e127]:
+            - generic [ref=f1e128]:
+              - heading "活動範本" [level=2] [ref=f1e129]
+              - paragraph [ref=f1e130]: 建立新的本機活動，之後可匯入賓客並安排座位。
+            - generic [ref=f1e131]:
+              - button "婚宴 12 桌 · 每桌 10 位 · 排到座位" [ref=f1e132] [cursor=pointer]:
+                - strong [ref=f1e133]: 婚宴
+                - generic [ref=f1e134]: 12 桌 · 每桌 10 位 · 排到座位
+              - button "公司宴會 20 桌 · 每桌 12 位 · 排到座位" [ref=f1e135] [cursor=pointer]:
+                - strong [ref=f1e136]: 公司宴會
+                - generic [ref=f1e137]: 20 桌 · 每桌 12 位 · 排到座位
+              - button "家族聚餐 6 桌 · 每桌 8 位 · 長桌優先" [ref=f1e138] [cursor=pointer]:
+                - strong [ref=f1e139]: 家族聚餐
+                - generic [ref=f1e140]: 6 桌 · 每桌 8 位 · 長桌優先
+          - generic [ref=f1e141]:
+            - region "排座進度" [ref=f1e142]:
+              - generic [ref=f1e143]:
+                - heading "排座完成度" [level=2] [ref=f1e145]
+                - strong [ref=f1e146]: 0%
+              - generic [ref=f1e147]:
+                - generic [ref=f1e149]:
+                  - generic [ref=f1e150]: 座位需求完成
+                  - generic [ref=f1e151]: 0%
+                - generic [ref=f1e154]:
+                  - generic [ref=f1e155]: 場地容量使用
+                  - generic [ref=f1e156]: 0%
+            - region "新人名稱設定" [ref=f1e158]:
+              - generic [ref=f1e159]:
+                - heading "新人設定" [level=2] [ref=f1e160]
+                - generic "目前新人名稱" [ref=f1e161]:
+                  - generic [ref=f1e162]: 目前顯示
+                  - strong [ref=f1e163]: Jeremy & Yuri
+              - generic [ref=f1e164]:
+                - generic [ref=f1e165]:
+                  - generic [ref=f1e166]: 新郎名稱
+                  - textbox "新郎名稱" [ref=f1e167]: Jeremy
+                - generic [ref=f1e168]:
+                  - generic [ref=f1e169]: 新娘名稱
+                  - textbox "新娘名稱" [ref=f1e170]: Yuri
+            - region "快速操作" [ref=f1e171]:
+              - heading "其他操作" [level=2] [ref=f1e173]
+              - generic [ref=f1e174]:
+                - button "新增賓客 手動補一位座位需求" [ref=f1e175] [cursor=pointer]:
+                  - generic [ref=f1e176]: 新增賓客
+                  - generic [ref=f1e177]: 手動補一位座位需求
+                - button "匯出桌次圖 交付場地的桌位位置圖" [ref=f1e178] [cursor=pointer]:
+                  - generic [ref=f1e179]: 匯出桌次圖
+                  - generic [ref=f1e180]: 交付場地的桌位位置圖
+                - button "匯出座位表 交付工作人員的賓客座位清單" [ref=f1e181] [cursor=pointer]:
+                  - generic [ref=f1e182]: 匯出座位表
+                  - generic [ref=f1e183]: 交付工作人員的賓客座位清單
+                - button "匯出設計圖 產出可分享的婚禮桌次圖" [ref=f1e184] [cursor=pointer]:
+                  - generic [ref=f1e185]: 匯出設計圖
+                  - generic [ref=f1e186]: 產出可分享的婚禮桌次圖
+            - region "衝突檢查" [ref=f1e187]:
+              - generic [ref=f1e188]:
+                - heading "衝突檢查" [level=2] [ref=f1e189]
+                - generic [ref=f1e190]: 1 項需處理
+              - list [ref=f1e191]:
+                - listitem [ref=f1e192]:
+                  - strong [ref=f1e193]: 仍有空桌
+                  - generic [ref=f1e194]: 10 桌尚未安排任何賓客。
+                - listitem [ref=f1e195]:
+                  - strong [ref=f1e196]: 主桌尚未安排賓客
+                  - generic [ref=f1e197]: 1桌 目前沒有任何賓客。
+            - region "待辦檢查" [ref=f1e198]:
+              - heading "待處理項目" [level=2] [ref=f1e200]
+              - list [ref=f1e201]:
+                - listitem [ref=f1e202]:
+                  - generic "狀態：處理" [ref=f1e203]: 處理
+                  - generic [ref=f1e204]:
+                    - strong [ref=f1e205]: 名單匯入
+                    - text: 尚未匯入來源名單
+                - listitem [ref=f1e206]:
+                  - generic "狀態：完成" [ref=f1e207]: 完成
+                  - generic [ref=f1e208]:
+                    - strong [ref=f1e209]: 未分配座位
+                    - text: 所有座位需求已安排
+                - listitem [ref=f1e210]:
+                  - generic "狀態：完成" [ref=f1e211]: 完成
+                  - generic [ref=f1e212]:
+                    - strong [ref=f1e213]: 滿桌狀態
+                    - text: 目前沒有滿桌
+                - listitem [ref=f1e214]:
+                  - generic "狀態：完成" [ref=f1e215]: 完成
+                  - generic [ref=f1e216]:
+                    - strong [ref=f1e217]: 同行完整性
+                    - text: 未偵測到拆桌或半安置同行
+                - listitem [ref=f1e218]:
+                  - generic "狀態：完成" [ref=f1e219]: 完成
+                  - generic [ref=f1e220]:
+                    - strong [ref=f1e221]: 分類確認
+                    - text: 分類已完成
+                - listitem [ref=f1e222]:
+                  - generic "狀態：留意" [ref=f1e223]: 留意
+                  - generic [ref=f1e224]:
+                    - strong [ref=f1e225]: 本機儲存
+                    - text: 等待首次變更後自動儲存
+                - listitem [ref=f1e226]:
+                  - generic "狀態：處理" [ref=f1e227]: 處理
+                  - generic [ref=f1e228]:
+                    - strong [ref=f1e229]: 備份提醒
+                    - text: 尚未備份
+            - region "系統摘要" [ref=f1e230]:
+              - heading "本機資料" [level=2] [ref=f1e232]
+              - generic [ref=f1e233]:
+                - generic [ref=f1e234]:
+                  - term [ref=f1e235]: 目前活動
+                  - definition [ref=f1e236]: 預設婚禮排座
+                - generic [ref=f1e237]:
+                  - term [ref=f1e238]: 儲存位置
+                  - definition [ref=f1e239]: 此瀏覽器 IndexedDB
+                - generic [ref=f1e240]:
+                  - term [ref=f1e241]: 最後儲存
+                  - definition [ref=f1e242]: 尚未儲存
+                - generic [ref=f1e243]:
+                  - term [ref=f1e244]: 上次備份
+                  - definition [ref=f1e245]: 尚未儲存
+                - generic [ref=f1e246]:
+                  - term [ref=f1e247]: 桌次容量
+                  - definition [ref=f1e248]: 0 / 100
+      - contentinfo "網站權利聲明" [ref=f1e249]:
+        - generic [ref=f1e250]:
+          - paragraph [ref=f1e251]: © 2026 Jeremy. All rights reserved.
+          - paragraph [ref=f1e252]: 本網站之程式碼、介面設計、文字內容、圖示、流程設計與相關素材，除另有標示外，均由網站作者保有相關權利。未經授權，不得重製、改作、散布、公開傳輸或作為商業用途。
+        - navigation "法律資訊" [ref=f1e253]:
+          - button "使用條款" [ref=f1e254] [cursor=pointer]
+          - generic [ref=f1e255]: ｜
+          - button "隱私權說明" [ref=f1e256] [cursor=pointer]
+  - status [ref=f1e257]

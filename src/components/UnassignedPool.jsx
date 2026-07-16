@@ -130,7 +130,7 @@ export default function UnassignedPool({
 
   // Keyboard navigation within the list
   const handleGuestKeyDown = useCallback((e, guestId) => {
-    if (e.target?.closest?.('.guest-card__grip')) return;
+    if (e.target !== e.currentTarget) return;
     if (selectMode) {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -319,6 +319,8 @@ export default function UnassignedPool({
                   onEdit={selectMode ? undefined : onEdit}
                   onDelete={selectMode ? undefined : onDelete}
                   locked={Boolean(lockedAssignments?.[guest.id])}
+                  surfaceDraggable={!selectMode}
+                  dragDisabled={selectMode}
                 />
               </UnassignedGuestItem>
             ))}

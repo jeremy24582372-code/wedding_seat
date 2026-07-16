@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { CATEGORIES, MAX_SEATS } from '../utils/constants';
 import { DEFAULT_SEATING_RULES, normalizeSeatingRules } from '../utils/autoSeatPlanner';
 import AutoSeatPreview from './AutoSeatPreview';
 import './AutoSeatRulesModal.css';
+import { useDialogFocusScope } from '../hooks/useDialogFocusScope';
 
 const STRATEGY_OPTIONS = [
   { id: 'balanced', label: '平均分散', description: '優先讓桌次容量保持均衡。' },
@@ -20,7 +21,10 @@ export default function AutoSeatRulesModal({
   onDraftChange,
   onClose,
 }) {
+  const dialogRef = useRef(null);
   const [draftRules, setDraftRules] = useState(() => normalizeSeatingRules(initialRules));
+
+  useDialogFocusScope({ containerRef: dialogRef, onClose });
 
   const selectedStrategy = useMemo(
     () => STRATEGY_OPTIONS.find(option => option.id === draftRules.fillStrategy) ?? STRATEGY_OPTIONS[0],
@@ -44,8 +48,15 @@ export default function AutoSeatRulesModal({
   };
 
   return (
-    <div className="auto-seat-modal" role="dialog" aria-modal="true" aria-labelledby="auto-seat-title">
-      <div className="auto-seat-modal__panel">
+    <div className="auto-seat-modal" role="presentation" data-mobile-modal="true">
+      <div
+        ref={dialogRef}
+        className="auto-seat-modal__panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="auto-seat-title"
+        tabIndex={-1}
+      >
         <header className="auto-seat-modal__header">
           <div>
             <p className="auto-seat-modal__kicker">自動排座規則</p>

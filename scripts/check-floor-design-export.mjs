@@ -279,8 +279,9 @@ function checkSvgExportContract() {
     svg.includes(`data-layout-signature="${layoutModel.layoutSignature}"`),
     'SVG export must embed the source-position layout signature'
   );
-  assert.match(svg, /Jeremy &amp; Yuri/);
-  assert.match(svg, /&#9829;/);
+  assert.match(svg, /class="wfp-design-couple-name wfp-design-couple-name--groom"[\s\S]*?>Jeremy<\/text>/);
+  assert.match(svg, /class="wfp-design-couple-name wfp-design-couple-name--bride"[\s\S]*?>Yuri<\/text>/);
+  assert.doesNotMatch(svg, /&#9829;/, 'The heart is supplied by the reference background artwork');
   assertNoUnknownSvgNamedEntities(svg);
   assert.doesNotMatch(svg, /aria-label="舞台"/, 'SVG export must not render a stage accessibility label');
   assert.doesNotMatch(svg, />舞台</, 'SVG export must not render visible stage text');
@@ -294,22 +295,16 @@ function checkSvgExportContract() {
   assert.match(svg, /\.wfp-design-legend-title\s*\{[\s\S]*?font-size: calc\(5px \* var\(--wfp-page-scale, 1\)\);/, 'Legend title must stay compact');
   assert.match(svg, /\.wfp-design-legend-text\s*\{[\s\S]*?font-size: calc\(3\.8px \* var\(--wfp-page-scale, 1\)\);/, 'Legend item text must stay compact');
   assert.equal(
-    countMatches(svg, /class="wfp-design-corner-photo\b/g),
-    4,
-    'SVG export must render the four reference corner PNGs'
+    countMatches(svg, /class="wfp-design-background-image\b/g),
+    1,
+    'SVG export must render one full-page reference background image'
   );
-  [
-    ['top-left', 'top_left.png'],
-    ['top-right', 'top_right.png'],
-    ['bottom-left', 'bottom_left.png'],
-    ['bottom-right', 'bottom_right.png'],
-  ].forEach(([position, fileName]) => {
-    assert.match(
-      svg,
-      new RegExp(`data-corner-photo="${position}"[\\s\\S]*?href="/floor-design-corners/${fileName}"`),
-      `${position} corner must use the reference PNG from public/floor-design-corners`
-    );
-  });
+  assert.match(
+    svg,
+    /data-background-image="OUTPUT\.png"[\s\S]*?href="\/floor-design-background\/OUTPUT\.png"/,
+    'SVG export must use the canonical full-page background asset'
+  );
+  assert.doesNotMatch(svg, /class="wfp-design-corner-photo\b/, 'Legacy corner-photo composition must not return');
   assert.doesNotMatch(svg, /class="wfp-design-floral\b/, 'Hand-drawn SVG floral corners must not return');
   assert.match(svg, /class="wfp-design-legend-list" data-layout="single-row" transform="translate\([\d.]+ [\d.]+\)"/, 'Legend list must stay below the dynamic content frame in one row');
   assert.equal(
@@ -471,25 +466,20 @@ function checkOneTableSvgUsesRegularStyleWithoutMain() {
   );
 }
 
-function checkCornerPhotoBaseUrlOverride() {
+function checkBackgroundImageBaseUrlOverride() {
   const artifact = buildFloorDesignSvgExport(exportState, {
-    cornerPhotoBaseUrl: '/wedding_seat/floor-design-corners/',
+    backgroundImageBaseUrl: '/wedding_seat/floor-design-background/',
   });
 
   assert.match(
     artifact.svg,
-    /href="\/wedding_seat\/floor-design-corners\/top_left\.png"/,
-    'SVG export must honor an explicit corner photo base URL'
-  );
-  assert.match(
-    artifact.svg,
-    /href="\/wedding_seat\/floor-design-corners\/bottom_right\.png"/,
-    'SVG export must honor an explicit corner photo base URL for every corner'
+    /href="\/wedding_seat\/floor-design-background\/OUTPUT\.png"/,
+    'SVG export must honor an explicit background image base URL'
   );
   assert.doesNotMatch(
     artifact.svg,
-    /href="\/floor-design-corners\/top_left\.png"/,
-    'Explicit corner photo base URL must not fall back to the root public path'
+    /href="\/floor-design-background\/OUTPUT\.png"/,
+    'Explicit background image base URL must not fall back to the root public path'
   );
 }
 
@@ -531,12 +521,14 @@ function checkCustomCoupleNamesPropagate() {
     floorDesignLayoutModel: svgArtifact.layoutModel,
   });
 
-  assert.match(svgArtifact.svg, /Alex &amp; Mina/);
+  assert.match(svgArtifact.svg, /wfp-design-couple-name--groom"[\s\S]*?>Alex<\/text>/);
+  assert.match(svgArtifact.svg, /wfp-design-couple-name--bride"[\s\S]*?>Mina<\/text>/);
   assert.match(svgArtifact.svg, /aria-label="Alex and Mina 婚禮桌次位置圖"/);
-  assert.doesNotMatch(svgArtifact.svg, /Jeremy &amp; Yuri/);
-  assert.match(pdfHtml, /Alex &amp; Mina/);
+  assert.doesNotMatch(svgArtifact.svg, />Jeremy<\/text>|>Yuri<\/text>/);
+  assert.match(pdfHtml, /wfp-design-couple-name--groom"[\s\S]*?>Alex<\/text>/);
+  assert.match(pdfHtml, /wfp-design-couple-name--bride"[\s\S]*?>Mina<\/text>/);
   assert.match(pdfHtml, /<title>Alex &amp; Mina 婚禮桌次位置圖 - 2026-06-10<\/title>/);
-  assert.doesNotMatch(pdfHtml, /Jeremy &amp; Yuri/);
+  assert.doesNotMatch(pdfHtml, />Jeremy<\/text>|>Yuri<\/text>/);
 }
 
 
@@ -843,7 +835,7 @@ function checkWarningGeometryParityAndExportGuard() {
 checkSvgExportContract();
 checkCanvasSizeSyncedArtifacts();
 checkOneTableSvgUsesRegularStyleWithoutMain();
-checkCornerPhotoBaseUrlOverride();
+checkBackgroundImageBaseUrlOverride();
 checkPromptExportRemoved();
 checkCustomCoupleNamesPropagate();
 checkDynamicExportSpacingContract();

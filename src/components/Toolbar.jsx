@@ -21,6 +21,11 @@ export default function Toolbar({
   onExportPortableSnapshot,
   onImportPortableSnapshot,
   importLoading,
+  mobileWorkspace = false,
+  mobileImportDialogOpen = false,
+  mobileExportDialogOpen = false,
+  onOpenMobileImportDialog,
+  onOpenMobileExportDialog,
 }) {
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -40,6 +45,28 @@ export default function Toolbar({
   const handleImportClick = (fn) => {
     fn();
     closeMenus();
+  };
+
+  const handleImportToggle = () => {
+    setExportOpen(false);
+    setObjectOpen(false);
+    if (mobileWorkspace) {
+      setImportOpen(false);
+      onOpenMobileImportDialog?.();
+      return;
+    }
+    setImportOpen(value => !value);
+  };
+
+  const handleExportToggle = () => {
+    setImportOpen(false);
+    setObjectOpen(false);
+    if (mobileWorkspace) {
+      setExportOpen(false);
+      onOpenMobileExportDialog?.();
+      return;
+    }
+    setExportOpen(value => !value);
   };
 
   const handleUseExample = () => {
@@ -172,20 +199,19 @@ export default function Toolbar({
           <div className="toolbar__export-wrapper">
             <button
               className="btn btn-secondary toolbar__btn"
-              onClick={() => {
-                setImportOpen(value => !value);
-                setExportOpen(false);
-                setObjectOpen(false);
-              }}
+              onClick={handleImportToggle}
               id="btn-import-snapshot"
-              aria-haspopup="true"
-              aria-expanded={importOpen}
+              aria-haspopup={mobileWorkspace ? 'dialog' : 'menu'}
+              aria-controls={mobileWorkspace ? 'mobile-import-options-dialog' : 'toolbar-import-menu'}
+              aria-expanded={mobileWorkspace ? mobileImportDialogOpen : importOpen}
             >
               匯入
             </button>
-            {importOpen ? (
-              <div className="toolbar__export-menu" role="menu">
-                <ExportItem id="btn-import-portable-snapshot" onClick={() => handleImportClick(onImportPortableSnapshot)}>匯入完整快照</ExportItem>
+            {!mobileWorkspace && importOpen ? (
+              <div className="toolbar__export-menu" role="menu" id="toolbar-import-menu">
+                <ExportItem id="btn-import-portable-snapshot" onClick={() => handleImportClick(onImportPortableSnapshot)}>
+                  匯入完整快照
+                </ExportItem>
               </div>
             ) : null}
           </div>
@@ -193,20 +219,17 @@ export default function Toolbar({
           <div className="toolbar__export-wrapper">
             <button
               className="btn btn-secondary toolbar__btn"
-              onClick={() => {
-                setExportOpen(value => !value);
-                setImportOpen(false);
-                setObjectOpen(false);
-              }}
+              onClick={handleExportToggle}
               id="btn-export"
-              aria-haspopup="true"
-              aria-expanded={exportOpen}
+              aria-haspopup={mobileWorkspace ? 'dialog' : 'menu'}
+              aria-controls={mobileWorkspace ? 'mobile-export-options-dialog' : 'toolbar-export-menu'}
+              aria-expanded={mobileWorkspace ? mobileExportDialogOpen : exportOpen}
               data-tour="export-menu"
             >
               匯出
             </button>
-            {exportOpen ? (
-              <div className="toolbar__export-menu" role="menu">
+            {!mobileWorkspace && exportOpen ? (
+              <div className="toolbar__export-menu" role="menu" id="toolbar-export-menu">
                 <ExportItem id="btn-export-json" onClick={() => handleExportClick(onExportJSON)}>匯出 JSON</ExportItem>
                 <ExportItem id="btn-export-csv" onClick={() => handleExportClick(onExportCSV)}>匯出 Excel</ExportItem>
                 <ExportItem id="btn-export-pdf" onClick={() => handleExportClick(onExportPDF)}>座位清單 PDF</ExportItem>

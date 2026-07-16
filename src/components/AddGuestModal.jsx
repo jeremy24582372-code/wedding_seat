@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import './AddGuestModal.css';
 import { CATEGORIES, DEFAULT_CATEGORY, isBuiltinCategory, normalizeCategory } from '../utils/constants';
 import { PARTY_ROLE_COMPANION } from '../utils/partyRows';
+import { useDialogFocusScope } from '../hooks/useDialogFocusScope';
 
 /**
  * Modal for adding a new guest OR editing an existing one.
@@ -13,6 +14,8 @@ import { PARTY_ROLE_COMPANION } from '../utils/partyRows';
  *   initialGuest   — Guest object (傳入時進入「編輯」模式)
  */
 export default function AddGuestModal({ onAdd, onUpdate, onClose, initialGuest }) {
+  const dialogRef = useRef(null);
+  const nameInputRef = useRef(null);
   const isEditMode = Boolean(initialGuest);
   const isCompanion = isEditMode && initialGuest?.partyRole === PARTY_ROLE_COMPANION;
   const initialCategory = normalizeCategory(initialGuest?.category);
@@ -24,6 +27,8 @@ export default function AddGuestModal({ onAdd, onUpdate, onClose, initialGuest }
   const [diet, setDiet]             = useState(initialGuest?.diet     ?? '葷食');
   const [nameEdited, setNameEdited] = useState(initialGuest?.nameEdited === true);
   const [error, setError]           = useState('');
+
+  useDialogFocusScope({ containerRef: dialogRef, initialFocusRef: nameInputRef, onClose });
 
   const resolvedCategory = category === DEFAULT_CATEGORY && customCategory.trim()
     ? customCategory.trim()
@@ -62,11 +67,17 @@ export default function AddGuestModal({ onAdd, onUpdate, onClose, initialGuest }
     <div
       className="modal-backdrop"
       onClick={handleBackdrop}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="add-guest-modal-title"
+      role="presentation"
+      data-mobile-modal="true"
     >
-      <div className="modal">
+      <div
+        ref={dialogRef}
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-guest-modal-title"
+        tabIndex={-1}
+      >
         <header className="modal__header">
           <h2 className="modal__title" id="add-guest-modal-title">
             {isEditMode ? '編輯賓客' : '新增賓客'}
@@ -87,13 +98,13 @@ export default function AddGuestModal({ onAdd, onUpdate, onClose, initialGuest }
               姓名 <span className="modal__required">*</span>
             </label>
             <input
+              ref={nameInputRef}
               id="guest-name"
               className={`modal__input ${error ? 'modal__input--error' : ''}`}
               type="text"
               value={name}
               onChange={e => { setName(e.target.value); setError(''); }}
               placeholder="請輸入賓客姓名"
-              autoFocus
               maxLength={30}
             />
             {error && <span className="modal__error">{error}</span>}

@@ -24,6 +24,8 @@ import ConfirmDialog from './components/ConfirmDialog';
 import OnboardingOverlay, { ONBOARDING_STORAGE_KEY } from './components/OnboardingOverlay';
 import CanvasSettingsModal from './components/CanvasSettingsModal';
 import MobileWorkspace, { MobileSheetHeader } from './components/MobileWorkspace';
+import ExportOptionsDialog from './components/ExportOptionsDialog';
+import ImportOptionsDialog from './components/ImportOptionsDialog';
 import { useMobileWorkspaceMode } from './hooks/useMobileWorkspaceMode';
 import MobileObjectInspector from './components/MobileObjectInspector';
 
@@ -234,7 +236,22 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('overview');
   const [mobilePanel, setMobilePanel] = useState('canvas');
   const [mobileSelection, setMobileSelection] = useState({ tableIds: [], venueElementIds: [] });
-  const isMobileWorkspace = useMobileWorkspaceMode();
+  const [mobileImportDialogOpen, setMobileImportDialogOpen] = useState(false);
+  const [mobileExportDialogOpen, setMobileExportDialogOpen] = useState(false);
+  const closeMobileWorkspace = useCallback(() => {
+    setMobilePanel('canvas');
+    setMobileImportDialogOpen(false);
+    setMobileExportDialogOpen(false);
+  }, []);
+  const openMobileImportDialog = useCallback(() => {
+    setMobileExportDialogOpen(false);
+    setMobileImportDialogOpen(true);
+  }, []);
+  const openMobileExportDialog = useCallback(() => {
+    setMobileImportDialogOpen(false);
+    setMobileExportDialogOpen(true);
+  }, []);
+  const isMobileWorkspace = useMobileWorkspaceMode({ onExitMobile: closeMobileWorkspace });
   const [floorExportMode, setFloorExportMode] = useState(null);
   const [showCanvasSettings, setShowCanvasSettings] = useState(false);
   const [tableLockVersion, setTableLockVersion] = useState(0);
@@ -251,9 +268,9 @@ export default function App() {
   const tablesLocked = workspaceSettings.floorPlan.tablesLocked;
 
   const handlePlannerTabChange = useCallback((nextTab) => {
-    setMobilePanel('canvas');
+    closeMobileWorkspace();
     setActiveTab(nextTab);
-  }, []);
+  }, [closeMobileWorkspace]);
 
   const handleCreateEvent = useCallback(async (eventInput) => {
     try {
@@ -488,6 +505,11 @@ export default function App() {
     toast,
   });
 
+  const handleGuestDragStart = useCallback((event) => {
+    handleDragStart(event);
+    if (isMobileWorkspace) closeMobileWorkspace();
+  }, [closeMobileWorkspace, handleDragStart, isMobileWorkspace]);
+
   const handleOpenSnapshotImport = useCallback(() => {
     snapshotFileInputRef.current?.click();
   }, []);
@@ -703,6 +725,7 @@ export default function App() {
           coupleNames={workspaceSettings.coupleNames}
           canvasWidth={workspaceSettings.floorPlan.canvasWidth}
           canvasHeight={workspaceSettings.floorPlan.canvasHeight}
+          mobileWorkspace={isMobileWorkspace}
           onSettingsChange={updateFloorDesignExportSettings}
           onClose={() => setFloorExportMode(null)}
         />
@@ -713,6 +736,26 @@ export default function App() {
           settings={workspaceSettings.floorPlan}
           onSettingsChange={updateFloorPlanSettings}
           onClose={() => setShowCanvasSettings(false)}
+        />
+      )}
+
+      {isMobileWorkspace && mobileImportDialogOpen && (
+        <ImportOptionsDialog
+          onClose={() => setMobileImportDialogOpen(false)}
+          onImportPortableSnapshot={handleOpenSnapshotImport}
+        />
+      )}
+
+      {isMobileWorkspace && mobileExportDialogOpen && (
+        <ExportOptionsDialog
+          onClose={() => setMobileExportDialogOpen(false)}
+          onExportJSON={exportJSON}
+          onExportCSV={exportCSV}
+          onExportPDF={exportPDF}
+          onExportFloorPDF={() => setFloorExportMode('pdf')}
+          onExportFloorDesignPNG={() => setFloorExportMode('png')}
+          onExportFloorDesignSVG={() => setFloorExportMode('svg')}
+          onExportPortableSnapshot={exportPortableSnapshot}
         />
       )}
 
@@ -736,7 +779,7 @@ export default function App() {
             strategy: MeasuringStrategy.Always,
           },
         }}
-        onDragStart={handleDragStart}
+        onDragStart={handleGuestDragStart}
         onDragEnd={handleDragEnd}
         onDragCancel={handleDragCancel}
       >
@@ -825,32 +868,38 @@ export default function App() {
               {/* Toolbar */}
               <div
                 id="mobile-more-sheet"
+                data-mobile-sheet="true"
                 className={`seating-workspace__toolbar-surface${isMobileWorkspace && mobilePanel === 'more' ? ' seating-workspace__mobile-sheet--active' : ''}`}
-                role={isMobileWorkspace && mobilePanel === 'more' ? 'dialog' : undefined}
-                aria-modal={isMobileWorkspace && mobilePanel === 'more' ? 'true' : undefined}
+                role={isMobileWorkspace && mobilePanel === 'more' ? 'region' : undefined}
                 aria-labelledby={isMobileWorkspace && mobilePanel === 'more' ? 'mobile-more-sheet-title' : undefined}
                 inert={isMobileWorkspace && mobilePanel !== 'more' ? true : undefined}
               >
-                <MobileSheetHeader id="mobile-more-sheet-title" title="更多工具" onClose={() => setMobilePanel('canvas')} />
+                <MobileSheetHeader id="mobile-more-sheet-title" title="更多工具" onClose={closeMobileWorkspace} />
                 <Toolbar
-                onImport={handleOpenImportGuests}
-                onUseExample={() => handleUseExample({ skipConfirm: onboardingActive })}
-                onAddTable={addTable}
-                addTableDisabled={tablesLocked}
-                addTableDisabledReason="桌子已鎖定"
-                onOpenAddGuest={() => setShowAddGuest(true)}
-                onOpenAutoSeat={handleOpenAutoSeat}
-                onOpenCanvasSettings={() => setShowCanvasSettings(true)}
-                onCreateVenueElement={createVenueElement}
-                onExportJSON={exportJSON}
-                onExportPortableSnapshot={exportPortableSnapshot}
-                onImportPortableSnapshot={handleOpenSnapshotImport}
-                onExportCSV={exportCSV}
-                onExportPDF={exportPDF}
-                onExportFloorPDF={() => setFloorExportMode('pdf')}
-                onExportFloorDesignSVG={() => setFloorExportMode('svg')}
-                onExportFloorDesignPNG={() => setFloorExportMode('png')}
-                importLoading={importLoading}
+                  key={isMobileWorkspace ? 'mobile-toolbar' : 'desktop-toolbar'}
+                  onImport={handleOpenImportGuests}
+                  onUseExample={() => handleUseExample({ skipConfirm: onboardingActive })}
+                  onAddTable={addTable}
+                  addTableDisabled={tablesLocked}
+                  addTableDisabledReason="桌子已鎖定"
+                  onOpenAddGuest={() => setShowAddGuest(true)}
+                  onOpenAutoSeat={handleOpenAutoSeat}
+                  onOpenCanvasSettings={() => setShowCanvasSettings(true)}
+                  onCreateVenueElement={createVenueElement}
+                  onExportJSON={exportJSON}
+                  onExportPortableSnapshot={exportPortableSnapshot}
+                  onImportPortableSnapshot={handleOpenSnapshotImport}
+                  onExportCSV={exportCSV}
+                  onExportPDF={exportPDF}
+                  onExportFloorPDF={() => setFloorExportMode('pdf')}
+                  onExportFloorDesignSVG={() => setFloorExportMode('svg')}
+                  onExportFloorDesignPNG={() => setFloorExportMode('png')}
+                  importLoading={importLoading}
+                  mobileWorkspace={isMobileWorkspace}
+                  mobileImportDialogOpen={mobileImportDialogOpen}
+                  mobileExportDialogOpen={mobileExportDialogOpen}
+                  onOpenMobileImportDialog={openMobileImportDialog}
+                  onOpenMobileExportDialog={openMobileExportDialog}
                 />
               </div>
 
@@ -870,13 +919,13 @@ export default function App() {
                 {/* Left sidebar — unassigned guests */}
                 <div
                   id="mobile-guests-sheet"
+                  data-mobile-sheet="true"
                   className={`app-sidebar${poolCollapsed ? ' app-sidebar--collapsed' : ''}${isMobileWorkspace && mobilePanel === 'guests' ? ' seating-workspace__mobile-sheet--active' : ''}`}
-                  role={isMobileWorkspace && mobilePanel === 'guests' ? 'dialog' : undefined}
-                  aria-modal={isMobileWorkspace && mobilePanel === 'guests' ? 'true' : undefined}
+                  role={isMobileWorkspace && mobilePanel === 'guests' ? 'region' : undefined}
                   aria-labelledby={isMobileWorkspace && mobilePanel === 'guests' ? 'mobile-guests-sheet-title' : undefined}
                   inert={isMobileWorkspace && mobilePanel !== 'guests' ? true : undefined}
                 >
-                  <MobileSheetHeader id="mobile-guests-sheet-title" title="未分配賓客" onClose={() => setMobilePanel('canvas')} />
+                  <MobileSheetHeader id="mobile-guests-sheet-title" title="未分配賓客" onClose={closeMobileWorkspace} />
                   <UnassignedPool
                     guests={state.guests}
                     unassignedIds={state.unassignedGuestIds}
@@ -939,6 +988,7 @@ export default function App() {
                       floorPlanSettings={workspaceSettings.floorPlan}
                       onFloorPlanSettingsChange={updateFloorPlanSettings}
                       isDraggingGuest={Boolean(activeGuest)}
+                      mobileWorkspace={isMobileWorkspace}
                       onSelectionChange={setMobileSelection}
                     />
                   )}
@@ -947,13 +997,13 @@ export default function App() {
 
               <section
                 id="mobile-objects-sheet"
+                data-mobile-sheet="true"
                 className={`seating-workspace__objects-surface${isMobileWorkspace && mobilePanel === 'objects' ? ' seating-workspace__mobile-sheet--active' : ''}`}
-                role={isMobileWorkspace && mobilePanel === 'objects' ? 'dialog' : undefined}
-                aria-modal={isMobileWorkspace && mobilePanel === 'objects' ? 'true' : undefined}
+                role={isMobileWorkspace && mobilePanel === 'objects' ? 'region' : undefined}
                 aria-labelledby={isMobileWorkspace && mobilePanel === 'objects' ? 'mobile-objects-sheet-title' : undefined}
                 inert={isMobileWorkspace && mobilePanel !== 'objects' ? true : undefined}
               >
-                <MobileSheetHeader id="mobile-objects-sheet-title" title="物件編輯" onClose={() => setMobilePanel('canvas')} />
+                <MobileSheetHeader id="mobile-objects-sheet-title" title="物件編輯" onClose={closeMobileWorkspace} />
                 <MobileObjectInspector
                   selection={mobileSelection}
                   tables={state.tables}

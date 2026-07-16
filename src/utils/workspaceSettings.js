@@ -8,7 +8,7 @@ import {
 export const WORKSPACE_SETTINGS_STORAGE_KEY = 'wedding-seating-workspace-settings:v1';
 
 export const DEFAULT_FLOOR_PLAN_SETTINGS = {
-  zoom: 0.85,
+  zoom: 0.65,
   snapEnabled: true,
   guidesEnabled: true,
   tablesLocked: false,

@@ -1,0 +1,8 @@
+- status "載入中" [ref=e3]:
+  - generic [ref=e4]:
+    - banner [ref=e5]:
+      - strong [ref=e9]
+    - navigation [ref=e10]
+    - main [ref=e15]:
+      - strong [ref=e17]
+  - paragraph [ref=e29]: 正在載入本機排座資料…

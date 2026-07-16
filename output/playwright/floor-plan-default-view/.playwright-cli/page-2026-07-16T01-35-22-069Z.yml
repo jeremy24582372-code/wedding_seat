@@ -1,0 +1,477 @@
+- generic [ref=f2e2]:
+  - generic [ref=f2e32]:
+    - banner [ref=f2e33]:
+      - heading "Jeremy & Yuri Wedding Seating 排座位幫手" [level=1] [ref=f2e37]:
+        - generic [ref=f2e38]: Jeremy & Yuri Wedding Seating
+        - text: 排座位幫手
+      - generic "系統狀態" [ref=f2e39]:
+        - button "新手引導" [ref=f2e40] [cursor=pointer]
+        - button "贊助" [ref=f2e42] [cursor=pointer]
+        - generic [ref=f2e43]: 本機已啟用
+        - generic [ref=f2e45]: 尚未儲存
+        - generic [ref=f2e46]: 尚未備份
+    - navigation "排座工作台分頁" [ref=f2e47]:
+      - button "總覽 0/0" [ref=f2e48] [cursor=pointer]:
+        - generic [ref=f2e49]: 總覽
+        - generic [ref=f2e50]: 0/0
+      - button "賓客 0 筆" [ref=f2e51] [cursor=pointer]:
+        - generic [ref=f2e52]: 賓客
+        - generic [ref=f2e53]: 0 筆
+      - button "群組 0 組" [ref=f2e54] [cursor=pointer]:
+        - generic [ref=f2e55]: 群組
+        - generic [ref=f2e56]: 0 組
+      - button "座位圖 10 桌" [ref=f2e57] [cursor=pointer]:
+        - generic [ref=f2e58]: 座位圖
+        - generic [ref=f2e59]: 10 桌
+    - generic [ref=f2e60]:
+      - generic [ref=f2e261]:
+        - banner "座位圖操作列" [ref=f2e263]:
+          - generic [ref=f2e264]:
+            - strong [ref=f2e265]: 座位圖工具
+            - generic [ref=f2e266]: 安排賓客與管理桌次
+          - generic [ref=f2e267]:
+            - region "安排操作" [ref=f2e268]:
+              - generic [ref=f2e269]: 安排
+              - generic [ref=f2e270]:
+                - button "開啟自動排座規則" [ref=f2e271] [cursor=pointer]: 自動排座
+                - button "手動新增賓客" [ref=f2e272] [cursor=pointer]: 新增賓客
+                - button "新增桌次" [ref=f2e274] [cursor=pointer]
+                - button "新增物件" [ref=f2e276] [cursor=pointer]
+            - region "設定操作" [ref=f2e277]:
+              - generic [ref=f2e278]: 設定
+              - button "開啟畫布大小設定" [ref=f2e280] [cursor=pointer]: ⚙ 畫布
+            - region "資料操作" [ref=f2e281]:
+              - generic [ref=f2e282]: 資料
+              - generic [ref=f2e283]:
+                - button "開啟匯入賓客窗格" [ref=f2e284] [cursor=pointer]: 匯入賓客
+                - button "建立匿名匯入範例活動" [ref=f2e285] [cursor=pointer]: 匯入範例
+            - region "輸出操作" [ref=f2e286]:
+              - generic [ref=f2e287]: 輸出
+              - generic [ref=f2e288]:
+                - button "匯入" [ref=f2e290] [cursor=pointer]
+                - button "匯出" [ref=f2e292] [cursor=pointer]
+        - region "座位圖操作提示" [ref=f2e293]:
+          - generic [ref=f2e294]:
+            - strong [ref=f2e295]: 座位圖工作區
+            - generic [ref=f2e296]: 拖曳賓客到空位；滿桌可交換座位，點擊已安排座位可移回未分配。
+          - generic "座位圖統計" [ref=f2e297]:
+            - generic [ref=f2e298]:
+              - generic [ref=f2e299]: "0"
+              - text: 未分配
+            - generic [ref=f2e300]:
+              - generic [ref=f2e301]: "0"
+              - text: 滿桌
+        - generic [ref=f2e302]:
+          - complementary [ref=f2e304]:
+            - generic [ref=f2e305]:
+              - heading "未分配座位" [level=2] [ref=f2e307]
+              - generic [ref=f2e308]:
+                - generic "0 位未分配" [ref=f2e309]: 0 位
+                - button "收合未分配座位面板" [expanded] [ref=f2e310] [cursor=pointer]: ‹
+            - generic [ref=f2e311]:
+              - textbox "搜尋姓名或群組" [ref=f2e312]:
+                - /placeholder: 搜尋姓名或群組…
+              - combobox "篩選分類" [ref=f2e313]:
+                - option "全部分類" [selected]
+                - option "新郎親友"
+                - option "新娘親友"
+                - option "共同朋友"
+                - option "同事"
+                - option "其他"
+            - button "☑ 多選" [disabled] [ref=f2e315] [cursor=pointer]
+            - generic [ref=f2e316]: 所有座位需求已分配桌次
+          - main [ref=f2e318]:
+            - generic [ref=f2e319]:
+              - generic "場地視圖控制" [ref=f2e320]:
+                - generic [ref=f2e321]:
+                  - generic "縮放與視角" [ref=f2e322]:
+                    - generic [ref=f2e323]: 視角
+                    - button "放大" [ref=f2e324] [cursor=pointer]: ＋
+                    - button "縮小" [ref=f2e325] [cursor=pointer]: －
+                    - button "回到預設視角（65%）" [ref=f2e326] [cursor=pointer]: 預設
+                    - button "全景適應" [active] [ref=f2e327] [cursor=pointer]: 全景
+                  - generic "吸附與輔助線" [ref=f2e328]:
+                    - generic [ref=f2e329]: 排列
+                    - button "停用格線吸附" [pressed] [ref=f2e330] [cursor=pointer]: 格線
+                    - button "格線大小 40px" [ref=f2e331] [cursor=pointer]: "40"
+                    - button "停用智慧輔助線" [pressed] [ref=f2e332] [cursor=pointer]: 輔助
+                  - generic "選取桌子對齊" [ref=f2e333]:
+                    - generic [ref=f2e334]: 對齊
+                    - button "水平對齊選取桌子或物件" [disabled]: 水平
+                    - button "垂直對齊選取桌子或物件" [disabled]: 垂直
+                    - button "左右置中選取桌子或物件到畫布中央" [disabled]: 置中
+                  - generic "桌子鎖定" [ref=f2e335]:
+                    - generic [ref=f2e336]: 安全
+                    - button "鎖定桌子位置" [ref=f2e337] [cursor=pointer]: 鎖定
+                  - generic [ref=f2e338]: 65%
+              - generic [ref=f2e340]:
+                - button "操作說明" [ref=f2e341] [cursor=pointer]
+                - button "圖層" [ref=f2e342] [cursor=pointer]
+                - generic "編輯操作" [ref=f2e343]:
+                  - button "撤銷上一步操作" [ref=f2e344] [cursor=pointer]:
+                    - generic [ref=f2e345]: ↶
+                  - button "重做下一步操作" [disabled] [ref=f2e346]:
+                    - generic [ref=f2e347]: ↷
+              - generic [ref=f2e350]:
+                - generic: 婚宴廳
+                - generic [ref=f2e351]:
+                  - generic "移動 1桌" [ref=f2e352]:
+                    - generic [ref=f2e353]: 移動
+                    - generic "點擊改名" [ref=f2e354]:
+                      - text: 1桌
+                      - generic: 改名
+                  - article "1桌，0/10 人，主桌" [ref=f2e355]:
+                    - button "刪除 1桌" [ref=f2e356] [cursor=pointer]: X
+                    - generic [ref=f2e357]:
+                      - generic "座位 1（空）" [ref=f2e360] [cursor=pointer]: "1"
+                      - generic "座位 2（空）" [ref=f2e361] [cursor=pointer]: "2"
+                      - generic "座位 3（空）" [ref=f2e362] [cursor=pointer]: "3"
+                      - generic "座位 4（空）" [ref=f2e363] [cursor=pointer]: "4"
+                      - generic "座位 5（空）" [ref=f2e364] [cursor=pointer]: "5"
+                      - generic "座位 6（空）" [ref=f2e365] [cursor=pointer]: "6"
+                      - generic "座位 7（空）" [ref=f2e366] [cursor=pointer]: "7"
+                      - generic "座位 8（空）" [ref=f2e367] [cursor=pointer]: "8"
+                      - generic "座位 9（空）" [ref=f2e368] [cursor=pointer]: "9"
+                      - generic "座位 10（空）" [ref=f2e369] [cursor=pointer]: "10"
+                      - generic:
+                        - generic "雙擊重新命名" [ref=f2e370] [cursor=pointer]: 1桌
+                        - generic: 0/10
+                    - generic "1桌 桌型與容量" [ref=f2e371]:
+                      - generic [ref=f2e372]:
+                        - generic [ref=f2e373]: 桌型
+                        - combobox "桌型" [ref=f2e374]:
+                          - option "圓桌"
+                          - option "長桌"
+                          - option "方桌"
+                          - option "橢圓桌"
+                          - option "主桌" [selected]
+                          - option "自訂桌"
+                      - generic [ref=f2e375]:
+                        - generic [ref=f2e376]: 容量
+                        - spinbutton "1桌 容量" [ref=f2e377]: "10"
+                  - button "旋轉 1桌" [ref=f2e378]:
+                    - generic [ref=f2e380]: ↻
+                - generic [ref=f2e381]:
+                  - generic "移動 2桌" [ref=f2e382]:
+                    - generic [ref=f2e383]: 移動
+                    - generic "點擊改名" [ref=f2e384]:
+                      - text: 2桌
+                      - generic: 改名
+                  - article "2桌，0/10 人，圓桌" [ref=f2e385]:
+                    - button "刪除 2桌" [ref=f2e386] [cursor=pointer]: X
+                    - generic [ref=f2e387]:
+                      - generic "座位 1（空）" [ref=f2e390] [cursor=pointer]: "1"
+                      - generic "座位 2（空）" [ref=f2e391] [cursor=pointer]: "2"
+                      - generic "座位 3（空）" [ref=f2e392] [cursor=pointer]: "3"
+                      - generic "座位 4（空）" [ref=f2e393] [cursor=pointer]: "4"
+                      - generic "座位 5（空）" [ref=f2e394] [cursor=pointer]: "5"
+                      - generic "座位 6（空）" [ref=f2e395] [cursor=pointer]: "6"
+                      - generic "座位 7（空）" [ref=f2e396] [cursor=pointer]: "7"
+                      - generic "座位 8（空）" [ref=f2e397] [cursor=pointer]: "8"
+                      - generic "座位 9（空）" [ref=f2e398] [cursor=pointer]: "9"
+                      - generic "座位 10（空）" [ref=f2e399] [cursor=pointer]: "10"
+                      - generic:
+                        - generic "雙擊重新命名" [ref=f2e400] [cursor=pointer]: 2桌
+                        - generic: 0/10
+                    - generic "2桌 桌型與容量" [ref=f2e401]:
+                      - generic [ref=f2e402]:
+                        - generic [ref=f2e403]: 桌型
+                        - combobox "桌型" [ref=f2e404]:
+                          - option "圓桌" [selected]
+                          - option "長桌"
+                          - option "方桌"
+                          - option "橢圓桌"
+                          - option "主桌"
+                          - option "自訂桌"
+                      - generic [ref=f2e405]:
+                        - generic [ref=f2e406]: 容量
+                        - spinbutton "2桌 容量" [ref=f2e407]: "10"
+                - generic [ref=f2e408]:
+                  - generic "移動 3桌" [ref=f2e409]:
+                    - generic [ref=f2e410]: 移動
+                    - generic "點擊改名" [ref=f2e411]:
+                      - text: 3桌
+                      - generic: 改名
+                  - article "3桌，0/10 人，圓桌" [ref=f2e412]:
+                    - button "刪除 3桌" [ref=f2e413] [cursor=pointer]: X
+                    - generic [ref=f2e414]:
+                      - generic "座位 1（空）" [ref=f2e417] [cursor=pointer]: "1"
+                      - generic "座位 2（空）" [ref=f2e418] [cursor=pointer]: "2"
+                      - generic "座位 3（空）" [ref=f2e419] [cursor=pointer]: "3"
+                      - generic "座位 4（空）" [ref=f2e420] [cursor=pointer]: "4"
+                      - generic "座位 5（空）" [ref=f2e421] [cursor=pointer]: "5"
+                      - generic "座位 6（空）" [ref=f2e422] [cursor=pointer]: "6"
+                      - generic "座位 7（空）" [ref=f2e423] [cursor=pointer]: "7"
+                      - generic "座位 8（空）" [ref=f2e424] [cursor=pointer]: "8"
+                      - generic "座位 9（空）" [ref=f2e425] [cursor=pointer]: "9"
+                      - generic "座位 10（空）" [ref=f2e426] [cursor=pointer]: "10"
+                      - generic:
+                        - generic "雙擊重新命名" [ref=f2e427] [cursor=pointer]: 3桌
+                        - generic: 0/10
+                    - generic "3桌 桌型與容量" [ref=f2e428]:
+                      - generic [ref=f2e429]:
+                        - generic [ref=f2e430]: 桌型
+                        - combobox "桌型" [ref=f2e431]:
+                          - option "圓桌" [selected]
+                          - option "長桌"
+                          - option "方桌"
+                          - option "橢圓桌"
+                          - option "主桌"
+                          - option "自訂桌"
+                      - generic [ref=f2e432]:
+                        - generic [ref=f2e433]: 容量
+                        - spinbutton "3桌 容量" [ref=f2e434]: "10"
+                - generic [ref=f2e435]:
+                  - generic "移動 4桌" [ref=f2e436]:
+                    - generic [ref=f2e437]: 移動
+                    - generic "點擊改名" [ref=f2e438]:
+                      - text: 4桌
+                      - generic: 改名
+                  - article "4桌，0/10 人，圓桌" [ref=f2e439]:
+                    - button "刪除 4桌" [ref=f2e440] [cursor=pointer]: X
+                    - generic [ref=f2e441]:
+                      - generic "座位 1（空）" [ref=f2e444] [cursor=pointer]: "1"
+                      - generic "座位 2（空）" [ref=f2e445] [cursor=pointer]: "2"
+                      - generic "座位 3（空）" [ref=f2e446] [cursor=pointer]: "3"
+                      - generic "座位 4（空）" [ref=f2e447] [cursor=pointer]: "4"
+                      - generic "座位 5（空）" [ref=f2e448] [cursor=pointer]: "5"
+                      - generic "座位 6（空）" [ref=f2e449] [cursor=pointer]: "6"
+                      - generic "座位 7（空）" [ref=f2e450] [cursor=pointer]: "7"
+                      - generic "座位 8（空）" [ref=f2e451] [cursor=pointer]: "8"
+                      - generic "座位 9（空）" [ref=f2e452] [cursor=pointer]: "9"
+                      - generic "座位 10（空）" [ref=f2e453] [cursor=pointer]: "10"
+                      - generic:
+                        - generic "雙擊重新命名" [ref=f2e454] [cursor=pointer]: 4桌
+                        - generic: 0/10
+                    - generic "4桌 桌型與容量" [ref=f2e455]:
+                      - generic [ref=f2e456]:
+                        - generic [ref=f2e457]: 桌型
+                        - combobox "桌型" [ref=f2e458]:
+                          - option "圓桌" [selected]
+                          - option "長桌"
+                          - option "方桌"
+                          - option "橢圓桌"
+                          - option "主桌"
+                          - option "自訂桌"
+                      - generic [ref=f2e459]:
+                        - generic [ref=f2e460]: 容量
+                        - spinbutton "4桌 容量" [ref=f2e461]: "10"
+                - generic [ref=f2e462]:
+                  - generic "移動 5桌" [ref=f2e463]:
+                    - generic [ref=f2e464]: 移動
+                    - generic "點擊改名" [ref=f2e465]:
+                      - text: 5桌
+                      - generic: 改名
+                  - article "5桌，0/10 人，圓桌" [ref=f2e466]:
+                    - button "刪除 5桌" [ref=f2e467] [cursor=pointer]: X
+                    - generic [ref=f2e468]:
+                      - generic "座位 1（空）" [ref=f2e471] [cursor=pointer]: "1"
+                      - generic "座位 2（空）" [ref=f2e472] [cursor=pointer]: "2"
+                      - generic "座位 3（空）" [ref=f2e473] [cursor=pointer]: "3"
+                      - generic "座位 4（空）" [ref=f2e474] [cursor=pointer]: "4"
+                      - generic "座位 5（空）" [ref=f2e475] [cursor=pointer]: "5"
+                      - generic "座位 6（空）" [ref=f2e476] [cursor=pointer]: "6"
+                      - generic "座位 7（空）" [ref=f2e477] [cursor=pointer]: "7"
+                      - generic "座位 8（空）" [ref=f2e478] [cursor=pointer]: "8"
+                      - generic "座位 9（空）" [ref=f2e479] [cursor=pointer]: "9"
+                      - generic "座位 10（空）" [ref=f2e480] [cursor=pointer]: "10"
+                      - generic:
+                        - generic "雙擊重新命名" [ref=f2e481] [cursor=pointer]: 5桌
+                        - generic: 0/10
+                    - generic "5桌 桌型與容量" [ref=f2e482]:
+                      - generic [ref=f2e483]:
+                        - generic [ref=f2e484]: 桌型
+                        - combobox "桌型" [ref=f2e485]:
+                          - option "圓桌" [selected]
+                          - option "長桌"
+                          - option "方桌"
+                          - option "橢圓桌"
+                          - option "主桌"
+                          - option "自訂桌"
+                      - generic [ref=f2e486]:
+                        - generic [ref=f2e487]: 容量
+                        - spinbutton "5桌 容量" [ref=f2e488]: "10"
+                - generic [ref=f2e489]:
+                  - generic "移動 6桌" [ref=f2e490]:
+                    - generic [ref=f2e491]: 移動
+                    - generic "點擊改名" [ref=f2e492]:
+                      - text: 6桌
+                      - generic: 改名
+                  - article "6桌，0/10 人，圓桌" [ref=f2e493]:
+                    - button "刪除 6桌" [ref=f2e494] [cursor=pointer]: X
+                    - generic [ref=f2e495]:
+                      - generic "座位 1（空）" [ref=f2e498] [cursor=pointer]: "1"
+                      - generic "座位 2（空）" [ref=f2e499] [cursor=pointer]: "2"
+                      - generic "座位 3（空）" [ref=f2e500] [cursor=pointer]: "3"
+                      - generic "座位 4（空）" [ref=f2e501] [cursor=pointer]: "4"
+                      - generic "座位 5（空）" [ref=f2e502] [cursor=pointer]: "5"
+                      - generic "座位 6（空）" [ref=f2e503] [cursor=pointer]: "6"
+                      - generic "座位 7（空）" [ref=f2e504] [cursor=pointer]: "7"
+                      - generic "座位 8（空）" [ref=f2e505] [cursor=pointer]: "8"
+                      - generic "座位 9（空）" [ref=f2e506] [cursor=pointer]: "9"
+                      - generic "座位 10（空）" [ref=f2e507] [cursor=pointer]: "10"
+                      - generic:
+                        - generic "雙擊重新命名" [ref=f2e508] [cursor=pointer]: 6桌
+                        - generic: 0/10
+                    - generic "6桌 桌型與容量" [ref=f2e509]:
+                      - generic [ref=f2e510]:
+                        - generic [ref=f2e511]: 桌型
+                        - combobox "桌型" [ref=f2e512]:
+                          - option "圓桌" [selected]
+                          - option "長桌"
+                          - option "方桌"
+                          - option "橢圓桌"
+                          - option "主桌"
+                          - option "自訂桌"
+                      - generic [ref=f2e513]:
+                        - generic [ref=f2e514]: 容量
+                        - spinbutton "6桌 容量" [ref=f2e515]: "10"
+                - generic [ref=f2e516]:
+                  - generic "移動 7桌" [ref=f2e517]:
+                    - generic [ref=f2e518]: 移動
+                    - generic "點擊改名" [ref=f2e519]:
+                      - text: 7桌
+                      - generic: 改名
+                  - article "7桌，0/10 人，圓桌" [ref=f2e520]:
+                    - button "刪除 7桌" [ref=f2e521] [cursor=pointer]: X
+                    - generic [ref=f2e522]:
+                      - generic "座位 1（空）" [ref=f2e525] [cursor=pointer]: "1"
+                      - generic "座位 2（空）" [ref=f2e526] [cursor=pointer]: "2"
+                      - generic "座位 3（空）" [ref=f2e527] [cursor=pointer]: "3"
+                      - generic "座位 4（空）" [ref=f2e528] [cursor=pointer]: "4"
+                      - generic "座位 5（空）" [ref=f2e529] [cursor=pointer]: "5"
+                      - generic "座位 6（空）" [ref=f2e530] [cursor=pointer]: "6"
+                      - generic "座位 7（空）" [ref=f2e531] [cursor=pointer]: "7"
+                      - generic "座位 8（空）" [ref=f2e532] [cursor=pointer]: "8"
+                      - generic "座位 9（空）" [ref=f2e533] [cursor=pointer]: "9"
+                      - generic "座位 10（空）" [ref=f2e534] [cursor=pointer]: "10"
+                      - generic:
+                        - generic "雙擊重新命名" [ref=f2e535] [cursor=pointer]: 7桌
+                        - generic: 0/10
+                    - generic "7桌 桌型與容量" [ref=f2e536]:
+                      - generic [ref=f2e537]:
+                        - generic [ref=f2e538]: 桌型
+                        - combobox "桌型" [ref=f2e539]:
+                          - option "圓桌" [selected]
+                          - option "長桌"
+                          - option "方桌"
+                          - option "橢圓桌"
+                          - option "主桌"
+                          - option "自訂桌"
+                      - generic [ref=f2e540]:
+                        - generic [ref=f2e541]: 容量
+                        - spinbutton "7桌 容量" [ref=f2e542]: "10"
+                - generic [ref=f2e543]:
+                  - generic "移動 8桌" [ref=f2e544]:
+                    - generic [ref=f2e545]: 移動
+                    - generic "點擊改名" [ref=f2e546]:
+                      - text: 8桌
+                      - generic: 改名
+                  - article "8桌，0/10 人，圓桌" [ref=f2e547]:
+                    - button "刪除 8桌" [ref=f2e548] [cursor=pointer]: X
+                    - generic [ref=f2e549]:
+                      - generic "座位 1（空）" [ref=f2e552] [cursor=pointer]: "1"
+                      - generic "座位 2（空）" [ref=f2e553] [cursor=pointer]: "2"
+                      - generic "座位 3（空）" [ref=f2e554] [cursor=pointer]: "3"
+                      - generic "座位 4（空）" [ref=f2e555] [cursor=pointer]: "4"
+                      - generic "座位 5（空）" [ref=f2e556] [cursor=pointer]: "5"
+                      - generic "座位 6（空）" [ref=f2e557] [cursor=pointer]: "6"
+                      - generic "座位 7（空）" [ref=f2e558] [cursor=pointer]: "7"
+                      - generic "座位 8（空）" [ref=f2e559] [cursor=pointer]: "8"
+                      - generic "座位 9（空）" [ref=f2e560] [cursor=pointer]: "9"
+                      - generic "座位 10（空）" [ref=f2e561] [cursor=pointer]: "10"
+                      - generic:
+                        - generic "雙擊重新命名" [ref=f2e562] [cursor=pointer]: 8桌
+                        - generic: 0/10
+                    - generic "8桌 桌型與容量" [ref=f2e563]:
+                      - generic [ref=f2e564]:
+                        - generic [ref=f2e565]: 桌型
+                        - combobox "桌型" [ref=f2e566]:
+                          - option "圓桌" [selected]
+                          - option "長桌"
+                          - option "方桌"
+                          - option "橢圓桌"
+                          - option "主桌"
+                          - option "自訂桌"
+                      - generic [ref=f2e567]:
+                        - generic [ref=f2e568]: 容量
+                        - spinbutton "8桌 容量" [ref=f2e569]: "10"
+                - generic [ref=f2e570]:
+                  - generic "移動 9桌" [ref=f2e571]:
+                    - generic [ref=f2e572]: 移動
+                    - generic "點擊改名" [ref=f2e573]:
+                      - text: 9桌
+                      - generic: 改名
+                  - article "9桌，0/10 人，圓桌" [ref=f2e574]:
+                    - button "刪除 9桌" [ref=f2e575] [cursor=pointer]: X
+                    - generic [ref=f2e576]:
+                      - generic "座位 1（空）" [ref=f2e579] [cursor=pointer]: "1"
+                      - generic "座位 2（空）" [ref=f2e580] [cursor=pointer]: "2"
+                      - generic "座位 3（空）" [ref=f2e581] [cursor=pointer]: "3"
+                      - generic "座位 4（空）" [ref=f2e582] [cursor=pointer]: "4"
+                      - generic "座位 5（空）" [ref=f2e583] [cursor=pointer]: "5"
+                      - generic "座位 6（空）" [ref=f2e584] [cursor=pointer]: "6"
+                      - generic "座位 7（空）" [ref=f2e585] [cursor=pointer]: "7"
+                      - generic "座位 8（空）" [ref=f2e586] [cursor=pointer]: "8"
+                      - generic "座位 9（空）" [ref=f2e587] [cursor=pointer]: "9"
+                      - generic "座位 10（空）" [ref=f2e588] [cursor=pointer]: "10"
+                      - generic:
+                        - generic "雙擊重新命名" [ref=f2e589] [cursor=pointer]: 9桌
+                        - generic: 0/10
+                    - generic "9桌 桌型與容量" [ref=f2e590]:
+                      - generic [ref=f2e591]:
+                        - generic [ref=f2e592]: 桌型
+                        - combobox "桌型" [ref=f2e593]:
+                          - option "圓桌" [selected]
+                          - option "長桌"
+                          - option "方桌"
+                          - option "橢圓桌"
+                          - option "主桌"
+                          - option "自訂桌"
+                      - generic [ref=f2e594]:
+                        - generic [ref=f2e595]: 容量
+                        - spinbutton "9桌 容量" [ref=f2e596]: "10"
+                - generic [ref=f2e597]:
+                  - generic "移動 10桌" [ref=f2e598]:
+                    - generic [ref=f2e599]: 移動
+                    - generic "點擊改名" [ref=f2e600]:
+                      - text: 10桌
+                      - generic: 改名
+                  - article "10桌，0/10 人，圓桌" [ref=f2e601]:
+                    - button "刪除 10桌" [ref=f2e602] [cursor=pointer]: X
+                    - generic [ref=f2e603]:
+                      - generic "座位 1（空）" [ref=f2e606] [cursor=pointer]: "1"
+                      - generic "座位 2（空）" [ref=f2e607] [cursor=pointer]: "2"
+                      - generic "座位 3（空）" [ref=f2e608] [cursor=pointer]: "3"
+                      - generic "座位 4（空）" [ref=f2e609] [cursor=pointer]: "4"
+                      - generic "座位 5（空）" [ref=f2e610] [cursor=pointer]: "5"
+                      - generic "座位 6（空）" [ref=f2e611] [cursor=pointer]: "6"
+                      - generic "座位 7（空）" [ref=f2e612] [cursor=pointer]: "7"
+                      - generic "座位 8（空）" [ref=f2e613] [cursor=pointer]: "8"
+                      - generic "座位 9（空）" [ref=f2e614] [cursor=pointer]: "9"
+                      - generic "座位 10（空）" [ref=f2e615] [cursor=pointer]: "10"
+                      - generic:
+                        - generic "雙擊重新命名" [ref=f2e616] [cursor=pointer]: 10桌
+                        - generic: 0/10
+                    - generic "10桌 桌型與容量" [ref=f2e617]:
+                      - generic [ref=f2e618]:
+                        - generic [ref=f2e619]: 桌型
+                        - combobox "桌型" [ref=f2e620]:
+                          - option "圓桌" [selected]
+                          - option "長桌"
+                          - option "方桌"
+                          - option "橢圓桌"
+                          - option "主桌"
+                          - option "自訂桌"
+                      - generic [ref=f2e621]:
+                        - generic [ref=f2e622]: 容量
+                        - spinbutton "10桌 容量" [ref=f2e623]: "10"
+      - contentinfo "網站權利聲明" [ref=f2e252]:
+        - generic [ref=f2e253]:
+          - paragraph [ref=f2e254]: © 2026 Jeremy. All rights reserved.
+          - paragraph [ref=f2e255]: 本網站之程式碼、介面設計、文字內容、圖示、流程設計與相關素材，除另有標示外，均由網站作者保有相關權利。未經授權，不得重製、改作、散布、公開傳輸或作為商業用途。
+        - navigation "法律資訊" [ref=f2e256]:
+          - button "使用條款" [ref=f2e257] [cursor=pointer]
+          - generic [ref=f2e258]: ｜
+          - button "隱私權說明" [ref=f2e259] [cursor=pointer]
+  - status [ref=f2e260]

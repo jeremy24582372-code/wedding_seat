@@ -205,6 +205,8 @@ function assertStatePartition(state, label) {
       vertical: 8,
       guestNameFontScale: 1,
       showTableOccupancy: false,
+      contentOffsetY: 0,
+      centerAisleGap: 8,
     },
   };
   const storage = createMemoryStorage({

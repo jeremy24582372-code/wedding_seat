@@ -757,6 +757,10 @@
   transform: none;
 }
 
+.table-zone--seat-interaction-disabled .table-zone__seat {
+  pointer-events: none;
+}
+
 .table-zone__settings--custom {
   grid-template-columns: minmax(0, 1fr) 76px 84px;
   max-width: 264px;
@@ -816,6 +820,63 @@
   font-weight: 700;
   line-height: 1.35;
   padding: 2px var(--space-1) 0;
+}
+
+@media (width <= 760px) {
+  .table-zone__remove-icon {
+    display: none;
+  }
+
+  .table-zone__settings {
+    display: none;
+  }
+
+  .table-zone__settings--custom {
+    display: block;
+    width: auto;
+    max-width: none;
+  }
+
+  .table-zone__settings--custom > label {
+    display: none;
+  }
+
+  .table-zone__custom-edit-btn,
+  .table-zone__rename-input {
+    min-width: var(--floor-plan-touch-target, 44px);
+    min-height: var(--floor-plan-touch-target, 44px);
+    font-size: var(--floor-plan-input-font-size, 16px);
+  }
+}
+
+@media (width <= 760px) and (hover: none) {
+  .table-zone__seat-actions {
+    gap: var(--floor-plan-touch-gap, var(--space-2));
+    min-width: var(--floor-plan-touch-target, 44px);
+    padding: var(--floor-plan-touch-gap, var(--space-2));
+  }
+
+  .table-zone__seat-btn {
+    width: var(--floor-plan-touch-target, 44px);
+    height: var(--floor-plan-touch-target, 44px);
+    min-width: var(--floor-plan-touch-target, 44px);
+    min-height: var(--floor-plan-touch-target, 44px);
+    font-size: var(--floor-plan-action-font-size, 12px);
+  }
+
+  .table-zone__seat:hover:not(:focus-within) .table-zone__seat-actions {
+    opacity: 0;
+    visibility: hidden;
+    transform: translate(6px, -50%) scale(0.94);
+    pointer-events: none;
+  }
+
+  .table-zone__seat:focus-within .table-zone__seat-actions {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(0, -50%) scale(1);
+    pointer-events: auto;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

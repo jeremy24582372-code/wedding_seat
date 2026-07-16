@@ -337,6 +337,7 @@ function renderDesignChartPage(model) {
   const designSvg = buildWeddingFloorDesignSvg(model.floorDesignModel, {
     meta: model.meta,
     legendItems: model.legendItems,
+    ...(model.floorDesignRenderOptions ?? {}),
   });
 
   return `
@@ -1050,5 +1051,10 @@ export function buildWeddingFloorPrintHTML(state, options = {}) {
   return renderWeddingFloorPrintHTML({
     ...layoutModel,
     floorDesignModel,
+    floorDesignRenderOptions: {
+      backgroundImageBaseUrl: options.backgroundImageBaseUrl,
+      backgroundImageUrl: options.backgroundImageUrl,
+      coupleNames: options.coupleNames,
+    },
   });
 }

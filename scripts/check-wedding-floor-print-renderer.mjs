@@ -131,7 +131,13 @@ assert.match(html, /Jeremy &amp; Yuri/);
 assert.match(customCoupleHtml, /Alex &amp; Mina/);
 assert.match(customCoupleHtml, /<title>Alex &amp; Mina 婚禮桌次位置圖 - 2026-06-08<\/title>/);
 assert.doesNotMatch(customCoupleHtml, /Jeremy &amp; Yuri/);
-assert.match(html, /婚 禮 桌 次 位 置 圖/);
+assert.match(html, /class="wfp-design-background-image"/);
+assert.match(html, /data-background-image="OUTPUT\.png"[\s\S]*?href="\/floor-design-background\/OUTPUT\.png"/);
+assert.match(html, /wfp-design-couple-name--groom"[\s\S]*?>Jeremy<\/text>/);
+assert.match(html, /wfp-design-couple-name--bride"[\s\S]*?>Yuri<\/text>/);
+assert.match(customCoupleHtml, /wfp-design-couple-name--groom"[\s\S]*?>Alex<\/text>/);
+assert.match(customCoupleHtml, /wfp-design-couple-name--bride"[\s\S]*?>Mina<\/text>/);
+assert.doesNotMatch(html, /婚 禮 桌 次 位 置 圖/, 'Background artwork replaces the legacy text title');
 assert.doesNotMatch(html, /WEDDING SEATING CHART/, 'Removed English subtitle must not return');
 assert.doesNotMatch(html, /aria-label="舞台"/, 'Rendered PDF first page must not expose a stage accessibility label');
 assert.doesNotMatch(html, />舞台</, 'Rendered PDF first page must not include visible stage text');
@@ -145,22 +151,11 @@ assert.match(html, /font-size: 3\.2px;/, 'Regular table labels must stay compact
 assert.match(html, /\.wfp-design-legend-title\s*\{[\s\S]*?font-size: calc\(5px \* var\(--wfp-page-scale, 1\)\);/, 'Legend title must stay compact');
 assert.match(html, /\.wfp-design-legend-text\s*\{[\s\S]*?font-size: calc\(3\.8px \* var\(--wfp-page-scale, 1\)\);/, 'Legend item text must stay compact');
 assert.equal(
-  countMatches(html, /class="wfp-design-corner-photo\b/g),
-  4,
-  'Rendered PDF first page must use the four reference corner PNGs'
+  countMatches(html, /class="wfp-design-background-image\b/g),
+  1,
+  'Rendered PDF first page must use one full-page reference background image'
 );
-[
-  ['top-left', 'top_left.png'],
-  ['top-right', 'top_right.png'],
-  ['bottom-left', 'bottom_left.png'],
-  ['bottom-right', 'bottom_right.png'],
-].forEach(([position, fileName]) => {
-  assert.match(
-    html,
-    new RegExp(`data-corner-photo="${position}"[\\s\\S]*?href="/floor-design-corners/${fileName}"`),
-    `${position} corner must use the reference PNG from public/floor-design-corners`
-  );
-});
+assert.doesNotMatch(html, /class="wfp-design-corner-photo\b/, 'Legacy corner-photo composition must not return');
 assert.doesNotMatch(html, /class="wfp-design-floral\b/, 'Hand-drawn SVG floral corners must not return');
 assert.match(html, /class="wfp-design-legend-list" data-layout="single-row" transform="translate\([\d.]+ [\d.]+\)"/, 'Legend list must stay below the expanded content frame in one row');
 assert.equal(

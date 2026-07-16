@@ -139,8 +139,12 @@ assert.match(tableZoneSource, /customEditMode/, 'TableZone should expose custom 
 assert.match(tableZoneSource, /編輯桌型/, 'TableZone should expose a custom-shape edit command');
 assert.match(tableZoneSource, /完成/, 'TableZone should expose a custom-shape completion command');
 assert.match(tableZoneSource, /const canEditCustomShape = isCustomTable && !tableLocked/, 'Locked tables must not be editable');
-assert.match(tableZoneSource, /disabled=\{tableLocked\}/, 'Custom edit button should be disabled when tables are locked');
-assert.match(tableZoneSource, /disabled=\{customEditModeActive\}/, 'Seat drag/drop should pause while editing custom table geometry');
+assert.match(
+  tableZoneSource,
+  /className="table-zone__custom-edit-btn"[\s\S]{0,240}disabled=\{tableLocked \|\| seatInteractionDisabled\}/,
+  'Custom edit button should be disabled when tables are locked or mobile seat editing is unavailable'
+);
+assert.match(tableZoneSource, /disabled=\{customEditModeActive \|\| seatInteractionDisabled\}/, 'Seat drag/drop should pause while editing custom table geometry or in mobile overview mode');
 assert.match(tableZoneSource, /updateTableCustomShapePoint/, 'TableZone should move custom shape vertices');
 assert.match(tableZoneSource, /insertTableCustomShapePoint/, 'TableZone should insert custom shape vertices');
 assert.match(tableZoneSource, /removeTableCustomShapePoint/, 'TableZone should delete custom shape vertices');

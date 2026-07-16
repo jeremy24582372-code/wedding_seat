@@ -386,6 +386,8 @@ function checkPortableSnapshotContract() {
       vertical: 7,
       guestNameFontScale: 0.9,
       showTableOccupancy: false,
+      contentOffsetY: 0,
+      centerAisleGap: 8,
     },
   };
   const storage = createMemoryStorage({
@@ -469,11 +471,14 @@ function checkFloorPrintHtmlContract() {
   const seatDotCount = countMatches(html, /class="wfp-seat-dot\b/g);
   assert.equal(html, directWeddingHtml, 'Official floor export must use the wedding print renderer');
 
-  assert.match(html, /Jeremy &amp; Yuri/);
-  assert.match(html, /婚 禮 桌 次 位 置 圖/);
+  assert.match(html, /Jeremy &amp; Yuri/, 'Print document title must retain the formatted couple name');
+  assert.match(html, /class="wfp-design-background-image"/);
+  assert.match(html, /data-background-image="OUTPUT\.png"[\s\S]*?href="\/floor-design-background\/OUTPUT\.png"/);
+  assert.match(html, /class="wfp-design-couple-name wfp-design-couple-name--groom"[\s\S]*?>Jeremy<\/text>/);
+  assert.match(html, /class="wfp-design-couple-name wfp-design-couple-name--bride"[\s\S]*?>Yuri<\/text>/);
+  assert.doesNotMatch(html, /婚 禮 桌 次 位 置 圖/, 'Background artwork replaces the legacy text title');
   assert.doesNotMatch(html, /WEDDING SEATING CHART/, 'Removed English subtitle must not return');
-  assert.match(html, /實際人數：10 位/);
-  assert.match(html, /共 4 桌/);
+  assert.doesNotMatch(html, /實際人數：10 位|共 4 桌/, 'Reference background replaces the legacy dynamic header metadata');
   assert.doesNotMatch(html, /來源筆數：1 筆/, 'Removed source-row metadata must not return to the design chart header');
   assert.doesNotMatch(html, /aria-label="舞台"/, 'Official floor export must not expose a stage accessibility label');
   assert.doesNotMatch(html, />舞台</, 'Official floor export must not include visible stage text');
@@ -558,7 +563,7 @@ function checkFloorPrintHtmlContract() {
   assert.match(html, /2桌/);
 
   const emptyHtml = buildFloorPrintHTML(emptyState);
-  assert.match(emptyHtml, /實際人數：0 位/);
+  assert.doesNotMatch(emptyHtml, /實際人數：0 位/, 'Empty floor exports must use the same reference-background header');
   assert.match(emptyHtml, /Jeremy &amp; Yuri/);
 }
 
@@ -583,7 +588,7 @@ function checkFloorDesignExportContract() {
   assertAspectRatio(viewBox.width, viewBox.height, model.sourceCanvas.width, model.sourceCanvas.height, 'SVG viewBox');
   assert.match(svgArtifact.layoutSignature, /canvas:\d+x\d+::page:[\d.]+x[\d.]+:(portrait|landscape)/);
   assert.doesNotMatch(svgArtifact.svg, /viewBox="0 0 210 297"/);
-  assert.match(svgArtifact.svg, /&#9829;/);
+  assert.doesNotMatch(svgArtifact.svg, /&#9829;/, 'The heart is supplied by the reference background artwork');
   assertNoUnknownSvgNamedEntities(svgArtifact.svg);
   assert.doesNotMatch(svgArtifact.svg, /viewBox="0 0 1850 2400"/);
   assert.doesNotMatch(svgArtifact.svg, /wfp-detail-reference/);
@@ -604,10 +609,13 @@ function checkFloorDesignExportContract() {
     floorDesignLayoutModel: customSvgArtifact.layoutModel,
   });
 
-  assert.match(customSvgArtifact.svg, /Alex &amp; Mina/);
-  assert.match(customPrintHtml, /Alex &amp; Mina/);
-  assert.doesNotMatch(customSvgArtifact.svg, /Jeremy &amp; Yuri/);
-  assert.doesNotMatch(customPrintHtml, /Jeremy &amp; Yuri/);
+  assert.match(customSvgArtifact.svg, /wfp-design-couple-name--groom"[\s\S]*?>Alex<\/text>/);
+  assert.match(customSvgArtifact.svg, /wfp-design-couple-name--bride"[\s\S]*?>Mina<\/text>/);
+  assert.match(customPrintHtml, /<title>Alex &amp; Mina 婚禮桌次位置圖 - 2026-06-08<\/title>/);
+  assert.match(customPrintHtml, /wfp-design-couple-name--groom"[\s\S]*?>Alex<\/text>/);
+  assert.match(customPrintHtml, /wfp-design-couple-name--bride"[\s\S]*?>Mina<\/text>/);
+  assert.doesNotMatch(customSvgArtifact.svg, />Jeremy<\/text>|>Yuri<\/text>/);
+  assert.doesNotMatch(customPrintHtml, />Jeremy<\/text>|>Yuri<\/text>/);
 
   const spaciousOptions = {
     date: new Date(2026, 5, 8),

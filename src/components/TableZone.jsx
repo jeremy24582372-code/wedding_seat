@@ -22,12 +22,27 @@ import {
   removeTableCustomShapePoint,
   updateTableCustomShapePoint,
 } from '../utils/tableCustomShape';
+import { MOBILE_FLOOR_PLAN_EDIT_ZOOM } from '../utils/floorPlanTouch';
 import LockBadge from './LockBadge';
 
+const MOBILE_EDIT_ZOOM_PERCENT = Math.round(MOBILE_FLOOR_PLAN_EDIT_ZOOM * 100);
 
 // ── Per-seat droppable slot ──────────────────────────────────────
 // SeatSlot needs its own confirm state, so we isolate it.
-function SeatSlot({ tableId, seatIndex, guest, locked, disabled = false, onMoveOut, onEdit, onDelete, cx, cy, seatR }) {
+function SeatSlot({
+  tableId,
+  seatIndex,
+  guest,
+  locked,
+  disabled = false,
+  interactionDisabled = false,
+  onMoveOut,
+  onEdit,
+  onDelete,
+  cx,
+  cy,
+  seatR,
+}) {
   const isEmpty = !guest;
   // Always register as droppable (even occupied) so dnd-kit tracks it;
   // actual accept/reject logic is in handleDragEnd via elementFromPoint.
@@ -58,6 +73,9 @@ function SeatSlot({ tableId, seatIndex, guest, locked, disabled = false, onMoveO
   const partyLabel = guest?.partyId
     ? guest.partyRole === 'companion' ? '同行座位' : '主要座位'
     : '';
+  const disabledReason = interactionDisabled
+    ? `請先放大至 ${MOBILE_EDIT_ZOOM_PERCENT}% 編輯座位`
+    : '桌型編輯中';
 
   const style = {
     left:   cx - seatR,
@@ -91,6 +109,7 @@ function SeatSlot({ tableId, seatIndex, guest, locked, disabled = false, onMoveO
   // ── Seat-level delete confirm state ──
   const [pendingDelete, setPendingDelete] = useState(false);
   const resetTimer = useRef(null);
+  const lastPointerTypeRef = useRef('mouse');
 
   useEffect(() => () => clearTimeout(resetTimer.current), []);
 
@@ -125,7 +144,7 @@ function SeatSlot({ tableId, seatIndex, guest, locked, disabled = false, onMoveO
         ref={setNodeRef}
         className={`table-zone__seat table-zone__seat--empty${isOver ? ' table-zone__seat--over' : ''}${disabled ? ' table-zone__seat--disabled' : ''}`}
         style={style}
-        aria-label={`座位 ${seatIndex + 1}${disabled ? '（桌型編輯中）' : '（空）'}`}
+        aria-label={`座位 ${seatIndex + 1}${disabled ? `（${disabledReason}）` : '（空）'}`}
         aria-disabled={disabled ? 'true' : undefined}
         {...dataAttrs}
       >
@@ -144,7 +163,17 @@ function SeatSlot({ tableId, seatIndex, guest, locked, disabled = false, onMoveO
 
   const handleFilledSeatClick = (event) => {
     if (event.defaultPrevented || event.target?.closest?.('[data-seat-action]')) return;
+    if (lastPointerTypeRef.current === 'touch') {
+      event.preventDefault();
+      event.currentTarget.focus({ preventScroll: true });
+      return;
+    }
     onMoveOut(guest.id);
+  };
+
+  const handleFilledSeatPointerDown = (event) => {
+    lastPointerTypeRef.current = event.pointerType || 'mouse';
+    draggableListeners.onPointerDown?.(event);
   };
 
   return (
@@ -163,9 +192,10 @@ function SeatSlot({ tableId, seatIndex, guest, locked, disabled = false, onMoveO
       style={style}
       {...draggableListeners}
       {...draggableAttributes}
+      onPointerDown={disabled ? undefined : handleFilledSeatPointerDown}
       onClick={disabled ? undefined : handleFilledSeatClick}
-      title={`${guest.name}（${categoryVisual.label}）${partyLabel ? '\n' + partyLabel : ''}${guest.diet ? '\n飲食: ' + guest.diet : ''}${disabled ? '\n桌型編輯中' : '\n點擊移回未分配'}`}
-      aria-label={disabled ? `${guest.name}，桌型編輯中` : `${guest.name}，${partyLabel || categoryVisual.label}，點擊移回未分配`}
+      title={`${guest.name}（${categoryVisual.label}）${partyLabel ? '\n' + partyLabel : ''}${guest.diet ? '\n飲食: ' + guest.diet : ''}${disabled ? `\n${disabledReason}` : '\n按 Enter 可移回未分配；觸控會先開啟座位操作'}`}
+      aria-label={disabled ? `${guest.name}，${disabledReason}` : `${guest.name}，${partyLabel || categoryVisual.label}，按 Enter 可移回未分配；觸控會先開啟座位操作`}
       aria-disabled={disabled ? 'true' : undefined}
       {...dataAttrs}
       role={disabled ? undefined : 'button'}
@@ -193,6 +223,17 @@ function SeatSlot({ tableId, seatIndex, guest, locked, disabled = false, onMoveO
           onClick={stopSeatActionEvent}
           onDoubleClick={stopSeatActionEvent}
         >
+          <button
+            type="button"
+            className="table-zone__seat-btn table-zone__seat-move-out"
+            data-seat-action="move-out"
+            onClick={(event) => handleSeatActionClick(event, () => onMoveOut(guest.id))}
+            onPointerDown={stopSeatActionEvent}
+            title="移回未分配"
+            aria-label={`將 ${guest.name} 移回未分配`}
+          >
+            移
+          </button>
           {onEdit && (
             <button
               type="button"
@@ -237,13 +278,14 @@ export default function TableZone({
   onUpdateTableSettings,
   tableLocked = false,
   isDraggingGuest = false,
+  seatInteractionDisabled = false,
 }) {
   const capacity = normalizeTableCapacity(table.seats);
   const tableType = normalizeTableType(table.type);
   const tableRotation = normalizeTableRotation(table.rotation, tableType);
   const customShape = normalizeTableCustomShape(table.customShape) ?? createDefaultTableCustomShape();
   const isCustomTable = tableType === 'custom';
-  const canEditCustomShape = isCustomTable && !tableLocked;
+  const canEditCustomShape = isCustomTable && !tableLocked && !seatInteractionDisabled;
   const filledCount = (table.guestIds ?? []).filter(Boolean).length;
   const isFull      = filledCount >= capacity;
   const isAlmostFull = !isFull && capacity - filledCount <= 2;
@@ -410,7 +452,8 @@ export default function TableZone({
         isAlmostFull ? 'table-zone--almost-full' : '',
         tableLocked ? 'table-zone--table-locked' : '',
         customEditModeActive ? 'table-zone--editing-custom' : '',
-        isDraggingGuest && !isFull && !customEditModeActive ? 'table-zone--drop-ready' : '',
+        seatInteractionDisabled ? 'table-zone--seat-interaction-disabled' : '',
+        isDraggingGuest && !isFull && !customEditModeActive && !seatInteractionDisabled ? 'table-zone--drop-ready' : '',
       ].filter(Boolean).join(' ')}
       data-full={isFull ? 'true' : 'false'}
       data-table-type={tableType}
@@ -501,7 +544,8 @@ export default function TableZone({
               seatIndex={i}
               guest={guest}
               locked={Boolean(guest && lockedAssignments?.[guest.id])}
-              disabled={customEditModeActive}
+              disabled={customEditModeActive || seatInteractionDisabled}
+              interactionDisabled={seatInteractionDisabled}
               onMoveOut={onMoveOut}
               onEdit={onEdit}
               onDelete={onDelete}
@@ -569,7 +613,7 @@ export default function TableZone({
             max={MAX_TABLE_CAPACITY}
             value={capacity}
             onChange={handleCapacityChange}
-            disabled={tableLocked}
+            disabled={tableLocked || seatInteractionDisabled}
             aria-label={`${table.label} 容量`}
           />
         </label>
@@ -578,7 +622,7 @@ export default function TableZone({
             type="button"
             className="table-zone__custom-edit-btn"
             onClick={handleCustomEditToggle}
-            disabled={tableLocked}
+            disabled={tableLocked || seatInteractionDisabled}
             aria-pressed={customEditModeActive}
           >
             {customEditModeActive ? '完成' : '編輯桌型'}

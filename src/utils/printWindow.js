@@ -1,8 +1,16 @@
-export function openPrintDocument({ html, popupMessage, failureMessage, logLabel }) {
+export function openPrintDocument({
+  html,
+  popupMessage,
+  failureMessage,
+  logLabel,
+  onBlocked,
+  onFailure,
+}) {
   const win = window.open('', '_blank', 'width=960,height=760');
 
   if (!win) {
-    alert(popupMessage);
+    if (typeof onBlocked === 'function') onBlocked();
+    else alert(popupMessage);
     return { printed: false, blocked: true };
   }
 
@@ -15,7 +23,8 @@ export function openPrintDocument({ html, popupMessage, failureMessage, logLabel
       win.print();
     } catch (err) {
       console.error(`[useExport] ${logLabel} print failed:`, err);
-      alert(failureMessage);
+      if (typeof onFailure === 'function') onFailure(err);
+      else alert(failureMessage);
     }
   };
 

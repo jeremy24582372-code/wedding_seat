@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useId, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
   PASTE_IMPORT_COLUMNS,
@@ -11,6 +11,7 @@ import {
   SHEETS_URL_STORAGE_KEY,
 } from '../utils/importUrlStorage.js';
 import './ImportGuestsModal.css';
+import { useDialogFocusScope } from '../hooks/useDialogFocusScope';
 
 const REQUIRED_FIELD_SUMMARY = '姓名 / 關係分類 / 桌次(可留空白) / 人數';
 const MIN_GRID_ROWS = 50;
@@ -158,7 +159,7 @@ export default function ImportGuestsModal({
   const titleId = useId();
   const descId = useId();
   const panelRef = useRef(null);
-  const firstCellRef = useRef(null);
+  const closeButtonRef = useRef(null);
   const fileInputRef = useRef(null);
   const activeRowIndexRef = useRef(0);
   const [draftRows, setDraftRows] = useState(() => createBlankDraftRows(MIN_GRID_ROWS));
@@ -172,6 +173,8 @@ export default function ImportGuestsModal({
   const [externalImportBusy, setExternalImportBusy] = useState(false);
   const [selectedRows, setSelectedRows] = useState(() => new Set());
 
+  useDialogFocusScope({ containerRef: panelRef, initialFocusRef: closeButtonRef, onClose });
+
   const deferredDraftRows = useDeferredValue(draftRows);
   const normalizedRows = useMemo(
     () => normalizePastedGuestDraftRows(deferredDraftRows),
@@ -181,16 +184,6 @@ export default function ImportGuestsModal({
     () => summarizeDraftRows(deferredDraftRows, normalizedRows),
     [deferredDraftRows, normalizedRows]
   );
-
-  useEffect(() => {
-    const previousActiveElement = document.activeElement;
-    firstCellRef.current?.focus();
-    return () => {
-      if (previousActiveElement instanceof HTMLElement) {
-        previousActiveElement.focus();
-      }
-    };
-  }, []);
 
   const updateDraftCell = (rowIndex, field, value) => {
     setDraftRows(rows => rows.map((row, index) => (
@@ -272,31 +265,6 @@ export default function ImportGuestsModal({
     });
     setError('');
   }, [selectedRows]);
-
-  const handleKeyDown = (event) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      onClose();
-      return;
-    }
-
-    if (event.key !== 'Tab') return;
-
-    const focusable = panelRef.current?.querySelectorAll(
-      'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])'
-    );
-    if (!focusable?.length) return;
-
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
 
   const handleSpreadsheetPaste = (event) => {
     const pasted = event.clipboardData.getData('text');
@@ -445,7 +413,7 @@ export default function ImportGuestsModal({
   };
 
   return (
-    <div className="import-guests-modal" role="presentation" onKeyDown={handleKeyDown}>
+    <div className="import-guests-modal" role="presentation" data-mobile-modal="true">
       <input
         ref={fileInputRef}
         type="file"
@@ -460,6 +428,7 @@ export default function ImportGuestsModal({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descId}
+        tabIndex={-1}
       >
         <header className="import-guests-modal__header">
           <div>
@@ -467,7 +436,13 @@ export default function ImportGuestsModal({
             <h2 id={titleId}>貼上、檢查，再匯入。</h2>
             <p id={descId}>支援從 Excel 或 Google Sheets 複製整段表格，直接貼到表格列中後檢查匯入。</p>
           </div>
-          <button className="btn btn-ghost" type="button" onClick={onClose} aria-label="關閉匯入賓客窗格">
+          <button
+            ref={closeButtonRef}
+            className="btn btn-ghost"
+            type="button"
+            onClick={onClose}
+            aria-label="關閉匯入賓客窗格"
+          >
             關閉
           </button>
         </header>
@@ -648,7 +623,6 @@ export default function ImportGuestsModal({
                         {PASTE_IMPORT_COLUMNS.map(column => (
                           <td key={column.key}>
                             <input
-                              ref={rowIndex === 0 && column.key === 'name' ? firstCellRef : undefined}
                               value={row[column.key]}
                               onChange={event => updateDraftCell(rowIndex, column.key, event.target.value)}
                               onFocus={() => {

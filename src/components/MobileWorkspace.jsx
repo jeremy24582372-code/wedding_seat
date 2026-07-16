@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { hasOpenModalAbovePanel } from '../utils/mobileWorkspace';
 import './MobileWorkspace.css';
 
 const MOBILE_NAV_ITEMS = [
@@ -40,32 +41,12 @@ export default function MobileWorkspace({
     if (activePanel === 'canvas') return undefined;
 
     const panel = document.getElementById(`mobile-${activePanel}-sheet`);
-    const getFocusableElements = () => Array.from(panel?.querySelectorAll(
-      'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
-    ) ?? []).filter(element => !element.hasAttribute('inert'));
-
     const handleKeyDown = (event) => {
+      if (event.defaultPrevented || hasOpenModalAbovePanel(panel, event.target)) return;
+
       if (event.key === 'Escape') {
         event.preventDefault();
         closePanel();
-        return;
-      }
-
-      if (event.key !== 'Tab') return;
-      const focusableElements = getFocusableElements();
-      if (focusableElements.length === 0) return;
-
-      const first = focusableElements[0];
-      const last = focusableElements[focusableElements.length - 1];
-      if (!panel?.contains(document.activeElement)) {
-        event.preventDefault();
-        first.focus();
-      } else if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
       }
     };
 
@@ -108,7 +89,7 @@ export default function MobileWorkspace({
               }}
             >
               <span className={`mobile-workspace__nav-mark mobile-workspace__nav-mark--${item.id}`} aria-hidden="true" />
-              <span>{item.label}</span>
+              <span className="mobile-workspace__nav-label">{item.label}</span>
               {meta ? <small>{meta}</small> : null}
             </button>
           );
@@ -121,7 +102,10 @@ export default function MobileWorkspace({
 export function MobileSheetHeader({ id, title, onClose }) {
   return (
     <header className="seating-workspace__mobile-sheet-header">
-      <h2 id={id}>{title}</h2>
+      <div className="seating-workspace__mobile-sheet-title">
+        <span aria-hidden="true" />
+        <h2 id={id}>{title}</h2>
+      </div>
       <button type="button" onClick={onClose} aria-label={`關閉${title}面板`} data-mobile-sheet-close>
         關閉
       </button>

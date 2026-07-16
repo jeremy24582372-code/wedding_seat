@@ -5,6 +5,10 @@ import './GuestCard.css';
 import { getCategoryVisual } from '../utils/constants';
 import LockBadge from './LockBadge';
 
+function stopDragActivation(event) {
+  event.stopPropagation();
+}
+
 /**
  * Draggable guest card.
  * Props:
@@ -14,12 +18,30 @@ import LockBadge from './LockBadge';
  *   onDelete  — (guestId) => void  (trash icon: permanently delete with 2-step confirm)
  *   compact   — bool (smaller variant used inside TableZone)
  *   className — optional visual variant, e.g. drag overlay
+ *   surfaceDraggable — bool (attach drag activator to the whole card surface)
+ *   dragDisabled — bool (disable every drag activator for this card)
  */
-export default function GuestCard({ guest, onRemove, onEdit, onDelete, compact = false, className = '', locked = false }) {
+export default function GuestCard({
+  guest,
+  onRemove,
+  onEdit,
+  onDelete,
+  compact = false,
+  className = '',
+  locked = false,
+  surfaceDraggable = false,
+  dragDisabled = false,
+}) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } = useDraggable({
     id: guest.id,
     data: { guestId: guest.id, tableId: guest.tableId },
+    disabled: dragDisabled,
   });
+
+  const setSurfaceDraggableNodeRef = useCallback((node) => {
+    setNodeRef(node);
+    setActivatorNodeRef(node);
+  }, [setActivatorNodeRef, setNodeRef]);
 
   const categoryVisual = getCategoryVisual(guest.category);
   const partyLabel = guest.partyId
@@ -33,8 +55,10 @@ export default function GuestCard({ guest, onRemove, onEdit, onDelete, compact =
     '--guest-cat-color': categoryVisual.color,
     '--guest-cat-bg': categoryVisual.background,
   };
-  const rootDragProps = compact ? { ...listeners, ...attributes } : {};
-  const gripDragProps = compact ? {} : { ...listeners, ...attributes };
+  const usesCardSurface = !dragDisabled && (compact || surfaceDraggable);
+  const gripIsDecorative = dragDisabled || usesCardSurface;
+  const rootDragProps = usesCardSurface ? { ...listeners, ...attributes } : {};
+  const gripDragProps = !dragDisabled && !usesCardSurface ? { ...listeners, ...attributes } : {};
 
   // ── 二次確認刪除狀態 ────────────────────────────────────────────
   const [pendingDelete, setPendingDelete] = useState(false);
@@ -76,11 +100,12 @@ export default function GuestCard({ guest, onRemove, onEdit, onDelete, compact =
 
   return (
     <div
-      ref={setNodeRef}
+      ref={surfaceDraggable && !dragDisabled ? setSurfaceDraggableNodeRef : setNodeRef}
       style={style}
       className={[
         'guest-card',
         compact ? 'guest-card--compact' : '',
+        surfaceDraggable && !dragDisabled ? 'guest-card--surface-draggable' : '',
         isDragging ? 'guest-card--dragging' : '',
         guest.partyId ? 'guest-card--party' : '',
         guest.partyRole === 'companion' ? 'guest-card--companion' : '',
@@ -97,10 +122,10 @@ export default function GuestCard({ guest, onRemove, onEdit, onDelete, compact =
     >
       {/* Drag grip handle */}
       <span
-        ref={compact ? undefined : setActivatorNodeRef}
+        ref={gripIsDecorative ? undefined : setActivatorNodeRef}
         className="guest-card__grip"
-        aria-hidden={compact ? 'true' : undefined}
-        aria-label={compact ? undefined : `拖曳 ${guest.name}`}
+        aria-hidden={gripIsDecorative ? 'true' : undefined}
+        aria-label={gripIsDecorative ? undefined : `拖曳 ${guest.name}`}
         {...gripDragProps}
       >⠿</span>
 
@@ -143,7 +168,10 @@ export default function GuestCard({ guest, onRemove, onEdit, onDelete, compact =
           <button
             className="guest-card__action-btn guest-card__edit-btn"
             onClick={handleEditClick}
-            onPointerDown={(e) => e.stopPropagation()}
+            onPointerDown={stopDragActivation}
+            onMouseDown={stopDragActivation}
+            onTouchStart={stopDragActivation}
+            onKeyDown={stopDragActivation}
             aria-label={`編輯 ${guest.name}`}
             title="編輯賓客資料"
             tabIndex={0}
@@ -157,7 +185,10 @@ export default function GuestCard({ guest, onRemove, onEdit, onDelete, compact =
           <button
             className={`guest-card__action-btn guest-card__delete-btn${pendingDelete ? ' guest-card__delete-btn--confirm' : ''}`}
             onClick={handleDeleteClick}
-            onPointerDown={(e) => e.stopPropagation()}
+            onPointerDown={stopDragActivation}
+            onMouseDown={stopDragActivation}
+            onTouchStart={stopDragActivation}
+            onKeyDown={stopDragActivation}
             aria-label={pendingDelete ? `確認刪除 ${guest.name}` : `刪除 ${guest.name}`}
             title={pendingDelete ? '再按一次確認刪除' : '刪除賓客'}
             tabIndex={0}

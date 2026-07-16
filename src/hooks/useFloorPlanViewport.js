@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFloorPlanTouchGestures } from './useFloorPlanTouchGestures';
 import { clampFloorPlanZoom } from '../utils/floorPlanTouch';
 
-const DEFAULT_ZOOM = 0.85;
+const DEFAULT_ZOOM = 0.65;
 const MIN_ZOOM = 0.3;
 const MAX_ZOOM = 2;
 
@@ -63,6 +63,28 @@ export function useFloorPlanViewport({ zoom: controlledZoom, onZoomChange, onTou
   const zoomOut = useCallback(() => {
     setZoomValue(value => value - 0.1);
   }, [setZoomValue]);
+
+  const zoomTo = useCallback((value) => {
+    const nextZoom = clampFloorPlanZoom(value);
+    const viewport = viewportRef.current;
+    const centerCanvas = viewport
+      ? {
+        x: (viewport.scrollLeft + viewport.clientWidth / 2) / zoom,
+        y: (viewport.scrollTop + viewport.clientHeight / 2) / zoom,
+      }
+      : null;
+
+    setPreviewZoom(null);
+    setZoomValue(nextZoom);
+    if (viewport && centerCanvas) {
+      requestAnimationFrame(() => {
+        viewport.scrollTo({
+          left: Math.max(0, centerCanvas.x * nextZoom - viewport.clientWidth / 2),
+          top: Math.max(0, centerCanvas.y * nextZoom - viewport.clientHeight / 2),
+        });
+      });
+    }
+  }, [setZoomValue, zoom]);
 
   /**
    * fitToView — compute the optimal zoom level so all tables fit within the
@@ -158,6 +180,7 @@ export function useFloorPlanViewport({ zoom: controlledZoom, onZoomChange, onTou
     zoom,
     zoomIn,
     zoomOut,
+    zoomTo,
     resetView,
     fitToView,
     touchGestureHandlers,

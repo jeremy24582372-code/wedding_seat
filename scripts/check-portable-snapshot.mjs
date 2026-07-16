@@ -9,6 +9,7 @@ import {
 import { LABEL_OVERRIDE_STORAGE_PREFIX } from '../src/utils/floorDesignLabelOverrides.js';
 import { VENUE_OVERRIDE_STORAGE_PREFIX } from '../src/utils/floorDesignVenueOverrides.js';
 import { TABLE_OVERRIDE_STORAGE_PREFIX } from '../src/utils/floorDesignTableOverrides.js';
+import { DEFAULT_FLOOR_PLAN_SETTINGS } from '../src/utils/workspaceSettings.js';
 
 const IMPORTED_AT = '2026-06-18T10:30:00.000Z';
 const LABEL_OVERRIDE_KEY = `${LABEL_OVERRIDE_STORAGE_PREFIX}sample-layout`;
@@ -128,6 +129,8 @@ function makeWorkspaceSettings() {
       vertical: 9,
       guestNameFontScale: 1.1,
       showTableOccupancy: false,
+      contentOffsetY: 0,
+      centerAisleGap: 8,
     },
   };
 }
@@ -232,7 +235,7 @@ function assertStatePartition(state, label) {
     groomName: 'Jeremy',
     brideName: 'Yuri',
   });
-  assert.equal(restored.workspaceSettings.floorPlan.zoom, 0.85);
+  assert.equal(restored.workspaceSettings.floorPlan.zoom, DEFAULT_FLOOR_PLAN_SETTINGS.zoom);
   assert.deepEqual(restored.localStorage.floorDesignLabelOverrides, {});
   assert.deepEqual(restored.localStorage.floorDesignVenueOverrides, {});
   assert.deepEqual(restored.localStorage.floorDesignTableOverrides, {});

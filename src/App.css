@@ -13,6 +13,10 @@ html {
   font-size: 16px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  --mobile-visual-viewport-height: 100dvh;
+  --mobile-visual-viewport-offset-top: 0px;
+  --mobile-visual-viewport-offset-left: 0px;
+  --mobile-keyboard-inset: 0px;
 }
 
 body {
@@ -207,6 +211,10 @@ input, textarea, select {
   min-height: 0;
   overflow: hidden;
   background: var(--color-bg-base);
+}
+
+.seating-workspace__objects-surface {
+  display: none;
 }
 
 .seating-workspace__statusbar {
@@ -687,6 +695,34 @@ input, textarea, select {
   }
 }
 
+@media (760px < width <= 1024px) and (height <= 500px) {
+  .seating-workspace__statusbar {
+    display: none;
+  }
+
+  .seating-workspace__layout {
+    flex-direction: row;
+    min-height: 0;
+  }
+
+  .seating-workspace .app-sidebar {
+    width: clamp(190px, 26vw, 220px);
+    max-height: none;
+    overflow: hidden;
+    border-right: 1px solid var(--color-border);
+    border-bottom: 0;
+    flex-direction: column;
+  }
+
+  .seating-workspace .app-sidebar--collapsed {
+    width: 40px;
+  }
+
+  .seating-workspace__layout .app-main {
+    min-height: 0;
+  }
+}
+
 @media (max-width: 640px) {
   :root {
     --toolbar-height: 48px;
@@ -703,23 +739,25 @@ input, textarea, select {
 
 @media (width <= 760px) {
   .seating-workspace {
+    --mobile-dock-height: 64px;
     position: relative;
     height: 100%;
     min-height: 0;
-    padding-bottom: calc(68px + env(safe-area-inset-bottom));
-    overflow-x: hidden;
+    padding-bottom: calc(var(--mobile-dock-height) + max(var(--space-2), env(safe-area-inset-bottom)) + var(--space-2));
+    overflow: clip;
   }
 
   .seating-workspace__toolbar-surface,
   .seating-workspace__objects-surface,
   .seating-workspace .app-sidebar {
     position: absolute;
-    right: var(--space-3);
-    bottom: calc(68px + env(safe-area-inset-bottom) + var(--space-3));
-    left: var(--space-3);
+    top: var(--space-2);
+    right: max(var(--space-2), env(safe-area-inset-right));
+    bottom: calc(var(--mobile-dock-height) + max(var(--space-2), env(safe-area-inset-bottom)) + var(--space-2));
+    left: max(var(--space-2), env(safe-area-inset-left));
     z-index: calc(var(--z-toolbar-menu) - 1);
     width: auto;
-    max-height: min(72dvh, calc(100dvh - 136px));
+    max-height: none;
     overflow: hidden;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-xl);
@@ -733,6 +771,7 @@ input, textarea, select {
       opacity var(--transition-base),
       transform var(--transition-base),
       visibility 0s linear var(--transition-base);
+    will-change: opacity, transform;
   }
 
   .seating-workspace__mobile-sheet--active,
@@ -753,6 +792,7 @@ input, textarea, select {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
   }
 
   .seating-workspace__toolbar-surface .toolbar button,
@@ -762,7 +802,7 @@ input, textarea, select {
   }
 
   .seating-workspace .app-sidebar {
-    max-height: min(78dvh, calc(100dvh - 120px));
+    max-height: none;
     border-right: 1px solid var(--color-border);
     border-bottom: 1px solid var(--color-border);
     flex-direction: column;
@@ -830,6 +870,96 @@ input, textarea, select {
   .seating-workspace .app-sidebar :is(input, select, textarea),
   .seating-workspace__objects-surface :is(input, select, textarea) {
     font-size: 16px;
+  }
+
+  html[data-mobile-keyboard-open='true'] .seating-workspace {
+    padding-bottom: 0;
+  }
+
+  html[data-mobile-keyboard-open='true'] .seating-workspace__toolbar-surface,
+  html[data-mobile-keyboard-open='true'] .seating-workspace__objects-surface,
+  html[data-mobile-keyboard-open='true'] .seating-workspace .app-sidebar {
+    right: max(var(--space-2), env(safe-area-inset-right));
+    bottom: calc(var(--mobile-keyboard-inset, 0px) + var(--space-2));
+    left: max(var(--space-2), env(safe-area-inset-left));
+  }
+
+  .seating-workspace--dragging .mobile-workspace__backdrop {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  html [data-mobile-modal="true"] {
+    position: fixed;
+    inset: auto;
+    top: var(--mobile-visual-viewport-offset-top, 0px);
+    left: var(--mobile-visual-viewport-offset-left, 0px);
+    width: var(--mobile-visual-viewport-width, 100vw);
+    height: var(--mobile-visual-viewport-height, 100dvh);
+    min-height: 0;
+    max-height: none;
+    box-sizing: border-box;
+    align-items: stretch;
+    padding:
+      max(var(--space-2), env(safe-area-inset-top))
+      max(var(--space-2), env(safe-area-inset-right))
+      max(var(--space-2), env(safe-area-inset-bottom))
+      max(var(--space-2), env(safe-area-inset-left));
+    overflow: hidden;
+  }
+
+  html [data-mobile-modal="true"] > :is(
+    .modal,
+    .auto-seat-modal__panel,
+    .floor-export-modal__panel,
+    .import-guests-modal__panel
+  ) {
+    width: 100%;
+    min-height: 0;
+    max-width: none;
+    max-height: 100%;
+  }
+
+  html [data-mobile-modal="true"] > .modal {
+    display: flex;
+    flex-direction: column;
+    align-self: center;
+  }
+
+  html [data-mobile-modal="true"] :is(
+    .modal__form,
+    .canvas-settings__body,
+    .auto-seat-modal__body,
+    .floor-export-modal__body,
+    .import-guests-modal__body
+  ) {
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  html [data-mobile-modal="true"] :is(input, select, textarea, [contenteditable="true"]) {
+    font-size: 16px;
+  }
+
+  html[data-mobile-keyboard-open='true'] .seating-workspace__mobile-sheet--active,
+  html[data-mobile-keyboard-open='true'] .seating-workspace .app-sidebar.seating-workspace__mobile-sheet--active {
+    position: fixed;
+    top: calc(var(--mobile-visual-viewport-offset-top, 0px) + max(var(--space-2), env(safe-area-inset-top)));
+    right: auto;
+    bottom: auto;
+    left: calc(var(--mobile-visual-viewport-offset-left, 0px) + max(var(--space-2), env(safe-area-inset-left)));
+    width: calc(
+      var(--mobile-visual-viewport-width, 100vw)
+      - max(var(--space-2), env(safe-area-inset-left))
+      - max(var(--space-2), env(safe-area-inset-right))
+    );
+    height: calc(
+      var(--mobile-visual-viewport-height, 100dvh)
+      - max(var(--space-2), env(safe-area-inset-top))
+      - max(var(--space-2), env(safe-area-inset-bottom))
+    );
+    max-height: none;
   }
 }
 

@@ -33,16 +33,19 @@ const useExportSource = read('../src/hooks/useExport.js');
 const lockedMovesSource = read('../src/hooks/useLockedSeatMoves.js');
 const toolbarSource = read('../src/components/Toolbar.jsx');
 const floorPlanSource = read('../src/components/FloorPlan.jsx');
+const floorPlanViewportSource = read('../src/hooks/useFloorPlanViewport.js');
 const floorPlanCss = read('../src/components/FloorPlan.css');
 const venueCustomShapeSource = read('../src/utils/venueCustomShape.js');
 const dashboardHomeSource = read('../src/components/DashboardHome.jsx');
 const importGuestsModalSource = read('../src/components/ImportGuestsModal.jsx');
+const dialogFocusScopeSource = read('../src/hooks/useDialogFocusScope.js');
 const importGuestsModalCss = read('../src/components/ImportGuestsModal.css');
 const pastedGuestRowsSource = read('../src/utils/pastedGuestRows.js');
 const useGoogleSheetsSource = read('../src/hooks/useGoogleSheets.js');
 const confirmDialogSource = read('../src/components/ConfirmDialog.jsx');
 const confirmDialogCss = read('../src/components/ConfirmDialog.css');
 const floorModalSource = read('../src/components/FloorDesignExportModal.jsx');
+const floorExportUiSource = read('../src/utils/floorDesignExportUi.js');
 const floorModalCss = read('../src/components/FloorDesignExportModal.css');
 const workspaceSettingsSource = read('../src/utils/workspaceSettings.js');
 const appShellSource = read('../src/components/AppShell.jsx');
@@ -323,7 +326,7 @@ assert.equal(
   false,
   'Dashboard overview must not render the Donate panel after Donate moves into the header popover'
 );
-assertIncludes(`${importGuestsModalSource}\n${pastedGuestRowsSource}`, [
+assertIncludes(`${importGuestsModalSource}\n${pastedGuestRowsSource}\n${dialogFocusScopeSource}`, [
   'parsePastedGuestRows',
   'normalizePastedGuestDraftRows',
   'useDeferredValue',
@@ -346,6 +349,7 @@ assertIncludes(`${importGuestsModalSource}\n${pastedGuestRowsSource}`, [
   '匯入全部表格資料',
   'localStorage.setItem',
   'aria-modal="true"',
+  'useDialogFocusScope',
   "event.key === 'Escape'",
 ], 'ImportGuestsModal must explain fields, support direct spreadsheet paste rows, and preserve URL-driven Google Sheets import');
 assert.equal(
@@ -385,7 +389,7 @@ assert.equal(
   'Public Google Sheets import must not prefill or fallback to a shared build-time Apps Script URL'
 );
 
-assertIncludes(floorModalSource, [
+assertIncludes(`${floorModalSource}\n${floorExportUiSource}`, [
   'floor-export-modal__risk',
   'floor-export-modal__mode',
   'layoutMode',
@@ -423,12 +427,31 @@ assertIncludes(workspaceSettingsSource, [
   "brideName: 'Yuri'",
   'normalizeCoupleNames',
   'formatCoupleNames',
-  'zoom: 0.85',
+  'zoom: 0.65',
   'snapEnabled: true',
   'guidesEnabled: true',
   'tablesLocked: false',
   'gridSize: 40',
 ], 'Workspace settings must own portable couple name, floor plan, and design export defaults');
+assertIncludes(floorPlanViewportSource, [
+  'const DEFAULT_ZOOM = 0.65',
+  'setZoomValue(DEFAULT_ZOOM)',
+], 'Floor-plan viewport fallback and reset must use the shared 65% default');
+assertIncludes(floorPlanSource, [
+  'title="回到預設視角（65%）"',
+  'aria-label="回到預設視角（65%）"',
+  '>預設</button>',
+], 'The default-view control must use plain-language visible and accessible copy');
+assert.match(
+  floorPlanSource,
+  /className="floor-plan__ctrl-btn floor-plan__ctrl-btn--wide"\s+onClick=\{resetView\}/,
+  'The default-view control must use the existing wide control style so its visible label stays on one line'
+);
+assert.equal(
+  floorPlanSource.includes('>⌂</button>'),
+  false,
+  'The default-view control must not rely on the ambiguous home glyph'
+);
 assert.equal(
   floorModalSource.includes('buildFloorDesignPromptExport'),
   false,

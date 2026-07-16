@@ -80,6 +80,11 @@ Add a width-limited override after the shared mobile/short-landscape rules:
     padding: 6px;
   }
 
+  .floor-plan__layer-list {
+    align-content: start;
+    grid-auto-rows: max-content;
+  }
+
   .floor-plan__layer-item {
     grid-template-columns: 26px minmax(0, 1fr) auto;
     gap: 2px;
@@ -90,6 +95,13 @@ Add a width-limited override after the shared mobile/short-landscape rules:
     grid-template-columns: repeat(4, 44px);
     gap: var(--space-2);
     justify-content: end;
+  }
+
+  .floor-plan__layer-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 ```

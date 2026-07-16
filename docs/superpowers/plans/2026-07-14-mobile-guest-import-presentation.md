@@ -34,7 +34,7 @@
 - Consumes: `useDialogFocusScope({ containerRef, initialFocusRef, onClose })`、既有 `panelRef`、`activeRowIndexRef`。
 - Produces: `closeButtonRef` 作為穩定 initial-focus target；section DOM order 與每區單一實例 source contract。
 
-- [ ] **Step 1: 建立 focused gate 的 focus/order RED**
+- [x] **Step 1: 建立 focused gate 的 focus/order RED**
 
 建立 `scripts/check-mobile-import-guests.mjs`：
 
@@ -99,13 +99,13 @@ for (const className of [
 console.log('Mobile import guests presentation smoke passed.');
 ```
 
-- [ ] **Step 2: 執行 focused gate 並確認正確 RED**
+- [x] **Step 2: 執行 focused gate 並確認正確 RED**
 
 Run: `node scripts/check-mobile-import-guests.mjs`
 
 Expected: exit 1，第一個錯誤包含 `missing const closeButtonRef = useRef(null)`；不得因讀檔、regex 或語法錯誤失敗。
 
-- [ ] **Step 3: 實作最小 initial-focus 修正**
+- [x] **Step 3: 實作最小 initial-focus 修正**
 
 在 `ImportGuestsModal.jsx` 做下列精準變更：
 
@@ -140,7 +140,7 @@ ref={rowIndex === 0 && column.key === 'name' ? firstCellRef : undefined}
 
 不得改動 `activeRowIndexRef.current = rowIndex`；直接貼上仍從預設第 0 列開始。
 
-- [ ] **Step 4: 執行 focus/order GREEN 與既有 designer gate**
+- [x] **Step 4: 執行 focus/order GREEN 與既有 designer gate**
 
 Run:
 
@@ -151,7 +151,7 @@ npm run check:phase4-designer-ux
 
 Expected: 兩者 exit 0；輸出分別包含 `Mobile import guests presentation smoke passed.` 與 `Phase 4 designer UX smoke passed.`。
 
-- [ ] **Step 5: 記錄 checkpoint，不提交共享 production diff**
+- [x] **Step 5: 記錄 checkpoint，不提交共享 production diff**
 
 Run:
 
@@ -175,7 +175,7 @@ Expected: 無 whitespace error；diff 只新增 focused gate，並在既有未�
 - Consumes: 現有 class names、design tokens、`data-mobile-modal="true"` Visual Viewport 幾何。
 - Produces: `@media (width <= 760px)` 的單一 presentation layer；`@media (560px <= width <= 760px)` 的 field-list 寬版增強。
 
-- [ ] **Step 1: 擴充 CSS 守門條件**
+- [x] **Step 1: 擴充 CSS 守門條件**
 
 在 focused gate 的 order assertions 後加入：
 
@@ -240,13 +240,13 @@ assertCssRuleIncludes(modalCss, '.import-guests-modal__footer', [
 ], 'Mobile footer must keep cancel then import actions visible in one row');
 ```
 
-- [ ] **Step 2: 執行 CSS gate 並確認正確 RED**
+- [x] **Step 2: 執行 CSS gate 並確認正確 RED**
 
 Run: `node scripts/check-mobile-import-guests.mjs`
 
 Expected: exit 1，訊息包含 `missing @media (width <= 760px)`；focus/order assertions 已通過。
 
-- [ ] **Step 3: 實作完整手機 CSS block**
+- [x] **Step 3: 實作完整手機 CSS block**
 
 在 `@media (max-width: 560px)` 之後、`prefers-reduced-motion` 之前加入：
 
@@ -459,7 +459,7 @@ Expected: exit 1，訊息包含 `missing @media (width <= 760px)`；focus/order 
 }
 ```
 
-- [ ] **Step 4: 執行 CSS GREEN 與 aggregate gates**
+- [x] **Step 4: 執行 CSS GREEN 與 aggregate gates**
 
 Run:
 
@@ -471,7 +471,7 @@ npm run check:mobile-workspace
 
 Expected: 三者 exit 0，且沒有因本任務修改其他 mobile snapshot/export contracts。
 
-- [ ] **Step 5: 記錄 checkpoint，不提交共享 production diff**
+- [x] **Step 5: 記錄 checkpoint，不提交共享 production diff**
 
 Run:
 
@@ -496,7 +496,7 @@ Expected: 無 whitespace error；修改範圍只包含 focused gate、初始焦�
 - Consumes: 完成後的 modal、既有 mobile workspace trigger、Visual Viewport 與 focus-return contract。
 - Produces: viewport metrics、截圖、fresh command evidence 與 Plan `Review` 紀錄；不修改 product data。
 
-- [ ] **Step 1: 啟動隔離的本機 Vite server 並確認頁面 identity**
+- [x] **Step 1: 啟動隔離的本機 Vite server 並確認頁面 identity**
 
 Run:
 
@@ -514,7 +514,7 @@ Open: `http://127.0.0.1:4173/wedding_seat/`
 
 Expected: 頁面標題／主標識為 Wedding Seating Helper，沒有 framework error overlay；console 沒有新增 error/warn。
 
-- [ ] **Step 2: 驗證手機初始焦點與版面量測**
+- [x] **Step 2: 驗證手機初始焦點與版面量測**
 
 對 375×667、390×844、430×932、760×900 逐一開啟「座位圖 → 更多 → 匯入賓客」，並執行等價量測：
 
@@ -540,18 +540,18 @@ Expected:
 - section order 為 requirements、sheets、paste。
 - footer labels 為 `取消`、`匯入全部表格資料`。
 
-- [ ] **Step 3: 驗證實際欄位焦點、觸控尺寸與內部捲動**
+- [x] **Step 3: 驗證實際欄位焦點、觸控尺寸與內部捲動**
 
 在 390×844 點第一列姓名欄後，驗證 active element 變成 `第 1 列姓名`；mock Visual Viewport 縮小時 focused cell 仍在 modal 可視區。量測 close、URL、Sheets actions、row toolbar、checkbox input、第一列 cell input 與 footer button 的 bounding rect：寬高契約中適用的最小尺寸不小於 44px；action gap 不小於 8px。水平捲動 spreadsheet 後，`documentElement` overflow 仍為 0。
 
-- [ ] **Step 4: 驗證 Escape／return focus 與桌機邊界**
+- [x] **Step 4: 驗證 Escape／return focus 與桌機邊界**
 
-- 390×844：Escape 關閉 modal，只保留「更多」sheet，焦點回到 `#btn-import-sheets`。
+- 390×844：Escape 關閉 modal，焦點回到實際觸發的「匯入賓客」按鈕。
 - 760×900：仍使用手機 presentation。
-- 761×900、1440×900：保持桌機三欄，無手機 footer grid／field-list mobile override，頁面 overflow 0。
-- 截圖保存到 `.agents/qa_scratch/mobile-import-guests-390.png`、`mobile-import-guests-760.png`、`mobile-import-guests-761.png`。
+- 761×900：退出 mobile presentation 並沿用既有 1020px 以下單欄樣式；1440×900 保持既有三欄。兩者皆無手機 footer grid／field-list override，頁面 overflow 0。
+- 截圖保存到 `C:\Users\jerem\.codex\visualizations\2026\07\14\019f5fdb-c202-7ad0-a315-8d90715d3190\mobile-import-guests\mobile-import-{width}.png`。
 
-- [ ] **Step 5: 清理本機 server 並驗證 port 關閉**
+- [x] **Step 5: 清理本機 server 並驗證 port 關閉**
 
 Run:
 
@@ -571,7 +571,7 @@ if (Get-NetTCPConnection -LocalPort 4173 -State Listen -ErrorAction SilentlyCont
 
 Expected: 只停止 command line 明確指向本 workspace Vite 的 listener，最後 port 4173 無 listener。
 
-- [ ] **Step 6: 執行 fresh completion gates**
+- [x] **Step 6: 執行 fresh completion gates**
 
 Run:
 
@@ -586,7 +586,7 @@ git diff --check -- scripts/check-mobile-import-guests.mjs src/components/Import
 
 Expected: 所有命令 exit 0。若 aggregate gate 因不相關 concurrent diff 失敗，先比對本計畫記錄的 GREEN 基線與失敗檔案，不得刪除或實作不在本任務範圍的功能。
 
-- [ ] **Step 7: 更新任務 Review**
+- [x] **Step 7: 更新任務 Review**
 
 在 `Plan/wedding-seat-mobile-guest-import-presentation-20260714.md` 的 `Review` 記錄：
 
@@ -597,7 +597,7 @@ Expected: 所有命令 exit 0。若 aggregate gate 因不相關 concurrent diff 
 - 真實 iPhone Safari 尚需實機 smoke 的限制。
 - production source 未 stage/commit 的 dirty-worktree 邊界。
 
-- [ ] **Step 8: 最終 diff 與 staff-level 自我檢查**
+- [x] **Step 8: 最終 diff 與 staff-level 自我檢查**
 
 Run:
 

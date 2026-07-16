@@ -65,7 +65,7 @@ export default function GuestDashboard({
       />
 
       <section className="guest-dashboard__filters" aria-label="賓客篩選">
-        <label>
+        <label className="guest-dashboard__search-field">
           <span>搜尋</span>
           <input
             type="search"
@@ -74,7 +74,7 @@ export default function GuestDashboard({
             placeholder="姓名、桌次、飲食或同行角色"
           />
         </label>
-        <label>
+        <label className="guest-dashboard__category-field">
           <span>分類</span>
           <select value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}>
             <option value="">全部分類</option>

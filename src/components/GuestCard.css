@@ -27,6 +27,14 @@
   cursor: default;
 }
 
+.guest-card.guest-card--surface-draggable {
+  cursor: grab;
+}
+
+.guest-card.guest-card--surface-draggable:active {
+  cursor: grabbing;
+}
+
 /* Drag grip handle — 6-dot pattern */
 .guest-card__grip {
   flex-shrink: 0;

@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import './CanvasSettingsModal.css';
 import {
   CANVAS_PRESETS,
@@ -7,6 +7,7 @@ import {
   MIN_CANVAS_SIZE,
   MAX_CANVAS_SIZE,
 } from '../utils/constants';
+import { useDialogFocusScope } from '../hooks/useDialogFocusScope';
 
 /**
  * CanvasSettingsModal — lets the user pick a canvas size from presets
@@ -20,6 +21,9 @@ export default function CanvasSettingsModal({ settings, onSettingsChange, onClos
   const [width, setWidth] = useState(settings.canvasWidth ?? DEFAULT_CANVAS_WIDTH);
   const [height, setHeight] = useState(settings.canvasHeight ?? DEFAULT_CANVAS_HEIGHT);
   const backdropRef = useRef(null);
+  const dialogRef = useRef(null);
+
+  useDialogFocusScope({ containerRef: dialogRef, onClose });
 
   // Determine which preset (if any) matches the current draft
   const activePreset = CANVAS_PRESETS.find(
@@ -58,15 +62,6 @@ export default function CanvasSettingsModal({ settings, onSettingsChange, onClos
     if (e.target === backdropRef.current) onClose();
   }, [onClose]);
 
-  // Close on Escape
-  useEffect(() => {
-    const handler = (e) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [onClose]);
-
   const RATIO_PREVIEW_MAX = 40; // px — max dimension for ratio preview squares
 
   return (
@@ -74,8 +69,10 @@ export default function CanvasSettingsModal({ settings, onSettingsChange, onClos
       className="modal-backdrop canvas-settings"
       ref={backdropRef}
       onClick={handleBackdropClick}
+      role="presentation"
+      data-mobile-modal="true"
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="canvas-settings-title">
+      <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="canvas-settings-title" tabIndex={-1}>
         {/* Header */}
         <div className="modal__header">
           <h2 className="modal__title" id="canvas-settings-title">畫布大小設定</h2>

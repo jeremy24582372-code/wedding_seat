@@ -31,32 +31,32 @@ export default function GuestTable({ rows, onEditGuest, onDuplicateGuest, onDele
         <table className="guest-table">
           <thead>
             <tr>
-              <th>來源 / Party</th>
-              <th>分類</th>
-              <th>人數</th>
-              <th>座位單位</th>
+              <th scope="col">來源 / Party</th>
+              <th scope="col">分類</th>
+              <th scope="col">人數</th>
+              <th scope="col">座位單位</th>
             </tr>
           </thead>
           <tbody>
             {rows.map(row => (
               <tr key={row.id} className={`guest-table__row guest-table__row--${row.status}`}>
-                <td>
+                <td className="guest-table__cell guest-table__cell--party">
                   <div className="guest-table__party">
                     <strong>{row.sourceName}</strong>
                     <span>{formatGuestSourceLabel(row)}</span>
                     {row.tableLabel ? <small>指定：{row.tableLabel}</small> : null}
                   </div>
                 </td>
-                <td>
+                <td className="guest-table__cell guest-table__cell--category">
                   <CategoryBadge category={row.category} />
                 </td>
-                <td>
+                <td className="guest-table__cell guest-table__cell--number">
                   <div className="guest-table__number">
                     <strong>{row.headcount}</strong>
                     <span>展開 {row.units.length} 位</span>
                   </div>
                 </td>
-                <td>
+                <td className="guest-table__cell guest-table__cell--units">
                   <div className="guest-table__units">
                     {row.units.map(unit => (
                       <div className="guest-table__unit" key={unit.id}>
@@ -65,15 +65,24 @@ export default function GuestTable({ rows, onEditGuest, onDuplicateGuest, onDele
                           <small>{unit.role} ｜ {unit.tableLabel || '未分配'}</small>
                         </span>
                         <div className="guest-table__unit-actions">
-                          <button type="button" onClick={() => onEditGuest(unit.guest)}>
+                          <button
+                            type="button"
+                            aria-label={`編輯 ${unit.name}`}
+                            onClick={() => onEditGuest(unit.guest)}
+                          >
                             編輯
                           </button>
-                          <button type="button" onClick={() => onDuplicateGuest?.(unit.guest)}>
+                          <button
+                            type="button"
+                            aria-label={`複製 ${unit.name}`}
+                            onClick={() => onDuplicateGuest?.(unit.guest)}
+                          >
                             複製
                           </button>
                           <button
                             type="button"
                             className={pendingDeleteId === unit.id ? 'guest-table__delete guest-table__delete--confirm' : 'guest-table__delete'}
+                            aria-label={pendingDeleteId === unit.id ? `確認刪除 ${unit.name}` : `刪除 ${unit.name}`}
                             onClick={() => handleDelete(unit.guest)}
                           >
                             {pendingDeleteId === unit.id ? '再按刪除' : '刪除'}
