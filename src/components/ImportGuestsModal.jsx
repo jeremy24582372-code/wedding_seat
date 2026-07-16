@@ -588,13 +588,15 @@ export default function ImportGuestsModal({
                 <thead>
                   <tr>
                     <th className="import-guests-modal__checkbox-cell">
-                      <input
-                        type="checkbox"
-                        checked={draftRows.length > 0 && selectedRows.size === draftRows.length}
-                        ref={el => { if (el) el.indeterminate = selectedRows.size > 0 && selectedRows.size < draftRows.length; }}
-                        onChange={toggleSelectAll}
-                        aria-label="全選 / 取消全選"
-                      />
+                      <label className="import-guests-modal__checkbox-target">
+                        <input
+                          type="checkbox"
+                          checked={draftRows.length > 0 && selectedRows.size === draftRows.length}
+                          ref={el => { if (el) el.indeterminate = selectedRows.size > 0 && selectedRows.size < draftRows.length; }}
+                          onChange={toggleSelectAll}
+                          aria-label="全選 / 取消全選"
+                        />
+                      </label>
                     </th>
                     <th className="import-guests-modal__row-number" aria-label="列號"></th>
                     {PASTE_IMPORT_COLUMNS.map(column => (
@@ -612,12 +614,14 @@ export default function ImportGuestsModal({
                         isSelected ? 'is-selected' : '',
                       ].filter(Boolean).join(' ') || undefined}>
                         <td className="import-guests-modal__checkbox-cell">
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => toggleRowSelection(rowIndex)}
-                            aria-label={`選取第 ${rowIndex + 1} 列`}
-                          />
+                          <label className="import-guests-modal__checkbox-target">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleRowSelection(rowIndex)}
+                              aria-label={`選取第 ${rowIndex + 1} 列`}
+                            />
+                          </label>
                         </td>
                         <td className="import-guests-modal__row-number">{rowIndex + 1}</td>
                         {PASTE_IMPORT_COLUMNS.map(column => (

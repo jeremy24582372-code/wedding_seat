@@ -29,15 +29,15 @@ import {
   normalizeFloorDesignExportSettings,
 } from '../utils/workspaceSettings';
 import {
-  canNudgeFloorDesignAdjustment,
-  findFloorDesignAdjustmentTarget,
-  isFloorDesignTableNudgeOffsetLimited,
-  listFloorDesignAdjustmentTargets,
-  nudgeFloorDesignAdjustment,
   resolveFloorExportActionState,
 } from '../utils/floorDesignExportUi';
+import {
+  findFloorDesignPreviewTarget,
+  getFloorDesignPreviewFitSize,
+} from '../utils/floorDesignPreviewGestures';
 import './FloorDesignExportModal.css';
 import { useDialogFocusScope } from '../hooks/useDialogFocusScope';
+import { useFloorDesignPreviewGestures } from '../hooks/useFloorDesignPreviewGestures';
 
 const EXPORT_MODE = {
   pdf: {
@@ -64,12 +64,6 @@ const PREVIEW_ZOOM_MAX = 2.5;
 const PREVIEW_ZOOM_STEP = 0.25;
 const SHORT_COARSE_LANDSCAPE_QUERY = '(max-height: 500px) and (pointer: coarse)';
 const DOWNLOAD_URL_REVOKE_DELAY_MS = 60_000;
-const NUDGE_DIRECTIONS = [
-  { key: 'up', label: '向上', glyph: '↑', x: 0, y: -1 },
-  { key: 'left', label: '向左', glyph: '←', x: -1, y: 0 },
-  { key: 'right', label: '向右', glyph: '→', x: 1, y: 0 },
-  { key: 'down', label: '向下', glyph: '↓', x: 0, y: 1 },
-];
 
 export default function FloorDesignExportModal({
   state,
@@ -84,12 +78,14 @@ export default function FloorDesignExportModal({
 }) {
   const dialogRef = useRef(null);
   const closeButtonRef = useRef(null);
-  const settingsStepTitleRef = useRef(null);
-  const previewStepTitleRef = useRef(null);
+  const settingsStepButtonRef = useRef(null);
+  const previewStepButtonRef = useRef(null);
   const pendingStepFocusRef = useRef(false);
   const exportConfig = EXPORT_MODE[mode] ?? EXPORT_MODE.pdf;
   const settingsRef = useRef(null);
+  const previewViewportRef = useRef(null);
   const previewPaperRef = useRef(null);
+  const boundaryFeedbackTimerRef = useRef(null);
   const [draftSettings, setDraftSettings] = useState(() => normalizeFloorDesignExportSettings(settings));
   const [preview, setPreview] = useState(null);
   const [labelOverrides, setLabelOverrides] = useState({});
@@ -98,8 +94,9 @@ export default function FloorDesignExportModal({
   const [activeDrag, setActiveDrag] = useState(null);
   const [isExporting, setIsExporting] = useState(false);
   const [previewZoom, setPreviewZoom] = useState(1);
+  const [previewFitSize, setPreviewFitSize] = useState({ width: 0, height: 0 });
   const [mobileStep, setMobileStep] = useState('settings');
-  const [selectedAdjustment, setSelectedAdjustment] = useState(null);
+  const [boundaryFeedback, setBoundaryFeedback] = useState('');
   const [exportFeedback, setExportFeedback] = useState('');
   const [exportError, setExportError] = useState('');
   const shortCoarseLandscape = useShortCoarseLandscape();
@@ -131,6 +128,8 @@ export default function FloorDesignExportModal({
   const canExport = Boolean(preview && !isStale && !isExporting);
   const tableDragEnabled = preview?.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID && !isStale;
   const model = preview?.artifact.layoutModel ?? null;
+  const previewPageWidth = model?.page?.width;
+  const previewPageHeight = model?.page?.height;
   const hasWarnings = (model?.warnings?.length ?? 0) > 0;
   const spacingMetrics = model?.spacingMetrics ?? null;
   const tableDiameter = model?.tables?.[0]?.printPosition?.seatOrbitRadius != null
@@ -141,54 +140,30 @@ export default function FloorDesignExportModal({
     hasPreview: Boolean(preview),
     isStale: Boolean(isStale),
     isExporting,
-    hasWarnings,
+    hasWarnings: !compactFlow && hasWarnings,
     hasError: Boolean(exportError),
   });
-  const adjustmentTargets = useMemo(
-    () => listFloorDesignAdjustmentTargets(model),
-    [model]
-  );
-  const selectedTarget = findFloorDesignAdjustmentTarget(
-    model,
-    selectedAdjustment?.type,
-    selectedAdjustment?.id
-  );
-  const selectedHasOverride = selectedAdjustment?.type === 'label'
-    ? Boolean(labelOverrides[selectedAdjustment.id])
-    : selectedAdjustment?.type === 'venue'
-      ? Boolean(venueOverrides[selectedAdjustment.id])
-      : selectedAdjustment?.type === 'table'
-        ? Boolean(tableOverrides[selectedAdjustment.id])
-        : false;
-  const selectedTableUpIsOffsetLimited = isFloorDesignTableNudgeOffsetLimited(
-    model,
-    selectedAdjustment,
-    { x: 0, y: -1 },
-    { requestedContentOffsetY: preview?.settings.contentOffsetY }
-  );
 
   useEffect(() => {
     if (!pendingStepFocusRef.current || !compactFlow) return;
     pendingStepFocusRef.current = false;
     const target = mobileStep === 'preview'
-      ? previewStepTitleRef.current
-      : settingsStepTitleRef.current;
+      ? previewStepButtonRef.current
+      : settingsStepButtonRef.current;
     target?.focus({ preventScroll: true });
   }, [compactFlow, mobileStep]);
 
   const helperText = useMemo(() => {
     if (!preview) {
-      if (compactFlow) return '完成設定後產生預覽；預覽頁可選取姓名、桌子或場地物件並以方向鍵微調。';
       return draftSettings.layoutMode === LAYOUT_MODE_ALIGNED_GRID
         ? '依據設定調整會重新整理輸出桌距；姓名與場地物件可拖到列印日期下方約 2mm，桌子仍限制在內容區。'
         : '保留原有桌距會依互動畫布比例輸出；姓名與場地物件可拖到列印日期下方約 2mm。';
     }
     if (isStale) return '預覽設定已變更，請重新產生預覽；下載與列印會等到預覽更新後才開放。';
-    if (compactFlow) return '預覽已更新；可在下一步確認風險並使用選取＋方向鍵微調位置。';
     return preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID
       ? '目前預覽已依據設定調整桌距；姓名與場地物件可上移到列印日期下方約 2mm，桌子仍限制在內容區。'
       : '目前預覽已保留原有桌距；姓名與場地物件可上移到列印日期下方約 2mm，間距設定作為警示門檻。';
-  }, [compactFlow, draftSettings.layoutMode, isStale, preview]);
+  }, [draftSettings.layoutMode, isStale, preview]);
 
   const buildFloorDesignOptions = (settings, overrides = {}) => ({
     layoutMode: settings.layoutMode,
@@ -260,7 +235,127 @@ export default function FloorDesignExportModal({
     });
   };
 
+  const handleMobileGestureCommit = ({ type, id, overridePoint }) => {
+    if (type === 'label') {
+      applyLabelOverrides({
+        ...labelOverrides,
+        [id]: overridePoint,
+      });
+    } else if (type === 'venue') {
+      applyVenueOverrides({
+        ...venueOverrides,
+        [id]: overridePoint,
+      });
+    } else if (type === 'table') {
+      applyTableOverrides({
+        ...tableOverrides,
+        [id]: overridePoint,
+      });
+    }
+  };
+
+  const handlePreviewBoundary = resolution => {
+    if (resolution?.type !== 'table') return;
+    setBoundaryFeedback('此桌已到版面邊界');
+    if (boundaryFeedbackTimerRef.current !== null) {
+      window.clearTimeout(boundaryFeedbackTimerRef.current);
+    }
+    boundaryFeedbackTimerRef.current = window.setTimeout(() => {
+      boundaryFeedbackTimerRef.current = null;
+      setBoundaryFeedback('');
+    }, 1_800);
+  };
+
+  const {
+    selectedTarget: selectedPreviewIdentity,
+    gestureStatus,
+    bind: previewGestureBind,
+    cancelGesture: cancelPreviewGesture,
+    resetViewport: resetPreviewViewport,
+    clearSelection: clearPreviewSelection,
+  } = useFloorDesignPreviewGestures({
+    enabled: compactFlow
+      && mobileStep === 'preview'
+      && Boolean(preview)
+      && !isStale
+      && !isExporting,
+    viewportRef: previewViewportRef,
+    paperRef: previewPaperRef,
+    layoutModel: model,
+    zoom: previewZoom,
+    setZoom: setPreviewZoom,
+    requestedContentOffsetY: preview?.settings.contentOffsetY,
+    onCommit: handleMobileGestureCommit,
+    onBoundary: handlePreviewBoundary,
+  });
+
+  const selectedPreviewTarget = useMemo(() => findFloorDesignPreviewTarget(
+    model,
+    selectedPreviewIdentity?.type,
+    selectedPreviewIdentity?.id
+  ), [model, selectedPreviewIdentity]);
+
+  useEffect(() => {
+    if (!compactFlow || mobileStep !== 'preview' || !previewPageWidth || !previewPageHeight) return undefined;
+    const viewport = previewViewportRef.current;
+    if (!viewport) return undefined;
+
+    const updateFitSize = () => {
+      const rect = viewport.getBoundingClientRect();
+      const next = getFloorDesignPreviewFitSize({
+        // Keep the 100% fit baseline stable when desktop-style scrollbars appear
+        // at higher zoom levels. clientWidth/clientHeight shrink with the scrollbar
+        // gutter, which would otherwise make 150% slightly smaller than 1.5x.
+        viewportWidth: rect.width || viewport.clientWidth,
+        viewportHeight: rect.height || viewport.clientHeight,
+        pageWidth: previewPageWidth,
+        pageHeight: previewPageHeight,
+        maxWidth: 560,
+        padding: 8,
+      });
+      setPreviewFitSize(current => (
+        Math.abs(current.width - next.width) < 0.5
+          && Math.abs(current.height - next.height) < 0.5
+          ? current
+          : { width: next.width, height: next.height }
+      ));
+    };
+
+    updateFitSize();
+    let fitFrame = null;
+    const scheduleFitSize = () => {
+      if (fitFrame !== null) window.cancelAnimationFrame(fitFrame);
+      fitFrame = window.requestAnimationFrame(() => {
+        fitFrame = null;
+        updateFitSize();
+      });
+    };
+    const observer = typeof ResizeObserver === 'function'
+      ? new ResizeObserver(scheduleFitSize)
+      : null;
+    observer?.observe(viewport);
+    window.addEventListener('resize', scheduleFitSize);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', scheduleFitSize);
+      if (fitFrame !== null) window.cancelAnimationFrame(fitFrame);
+    };
+  }, [compactFlow, mobileStep, previewPageHeight, previewPageWidth]);
+
+  useEffect(() => {
+    if (!compactFlow || mobileStep !== 'preview' || !preview?.date) return;
+    resetPreviewViewport();
+  }, [compactFlow, mobileStep, preview?.date, resetPreviewViewport]);
+
+  useEffect(() => () => {
+    if (boundaryFeedbackTimerRef.current !== null) {
+      window.clearTimeout(boundaryFeedbackTimerRef.current);
+    }
+  }, []);
+
   const handleGeneratePreview = () => {
+    cancelPreviewGesture({ restoreZoom: false });
+    clearPreviewSelection();
     setExportFeedback('');
     setExportError('');
     try {
@@ -293,7 +388,7 @@ export default function FloorDesignExportModal({
         settings: { ...draftSettings },
         storageKeys,
       });
-      setSelectedAdjustment(null);
+      setPreviewZoom(1);
       goToMobileStep('preview', { allowPendingPreview: true });
     } catch (err) {
       console.error('[FloorDesignExportModal] preview failed:', err);
@@ -362,6 +457,7 @@ export default function FloorDesignExportModal({
   const handleExport = () => {
     if (!canExport) return;
 
+    cancelPreviewGesture({ restoreZoom: false });
     setExportFeedback('');
     setExportError('');
 
@@ -396,6 +492,7 @@ export default function FloorDesignExportModal({
 
   const handleReturnToAdjust = () => {
     if (compactFlow) {
+      cancelPreviewGesture({ restoreZoom: false });
       goToMobileStep('settings');
       return;
     }
@@ -406,7 +503,7 @@ export default function FloorDesignExportModal({
   };
 
   const handlePreviewPointerDown = event => {
-    if (compactFlow || !preview || isStale || event.button > 0) return;
+    if ((compactFlow && event.pointerType === 'touch') || !preview || isStale || event.button > 0) return;
 
     if (event.target instanceof Element) {
       const labelNode = event.target.closest('.wfp-seat-label');
@@ -544,59 +641,23 @@ export default function FloorDesignExportModal({
     applyTableOverrides({});
   };
 
-  const handleAdjustmentSelectionChange = event => {
-    setSelectedAdjustment(parseAdjustmentValue(event.target.value));
-  };
-
-  const handleNudgeAdjustment = delta => {
-    if (!canNudgeFloorDesignAdjustment(
-      model,
-      selectedAdjustment,
-      delta,
-      { requestedContentOffsetY: preview?.settings.contentOffsetY }
-    )) return;
-
-    const result = nudgeFloorDesignAdjustment(model, selectedAdjustment, delta);
-    if (!result) return;
-
-    if (selectedAdjustment.type === 'label') {
-      applyLabelOverrides({
-        ...labelOverrides,
-        [selectedAdjustment.id]: result.overridePoint,
-      });
-    } else if (selectedAdjustment.type === 'venue') {
-      applyVenueOverrides({
-        ...venueOverrides,
-        [selectedAdjustment.id]: result.overridePoint,
-      });
-    } else if (selectedAdjustment.type === 'table') {
-      applyTableOverrides({
-        ...tableOverrides,
-        [selectedAdjustment.id]: result.overridePoint,
-      });
-    }
-  };
-
-  const handleResetSelectedAdjustment = () => {
-    if (!selectedAdjustment) return;
-
-    if (selectedAdjustment.type === 'label') {
-      const next = { ...labelOverrides };
-      delete next[selectedAdjustment.id];
-      applyLabelOverrides(next);
-    } else if (selectedAdjustment.type === 'venue') {
-      const next = { ...venueOverrides };
-      delete next[selectedAdjustment.id];
-      applyVenueOverrides(next);
-    } else if (selectedAdjustment.type === 'table') {
-      const next = { ...tableOverrides };
-      delete next[selectedAdjustment.id];
-      applyTableOverrides(next);
-    }
-  };
-
   const changePreviewZoom = delta => {
-    setPreviewZoom(current => clampPreviewZoom(current + delta));
+    setPreviewZoom(current => clampPreviewZoom(
+      current + delta,
+      compactFlow ? 1 : PREVIEW_ZOOM_MIN
+    ));
+  };
+
+  const compactPaperWidth = previewFitSize.width * previewZoom;
+  const compactPaperHeight = previewFitSize.height * previewZoom;
+  const previewCanvasStyle = compactFlow ? {
+    '--floor-preview-paper-width': `${compactPaperWidth}px`,
+    '--floor-preview-paper-height': `${compactPaperHeight}px`,
+  } : undefined;
+  const previewPaperStyle = compactFlow ? {
+    ...(selectedPreviewTarget ? buildSelectionStyle(selectedPreviewTarget, model?.page) : {}),
+  } : {
+    '--floor-preview-zoom': previewZoom,
   };
 
   return (
@@ -640,8 +701,9 @@ export default function FloorDesignExportModal({
             <ol>
               <li className={mobileStep === 'settings' ? 'is-current' : 'is-complete'}>
                 <button
+                  ref={settingsStepButtonRef}
                   type="button"
-                  onClick={() => goToMobileStep('settings')}
+                  onClick={handleReturnToAdjust}
                   disabled={exportLocked}
                   aria-current={mobileStep === 'settings' ? 'step' : undefined}
                 >
@@ -651,6 +713,7 @@ export default function FloorDesignExportModal({
               </li>
               <li className={mobileStep === 'preview' ? 'is-current' : ''}>
                 <button
+                  ref={previewStepButtonRef}
                   type="button"
                   onClick={() => goToMobileStep('preview')}
                   disabled={!preview || isStale || exportLocked}
@@ -671,11 +734,6 @@ export default function FloorDesignExportModal({
             aria-label="桌次圖匯出設定"
             hidden={compactFlow && mobileStep !== 'settings'}
           >
-            {compactFlow && (
-              <h3 ref={settingsStepTitleRef} className="floor-export-modal__step-title" tabIndex={-1}>
-                設定匯出版面
-              </h3>
-            )}
             <fieldset className="floor-export-modal__mode" aria-label="匯出排列模式">
               <legend>排列模式</legend>
               <label className={draftSettings.layoutMode === LAYOUT_MODE_SOURCE_POSITION ? 'floor-export-modal__mode-option is-selected' : 'floor-export-modal__mode-option'}>
@@ -798,9 +856,11 @@ export default function FloorDesignExportModal({
                 <small>取消勾選後，桌次名稱會置中。</small>
               </span>
             </label>
-            <p className={isStale ? 'floor-export-modal__hint floor-export-modal__hint--stale' : 'floor-export-modal__hint'}>
-              {helperText}
-            </p>
+            {!compactFlow && (
+              <p className={isStale ? 'floor-export-modal__hint floor-export-modal__hint--stale' : 'floor-export-modal__hint'}>
+                {helperText}
+              </p>
+            )}
 
             <button
               className="btn btn-secondary"
@@ -952,26 +1012,21 @@ export default function FloorDesignExportModal({
             aria-label="桌次圖預覽"
             hidden={compactFlow && mobileStep !== 'preview'}
           >
-            {compactFlow && (
-              <h3 ref={previewStepTitleRef} className="floor-export-modal__step-title" tabIndex={-1}>
-                預覽與匯出
-              </h3>
-            )}
             {preview ? (
               <>
                 <div className="floor-export-modal__preview-toolbar">
-                  <p className="floor-export-modal__preview-hint">
-                    {compactFlow
-                      ? '放大後可左右捲動預覽；位置調整請使用下方選單與方向鍵。'
-                      : preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID
+                  {!compactFlow && (
+                    <p className="floor-export-modal__preview-hint">
+                      {preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID
                       ? '姓名、場地物件、桌子可以用滑鼠移動，匯出會套用調整後的位置'
                       : '姓名與場地物件可拖到列印日期下方約 2mm；保留原有桌距時，桌子位置沿用互動畫布比例。'}
-                  </p>
+                    </p>
+                  )}
                   <div className="floor-export-modal__zoom-controls" aria-label="預覽圖縮放控制">
                     <button
                       type="button"
                       onClick={() => changePreviewZoom(-PREVIEW_ZOOM_STEP)}
-                      disabled={previewZoom <= PREVIEW_ZOOM_MIN}
+                      disabled={previewZoom <= (compactFlow ? 1 : PREVIEW_ZOOM_MIN)}
                       aria-label="縮小預覽圖"
                     >
                       －
@@ -987,132 +1042,41 @@ export default function FloorDesignExportModal({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setPreviewZoom(1)}
+                      onClick={compactFlow ? resetPreviewViewport : () => setPreviewZoom(1)}
                       disabled={previewZoom === 1}
                     >
-                      重置
+                      {compactFlow ? '完整' : '重置'}
                     </button>
                   </div>
                 </div>
-                <div className="floor-export-modal__preview-scroll" aria-label="可水平捲動的桌次圖預覽">
-                  <div
-                    ref={previewPaperRef}
-                    className={buildPreviewPaperClassName(activeDrag, tableDragEnabled && !compactFlow)}
-                    style={{ '--floor-preview-zoom': previewZoom }}
-                    onPointerDown={handlePreviewPointerDown}
-                    onPointerMove={handlePreviewPointerMove}
-                    onPointerUp={handlePreviewPointerEnd}
-                    onPointerCancel={handlePreviewPointerEnd}
-                    dangerouslySetInnerHTML={{ __html: preview.artifact.svg }}
-                  />
+                <div
+                  ref={previewViewportRef}
+                  className={`floor-export-modal__preview-scroll${gestureStatus === 'panning' ? ' is-panning' : ''}${gestureStatus === 'dragging' ? ' is-dragging-object' : ''}`}
+                  aria-label={compactFlow ? '桌次圖預覽，可直接選取與拖移物件、單指平移、雙指縮放' : '可水平捲動的桌次圖預覽'}
+                  {...previewGestureBind}
+                >
+                  <div className="floor-export-modal__preview-canvas" style={previewCanvasStyle}>
+                    <div
+                      ref={previewPaperRef}
+                      className={buildPreviewPaperClassName(
+                        activeDrag,
+                        tableDragEnabled,
+                        compactFlow && Boolean(selectedPreviewTarget)
+                      )}
+                      style={previewPaperStyle}
+                      onPointerDown={handlePreviewPointerDown}
+                      onPointerMove={handlePreviewPointerMove}
+                      onPointerUp={handlePreviewPointerEnd}
+                      onPointerCancel={handlePreviewPointerEnd}
+                      dangerouslySetInnerHTML={{ __html: preview.artifact.svg }}
+                    />
+                  </div>
+                  {compactFlow && boundaryFeedback && (
+                    <p className="floor-export-modal__gesture-status" role="status" aria-live="polite">
+                      {boundaryFeedback}
+                    </p>
+                  )}
                 </div>
-
-                {compactFlow && model && (
-                  <div className="floor-export-modal__mobile-summary" aria-label="預覽風險摘要">
-                    <span><small>模式</small><strong>{formatLayoutMode(model.layoutMode)}</strong></span>
-                    <span><small>最小桌距</small><strong>{formatMm(spacingMetrics?.minimumTableGapMm)}</strong></span>
-                    <span><small>姓名碰撞</small><strong>{spacingMetrics?.collisionCount ?? 0}</strong></span>
-                  </div>
-                )}
-
-                {compactFlow && hasWarnings && (
-                  <div className="floor-export-modal__risk" role="status" aria-label="匯出版面風險">
-                    <div className="floor-export-modal__risk-head">
-                      <strong>匯出前請確認</strong>
-                      <span>目前仍有距離或姓名標註風險；匯出前請檢查預覽。</span>
-                    </div>
-                    <ul className="floor-export-modal__risk-list">
-                      {model.warnings.map(warning => (
-                        <li key={warning.code}>{warning.message}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {compactFlow && (
-                  <section className="floor-export-modal__mobile-adjust" aria-labelledby="floor-export-mobile-adjust-title">
-                    <div>
-                      <h4 id="floor-export-mobile-adjust-title">位置微調</h4>
-                      <p id="floor-export-mobile-adjust-help">每按一次方向鍵移動 1 mm，並沿用既有版面邊界。</p>
-                    </div>
-                    <label htmlFor="floor-export-adjustment-target">選取微調項目</label>
-                    <select
-                      id="floor-export-adjustment-target"
-                      value={formatAdjustmentValue(selectedAdjustment)}
-                      onChange={handleAdjustmentSelectionChange}
-                      disabled={isStale || isExporting}
-                      aria-describedby="floor-export-mobile-adjust-help"
-                    >
-                      <option value="">請選擇姓名、桌子或場地物件</option>
-                      {adjustmentTargets.labels.length > 0 && (
-                        <optgroup label="姓名">
-                          {adjustmentTargets.labels.map(target => (
-                            <option key={`label-${target.id}`} value={formatAdjustmentValue(target)}>{target.label}</option>
-                          ))}
-                        </optgroup>
-                      )}
-                      {adjustmentTargets.tables.length > 0 && (
-                        <optgroup label="桌子">
-                          {adjustmentTargets.tables.map(target => (
-                            <option key={`table-${target.id}`} value={formatAdjustmentValue(target)}>{target.label}</option>
-                          ))}
-                        </optgroup>
-                      )}
-                      {adjustmentTargets.venues.length > 0 && (
-                        <optgroup label="場地物件">
-                          {adjustmentTargets.venues.map(target => (
-                            <option key={`venue-${target.id}`} value={formatAdjustmentValue(target)}>{target.label}</option>
-                          ))}
-                        </optgroup>
-                      )}
-                    </select>
-                    {preview.settings.layoutMode !== LAYOUT_MODE_ALIGNED_GRID && (
-                      <p className="floor-export-modal__mobile-adjust-note">保留原有桌距時，桌子位置沿用互動畫布比例；可微調姓名與場地物件。</p>
-                    )}
-                    {selectedTarget ? (
-                      <>
-                        <div className="floor-export-modal__selected-position" aria-live="polite">
-                          <strong>{selectedTarget.label}</strong>
-                          <span>X {formatMm(selectedTarget.box.x)} · Y {formatMm(selectedTarget.box.y)}</span>
-                        </div>
-                        <div className="floor-export-modal__nudge-pad" aria-label={`${selectedTarget.label} 方向微調`}>
-                          {NUDGE_DIRECTIONS.map(direction => (
-                            <button
-                              key={direction.key}
-                              className={`floor-export-modal__nudge floor-export-modal__nudge--${direction.key}`}
-                              type="button"
-                              onClick={() => handleNudgeAdjustment({ x: direction.x, y: direction.y })}
-                              disabled={isStale || isExporting || !canNudgeFloorDesignAdjustment(
-                                model,
-                                selectedAdjustment,
-                                direction,
-                                { requestedContentOffsetY: preview.settings.contentOffsetY }
-                              )}
-                              aria-label={`將${selectedTarget.label}${direction.label}移動 1 mm`}
-                            >
-                              {direction.glyph}
-                            </button>
-                          ))}
-                        </div>
-                        {selectedTableUpIsOffsetLimited && (
-                          <p className="floor-export-modal__mobile-adjust-note" role="status">
-                            此桌已限制整體向下偏移；若要向上微調，請先返回設定降低「桌子上下偏移」。
-                          </p>
-                        )}
-                        <button
-                          className="btn btn-ghost floor-export-modal__reset-selected"
-                          type="button"
-                          onClick={handleResetSelectedAdjustment}
-                          disabled={isStale || !selectedHasOverride || isExporting}
-                        >
-                          重設此項位置
-                        </button>
-                      </>
-                    ) : (
-                      <p className="floor-export-modal__mobile-adjust-note">選取項目後即可使用 44px 方向鍵微調。</p>
-                    )}
-                  </section>
-                )}
               </>
             ) : (
               <div className="floor-export-modal__empty">
@@ -1219,13 +1183,28 @@ function findTableBox(layoutModel, tableId) {
   };
 }
 
-function buildPreviewPaperClassName(activeDrag, tableDragEnabled) {
+function buildPreviewPaperClassName(activeDrag, tableDragEnabled, hasTouchSelection = false) {
   return [
     'floor-export-modal__paper',
     tableDragEnabled ? 'floor-export-modal__paper--table-draggable' : '',
+    hasTouchSelection ? 'has-touch-selection' : '',
     activeDrag ? 'is-dragging-preview' : '',
     activeDrag ? `is-dragging-${activeDrag.type}` : '',
   ].filter(Boolean).join(' ');
+}
+
+function buildSelectionStyle(target, page) {
+  const pageWidth = Number(page?.width ?? 210);
+  const pageHeight = Number(page?.height ?? 297);
+  const box = target?.box;
+  if (!box || pageWidth <= 0 || pageHeight <= 0) return {};
+
+  return {
+    '--floor-preview-selection-x': `${box.x / pageWidth * 100}%`,
+    '--floor-preview-selection-y': `${box.y / pageHeight * 100}%`,
+    '--floor-preview-selection-width': `${box.width / pageWidth * 100}%`,
+    '--floor-preview-selection-height': `${box.height / pageHeight * 100}%`,
+  };
 }
 
 function getSvgPointFromEvent(event, container) {
@@ -1266,8 +1245,8 @@ function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
 }
 
-function clampPreviewZoom(value) {
-  return Math.min(PREVIEW_ZOOM_MAX, Math.max(PREVIEW_ZOOM_MIN, value));
+function clampPreviewZoom(value, minimum = PREVIEW_ZOOM_MIN) {
+  return Math.min(PREVIEW_ZOOM_MAX, Math.max(minimum, value));
 }
 
 function roundPreviewPoint(value) {
@@ -1306,21 +1285,6 @@ function triggerBlobDownload(blob, filename) {
 
 function scheduleObjectUrlRevoke(url) {
   window.setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_REVOKE_DELAY_MS);
-}
-
-function formatAdjustmentValue(selection) {
-  if (!selection?.type || !selection?.id) return '';
-  return `${selection.type}:${encodeURIComponent(selection.id)}`;
-}
-
-function parseAdjustmentValue(value) {
-  const separatorIndex = String(value ?? '').indexOf(':');
-  if (separatorIndex <= 0) return null;
-
-  return {
-    type: value.slice(0, separatorIndex),
-    id: decodeURIComponent(value.slice(separatorIndex + 1)),
-  };
 }
 
 function useShortCoarseLandscape() {

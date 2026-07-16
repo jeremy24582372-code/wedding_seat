@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 
 export default function GroupMemberPicker({
   allGuests,
@@ -9,6 +9,9 @@ export default function GroupMemberPicker({
   const [search, setSearch] = useState('');
   const [selectedGuestIds, setSelectedGuestIds] = useState([]);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const triggerRef = useRef(null);
+  const reactId = useId();
+  const menuId = `group-member-menu-${reactId.replaceAll(':', '')}`;
 
   const eligibleGuests = useMemo(() => {
     const currentIds = new Set(currentGuestIds ?? []);
@@ -54,6 +57,15 @@ export default function GroupMemberPicker({
     }
   };
 
+  const handleMenuKeyDown = (event) => {
+    if (event.key === 'Escape' && dropdownOpen) {
+      event.preventDefault();
+      event.stopPropagation();
+      setDropdownOpen(false);
+      triggerRef.current?.focus({ preventScroll: true });
+    }
+  };
+
   const handleAdd = () => {
     if (selectedValues.length === 0) return;
     onAddMember(selectedValues);
@@ -76,20 +88,30 @@ export default function GroupMemberPicker({
         </label>
         <div className="group-card__member-menu-field">
           <span>群組可加入成員</span>
-          <div className="group-card__member-menu" onBlur={closeOnOutsideBlur}>
+          <div
+            className="group-card__member-menu"
+            onBlur={closeOnOutsideBlur}
+            onKeyDown={handleMenuKeyDown}
+          >
             <button
+              ref={triggerRef}
               type="button"
               className="group-card__member-menu-trigger"
               onClick={() => setDropdownOpen(open => !open)}
               disabled={!hasEligibleGuests}
               aria-expanded={dropdownOpen}
-              aria-haspopup="true"
+              aria-controls={dropdownOpen ? menuId : undefined}
             >
               <span>{selectedValues.length > 0 ? `已選 ${selectedValues.length} 位` : '選擇要加入的賓客'}</span>
               <span aria-hidden="true">▾</span>
             </button>
             {dropdownOpen ? (
-              <div className="group-card__member-menu-popover">
+              <div
+                className="group-card__member-menu-popover"
+                id={menuId}
+                role="group"
+                aria-label="選擇要加入的賓客"
+              >
                 <div className="group-card__member-menu-actions">
                   <button type="button" onClick={selectVisibleGuests} disabled={availableGuests.length === 0}>
                     全選顯示

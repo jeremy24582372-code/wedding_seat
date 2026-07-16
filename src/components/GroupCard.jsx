@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { getCategoryVisual } from '../utils/constants';
 import {
   GROUP_PREFERENCES,
@@ -27,6 +27,9 @@ function AvoidSameTableGuestPicker({
 }) {
   const [search, setSearch] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const triggerRef = useRef(null);
+  const reactId = useId();
+  const menuId = `group-avoid-menu-${reactId.replaceAll(':', '')}`;
 
   const eligibleGuests = useMemo(() => {
     const currentIds = new Set(currentGuestIds ?? []);
@@ -79,6 +82,15 @@ function AvoidSameTableGuestPicker({
     }
   };
 
+  const handleMenuKeyDown = (event) => {
+    if (event.key === 'Escape' && dropdownOpen) {
+      event.preventDefault();
+      event.stopPropagation();
+      setDropdownOpen(false);
+      triggerRef.current?.focus({ preventScroll: true });
+    }
+  };
+
   return (
     <div className="group-card__avoid-picker" aria-label="避免同桌賓客">
       <div className="group-card__add-member-fields">
@@ -93,20 +105,30 @@ function AvoidSameTableGuestPicker({
         </label>
         <div className="group-card__member-menu-field">
           <span>避免同桌賓客</span>
-          <div className="group-card__member-menu" onBlur={closeOnOutsideBlur}>
+          <div
+            className="group-card__member-menu"
+            onBlur={closeOnOutsideBlur}
+            onKeyDown={handleMenuKeyDown}
+          >
             <button
+              ref={triggerRef}
               type="button"
               className="group-card__member-menu-trigger"
               onClick={() => setDropdownOpen(open => !open)}
               disabled={!hasEligibleGuests}
               aria-expanded={dropdownOpen}
-              aria-haspopup="true"
+              aria-controls={dropdownOpen ? menuId : undefined}
             >
               <span>{selectedValues.length > 0 ? `已選 ${selectedValues.length} 位` : '選擇要避免同桌的賓客'}</span>
               <span aria-hidden="true">▾</span>
             </button>
             {dropdownOpen ? (
-              <div className="group-card__member-menu-popover">
+              <div
+                className="group-card__member-menu-popover"
+                id={menuId}
+                role="group"
+                aria-label="選擇避免同桌的賓客"
+              >
                 <div className="group-card__member-menu-actions">
                   <button type="button" onClick={selectVisibleGuests} disabled={availableGuests.length === 0}>
                     全選顯示
@@ -152,6 +174,7 @@ function AvoidSameTableGuestPicker({
 
 export default function GroupCard({
   group,
+  isMobile,
   allGuests,
   guestById,
   tableById,
@@ -165,6 +188,11 @@ export default function GroupCard({
   onToggleGuestLock,
 }) {
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsToggleRef = useRef(null);
+  const reactId = useId();
+  const advancedBeforeId = `group-settings-before-${reactId.replaceAll(':', '')}`;
+  const advancedAfterId = `group-settings-after-${reactId.replaceAll(':', '')}`;
 
   const members = useMemo(
     () => group.guestIds.map(id => guestById.get(id)).filter(Boolean),
@@ -201,6 +229,18 @@ export default function GroupCard({
     }
     setConfirmRemove(false);
     onRemoveGroup(group.id);
+  };
+
+  const handleAdvancedFocus = () => {
+    setDetailsOpen(true);
+  };
+
+  const handleAdvancedKeyDown = (event) => {
+    if (!isMobile || event.key !== 'Escape' || event.defaultPrevented) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setDetailsOpen(false);
+    detailsToggleRef.current?.focus({ preventScroll: true });
   };
 
   return (
@@ -268,65 +308,74 @@ export default function GroupCard({
         </div>
       </div>
 
-      <div className="group-card__meta group-card__meta--advanced">
-        <label>
-          <span>偏好</span>
-          <select
-            value={group.preference}
-            onChange={event => onUpdateGroup(group.id, { preference: event.target.value })}
-          >
-            {GROUP_PREFERENCES.map(item => (
-              <option key={item.id} value={item.id}>{item.label}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>優先權</span>
-          <input
-            type="number"
-            min="0"
-            max="100"
-            value={priority}
-            onChange={event => updateNumber('priority', event.target.value, 50)}
-          />
-        </label>
-        <label className="group-card__checkbox-field">
-          <span>拆桌規則</span>
-          <input
-            type="checkbox"
-            checked={allowSplit}
-            onChange={event => onUpdateGroup(group.id, { allowSplit: event.target.checked })}
-          />
-          <strong>{allowSplit ? '允許必要時拆桌' : '必須同桌'}</strong>
-        </label>
-        <label>
-          <span>拆桌每桌最少</span>
-          <input
-            type="number"
-            min="1"
-            max="16"
-            value={group.minPerSplitTable ?? 1}
-            disabled={!allowSplit}
-            onChange={event => updateNumber('minPerSplitTable', event.target.value, 1)}
-          />
-        </label>
-        <div className="group-card__table-state">
-          <span>目前桌次</span>
-          <strong>{tableLabels.length > 0 ? tableLabels.join('、') : '未分配'}</strong>
+      <div
+        className="group-card__advanced group-card__advanced--before-members"
+        id={advancedBeforeId}
+        hidden={isMobile && !detailsOpen}
+        onFocusCapture={handleAdvancedFocus}
+        onPointerDownCapture={handleAdvancedFocus}
+        onKeyDown={handleAdvancedKeyDown}
+      >
+        <div className="group-card__meta group-card__meta--advanced">
+          <label>
+            <span>偏好</span>
+            <select
+              value={group.preference}
+              onChange={event => onUpdateGroup(group.id, { preference: event.target.value })}
+            >
+              {GROUP_PREFERENCES.map(item => (
+                <option key={item.id} value={item.id}>{item.label}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>優先權</span>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              value={priority}
+              onChange={event => updateNumber('priority', event.target.value, 50)}
+            />
+          </label>
+          <label className="group-card__checkbox-field">
+            <span>拆桌規則</span>
+            <input
+              type="checkbox"
+              checked={allowSplit}
+              onChange={event => onUpdateGroup(group.id, { allowSplit: event.target.checked })}
+            />
+            <strong>{allowSplit ? '允許必要時拆桌' : '必須同桌'}</strong>
+          </label>
+          <label>
+            <span>拆桌每桌最少</span>
+            <input
+              type="number"
+              min="1"
+              max="16"
+              value={group.minPerSplitTable ?? 1}
+              disabled={!allowSplit}
+              onChange={event => updateNumber('minPerSplitTable', event.target.value, 1)}
+            />
+          </label>
+          <div className="group-card__table-state">
+            <span>目前桌次</span>
+            <strong>{tableLabels.length > 0 ? tableLabels.join('、') : '未分配'}</strong>
+          </div>
+          <div className="group-card__table-state">
+            <span>鎖定</span>
+            <strong>{lockedCount}/{members.length}</strong>
+          </div>
         </div>
-        <div className="group-card__table-state">
-          <span>鎖定</span>
-          <strong>{lockedCount}/{members.length}</strong>
-        </div>
-      </div>
 
-      <AvoidSameTableGuestPicker
-        allGuests={allGuests}
-        currentGuestIds={group.guestIds}
-        selectedGuestIds={group.avoidSameTableGuestIds ?? []}
-        tableById={tableById}
-        onChange={avoidSameTableGuestIds => onUpdateGroup(group.id, { avoidSameTableGuestIds })}
-      />
+        <AvoidSameTableGuestPicker
+          allGuests={allGuests}
+          currentGuestIds={group.guestIds}
+          selectedGuestIds={group.avoidSameTableGuestIds ?? []}
+          tableById={tableById}
+          onChange={avoidSameTableGuestIds => onUpdateGroup(group.id, { avoidSameTableGuestIds })}
+        />
+      </div>
 
       <div className="group-card__members">
         {members.map(guest => {
@@ -344,34 +393,57 @@ export default function GroupCard({
                 <small>{visual.label} · {formatGuestTableLabel(guest, tableById)}</small>
               </div>
               <LockBadge locked={locked} compact />
-              <button type="button" onClick={() => onToggleGuestLock(guest.id, !locked)}>
-                {locked ? '解鎖' : '鎖定'}
-              </button>
-              <button type="button" onClick={() => onRemoveGuest(group.id, guest.id)}>
-                拆出
-              </button>
+              <div className="group-card__member-actions">
+                <button type="button" onClick={() => onToggleGuestLock(guest.id, !locked)}>
+                  {locked ? '解鎖' : '鎖定'}
+                </button>
+                <button type="button" onClick={() => onRemoveGuest(group.id, guest.id)}>
+                  拆出
+                </button>
+              </div>
             </div>
           );
         })}
       </div>
 
-      <GroupMemberPicker
-        allGuests={allGuests}
-        currentGuestIds={group.guestIds}
-        tableById={tableById}
-        onAddMember={guestIds => onAddMember(group.id, guestIds)}
-      />
+      <button
+        ref={detailsToggleRef}
+        type="button"
+        className="group-card__details-toggle"
+        aria-expanded={detailsOpen}
+        aria-controls={`${advancedBeforeId} ${advancedAfterId}`}
+        onClick={() => setDetailsOpen(open => !open)}
+      >
+        <span>{detailsOpen ? '收合群組設定' : '群組設定'}</span>
+        <span aria-hidden="true">{detailsOpen ? '−' : '＋'}</span>
+      </button>
 
-      <label className="group-card__notes">
-        <span>備註</span>
-        <textarea
-          key={group.id + ':notes:' + (group.notes ?? '')}
-          defaultValue={group.notes ?? ''}
-          onBlur={event => commitNotes(event.currentTarget.value)}
-          maxLength={200}
-          placeholder="例如長輩同桌、朋友希望靠近、需分開安排"
+      <div
+        className="group-card__advanced group-card__advanced--after-members"
+        id={advancedAfterId}
+        hidden={isMobile && !detailsOpen}
+        onFocusCapture={handleAdvancedFocus}
+        onPointerDownCapture={handleAdvancedFocus}
+        onKeyDown={handleAdvancedKeyDown}
+      >
+        <GroupMemberPicker
+          allGuests={allGuests}
+          currentGuestIds={group.guestIds}
+          tableById={tableById}
+          onAddMember={guestIds => onAddMember(group.id, guestIds)}
         />
-      </label>
+
+        <label className="group-card__notes">
+          <span>備註</span>
+          <textarea
+            key={group.id + ':notes:' + (group.notes ?? '')}
+            defaultValue={group.notes ?? ''}
+            onBlur={event => commitNotes(event.currentTarget.value)}
+            maxLength={200}
+            placeholder="例如長輩同桌、朋友希望靠近、需分開安排"
+          />
+        </label>
+      </div>
     </article>
   );
 }

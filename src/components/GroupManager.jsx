@@ -1,14 +1,23 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import GroupCard from './GroupCard';
+import GroupCreatePanel from './GroupCreatePanel';
 import MetricRail from './MetricRail';
 import PageHeader from './PageHeader';
+import { useMobileWorkspaceMode } from '../hooks/useMobileWorkspaceMode';
 import {
-  GROUP_PREFERENCES,
   buildGuestGroupStatsList,
   compareGuestGroupsByPriority,
   findGuestGroupConflicts,
 } from '../utils/guestGroups';
 import './GroupManager.css';
+
+const GROUP_STATUS_FILTERS = [
+  { value: 'all', label: '全部狀態' },
+  { value: 'pending', label: '待整理' },
+  { value: 'unassigned', label: '有未分配' },
+  { value: 'split', label: '已拆桌' },
+  { value: 'locked', label: '已鎖定' },
+];
 
 export default function GroupManager({
   state,
@@ -21,13 +30,11 @@ export default function GroupManager({
   onToggleGroupLock,
   onGoToSeats,
 }) {
-  const [name, setName] = useState('');
-  const [preference, setPreference] = useState('same-table');
-  const [notes, setNotes] = useState('');
-  const [search, setSearch] = useState('');
-  const [selectedIds, setSelectedIds] = useState([]);
   const [createOpen, setCreateOpen] = useState(false);
-  const deferredSearch = useDeferredValue(search);
+  const [groupSearch, setGroupSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const deferredGroupSearch = useDeferredValue(groupSearch);
+  const isMobile = useMobileWorkspaceMode();
 
   const guestById = useMemo(() => new Map(state.guests.map(guest => [guest.id, guest])), [state.guests]);
   const tableById = useMemo(() => new Map(state.tables.map(table => [table.id, table])), [state.tables]);
@@ -35,14 +42,6 @@ export default function GroupManager({
     () => [...(state.guestGroups ?? [])].sort(compareGuestGroupsByPriority),
     [state.guestGroups]
   );
-  const visibleGuests = useMemo(() => {
-    const query = deferredSearch.trim().toLowerCase();
-    return state.guests.filter(guest => {
-      if (!query) return true;
-      const tableLabel = guest.tableId ? tableById.get(guest.tableId)?.label ?? '' : '未分配';
-      return `${guest.name} ${guest.category} ${guest.diet ?? ''} ${tableLabel}`.toLowerCase().includes(query);
-    });
-  }, [state.guests, tableById, deferredSearch]);
 
   const lockedCount = Object.keys(state.lockedAssignments ?? {}).length;
   const autoGroupCount = (state.guestGroups ?? []).filter(group => group.sourcePartyId).length;
@@ -56,34 +55,48 @@ export default function GroupManager({
     () => findGuestGroupConflicts(state.guestGroups ?? [], state.guests ?? []),
     [state.guestGroups, state.guests]
   );
+  const conflictGroupIds = useMemo(
+    () => new Set(groupConflicts.flatMap(conflict => conflict.groupIds)),
+    [groupConflicts]
+  );
+  const filteredGroups = useMemo(() => {
+    if (!isMobile) return sortedGroups;
 
-  const toggleSelected = (guestId) => {
-    setSelectedIds(prev =>
-      prev.includes(guestId) ? prev.filter(id => id !== guestId) : [...prev, guestId]
-    );
-  };
+    const query = deferredGroupSearch.trim().toLowerCase();
+    return sortedGroups.filter(group => {
+      const stats = groupStatsById.get(group.id);
+      const matchesSearch = !query || `${group.name} ${group.guestIds
+        .map(guestId => guestById.get(guestId)?.name ?? '')
+        .join(' ')}`.toLowerCase().includes(query);
 
-  const handleCreate = () => {
-    if (selectedIds.length === 0) return;
-    onCreateGroup({
-      name,
-      guestIds: selectedIds,
-      preference,
-      notes,
+      if (!matchesSearch) return false;
+      if (statusFilter === 'pending') return Boolean(stats?.violatesRule || conflictGroupIds.has(group.id));
+      if (statusFilter === 'unassigned') return Boolean(stats?.unassigned > 0);
+      if (statusFilter === 'split') return Boolean(stats?.isSplit);
+      if (statusFilter === 'locked') return Boolean(group.locked);
+      return true;
     });
-    setName('');
-    setNotes('');
-    setSelectedIds([]);
-    setCreateOpen(false);
-  };
+  }, [
+    conflictGroupIds,
+    deferredGroupSearch,
+    groupStatsById,
+    guestById,
+    isMobile,
+    sortedGroups,
+    statusFilter,
+  ]);
 
   return (
     <main className="group-manager" aria-label="群組與鎖定">
       <PageHeader
         title="群組與鎖定"
         description="整理同行關係、排座偏好與不應被自動排座移動的座位。"
-        status={groupConflicts.length > 0 ? `${groupConflicts.length} 項衝突待整理` : `${(state.guestGroups ?? []).length} 個群組`}
-        actions={(
+        status={isMobile
+          ? `顯示 ${filteredGroups.length} / ${sortedGroups.length} 組`
+          : groupConflicts.length > 0
+            ? `${groupConflicts.length} 項衝突待整理`
+            : `${sortedGroups.length} 個群組`}
+        actions={!isMobile ? (
           <>
             <button className="btn btn-secondary" type="button" onClick={onGoToSeats}>
               座位圖
@@ -93,12 +106,47 @@ export default function GroupManager({
               type="button"
               onClick={() => setCreateOpen(open => !open)}
               aria-expanded={createOpen}
+              id="btn-create-group"
             >
               {createOpen ? '收合建立表單' : '建立群組'}
             </button>
           </>
-        )}
+        ) : null}
       />
+
+      {isMobile ? (
+        <section className="group-manager__filters" aria-label="搜尋與篩選群組">
+          <label className="group-manager__search-field">
+            <span>搜尋群組</span>
+            <input
+              type="search"
+              value={groupSearch}
+              onChange={event => setGroupSearch(event.target.value)}
+              placeholder="搜尋群組或成員姓名"
+            />
+          </label>
+          <label className="group-manager__status-field">
+            <span>狀態</span>
+            <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
+              {GROUP_STATUS_FILTERS.map(option => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="btn btn-primary group-manager__create-trigger"
+            id="btn-create-group"
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            aria-expanded={createOpen}
+          >
+            建立群組
+          </button>
+          <span className="group-manager__filter-result" aria-live="polite">
+            顯示 {filteredGroups.length} / {sortedGroups.length} 組
+          </span>
+        </section>
+      ) : null}
 
       <MetricRail
         label="群組統計"
@@ -133,70 +181,26 @@ export default function GroupManager({
         </section>
       )}
 
-      {createOpen && (
-        <section className="group-manager__create" aria-label="建立群組">
-          <div className="group-manager__section-head">
-            <div>
-              <h3>選取賓客建立群組</h3>
-              <p>建立後可設定同桌、鄰桌或分開安排。</p>
-            </div>
-            <button className="btn btn-primary" type="button" onClick={handleCreate} disabled={selectedIds.length === 0}>
-              建立選取群組
-            </button>
-          </div>
-          <div className="group-manager__create-grid">
-            <label>
-              <span>群組名稱</span>
-              <input value={name} onChange={event => setName(event.target.value)} placeholder="例如主桌家人、同事 A 桌" />
-            </label>
-            <label>
-              <span>偏好</span>
-              <select value={preference} onChange={event => setPreference(event.target.value)}>
-                {GROUP_PREFERENCES.map(item => (
-                  <option key={item.id} value={item.id}>{item.label}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span>備註</span>
-              <input value={notes} onChange={event => setNotes(event.target.value)} placeholder="選填" />
-            </label>
-          </div>
-          <div className="group-manager__guest-picker">
-            <input
-              type="search"
-              value={search}
-              onChange={event => setSearch(event.target.value)}
-              placeholder="搜尋姓名、分類、桌次或飲食"
-              aria-label="搜尋可加入群組的賓客"
-            />
-            <div className="group-manager__guest-list">
-              {visibleGuests.map(guest => (
-                <label className="group-manager__guest-option" key={guest.id}>
-                  <input
-                    type="checkbox"
-                    checked={selectedIds.includes(guest.id)}
-                    onChange={() => toggleSelected(guest.id)}
-                  />
-                  <span>
-                    <strong>{guest.name}</strong>
-                    <small>{guest.category} · {guest.tableId ? tableById.get(guest.tableId)?.label : '未分配'}</small>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
+      <GroupCreatePanel
+        open={createOpen}
+        isMobile={isMobile}
+        guests={state.guests}
+        tableById={tableById}
+        onCreateGroup={onCreateGroup}
+        onClose={() => setCreateOpen(false)}
+      />
 
       <section className="group-manager__list" aria-label="現有群組">
         {sortedGroups.length === 0 ? (
           <div className="group-manager__empty">目前沒有群組；匯入人數大於 1 的來源列後會自動建立同行群組。</div>
+        ) : filteredGroups.length === 0 ? (
+          <div className="group-manager__empty">沒有符合搜尋或狀態篩選的群組，請調整條件後再試一次。</div>
         ) : (
-          sortedGroups.map(group => (
+          filteredGroups.map(group => (
             <GroupCard
               key={group.id}
               group={group}
+              isMobile={isMobile}
               allGuests={state.guests}
               guestById={guestById}
               tableById={tableById}

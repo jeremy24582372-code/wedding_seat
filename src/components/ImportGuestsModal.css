@@ -388,10 +388,18 @@
   vertical-align: middle;
 }
 
+.import-guests-modal__checkbox-target {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
 .import-guests-modal__checkbox-cell input[type="checkbox"] {
   width: 16px;
   height: 16px;
   margin: 0;
+  padding: 0;
   cursor: pointer;
   accent-color: var(--color-accent);
 }
@@ -640,63 +648,87 @@
   }
 
   .import-guests-modal__spreadsheet {
-    min-height: clamp(280px, 42dvh, 420px);
-    max-height: min(48dvh, 520px);
+    height: clamp(260px, 38dvh, 360px);
+    min-height: 0;
+    max-height: none;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     scrollbar-gutter: stable;
   }
 
   .import-guests-modal__spreadsheet table {
-    width: 624px;
+    width: 100%;
+    min-width: 548px;
   }
 
-  .import-guests-modal__checkbox-col,
-  .import-guests-modal__row-number-col {
+  .import-guests-modal__checkbox-col {
     width: 52px;
   }
 
-  .import-guests-modal__column-name {
-    width: 160px;
+  .import-guests-modal__row-number-col {
+    width: 40px;
   }
 
-  .import-guests-modal__column-category {
+  .import-guests-modal__column-name {
     width: 144px;
   }
 
-  .import-guests-modal__column-tableLabel {
-    width: 120px;
+  .import-guests-modal__column-category {
+    width: 136px;
   }
 
-  .import-guests-modal__column-headcount {
+  .import-guests-modal__column-tableLabel {
     width: 96px;
   }
 
+  .import-guests-modal__column-headcount {
+    width: 80px;
+  }
+
   .import-guests-modal__spreadsheet th {
-    height: 44px;
+    height: 52px;
   }
 
   .import-guests-modal__spreadsheet td {
     height: 52px;
   }
 
+  .import-guests-modal__spreadsheet th,
+  .import-guests-modal__spreadsheet td {
+    border-right-width: 1px;
+    border-bottom-width: 1px;
+  }
+
+  .import-guests-modal__spreadsheet tbody tr {
+    contain-intrinsic-size: 0 52px;
+  }
+
   .import-guests-modal__spreadsheet input {
     width: calc(100% - 8px);
     height: 44px;
     margin: 4px;
-    padding-inline: var(--space-3);
+    padding-inline: var(--space-2);
     font-size: 16px;
     line-height: 44px;
   }
 
-  .import-guests-modal__checkbox-cell {
+  .import-guests-modal__spreadsheet .import-guests-modal__checkbox-cell {
     width: 52px;
+    padding: 0;
   }
 
-  .import-guests-modal__checkbox-cell input[type="checkbox"] {
+  .import-guests-modal__checkbox-target {
     width: 44px;
     height: 44px;
     margin: 4px;
+    touch-action: manipulation;
+  }
+
+  .import-guests-modal__checkbox-cell input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    padding: 0;
   }
 
   .import-guests-modal__add-cell button {

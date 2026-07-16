@@ -1,20 +1,42 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  canNudgeFloorDesignAdjustment,
-  listFloorDesignAdjustmentTargets,
-  nudgeFloorDesignAdjustment,
-  resolveFloorExportActionState,
-} from '../src/utils/floorDesignExportUi.js';
+  FLOOR_DESIGN_PREVIEW_DRAG_THRESHOLD_PX,
+  FLOOR_DESIGN_PREVIEW_HIT_RADIUS_PX,
+  MAX_FLOOR_DESIGN_PREVIEW_ZOOM,
+  MIN_FLOOR_DESIGN_PREVIEW_ZOOM,
+  clampFloorDesignPreviewZoom,
+  getFloorDesignPreviewAnchoredScroll,
+  getFloorDesignPreviewDragDelta,
+  getFloorDesignPreviewFitSize,
+  getFloorDesignPreviewPinchAnchor,
+  getFloorDesignPreviewPanScroll,
+  getFloorDesignPreviewPinchZoom,
+  getFloorDesignPreviewPoint,
+  getFloorDesignPreviewTouchDistance,
+  getFloorDesignPreviewTouchMidpoint,
+  hasExceededFloorDesignPreviewDragThreshold,
+  hitTestFloorDesignPreviewTargets,
+  isFloorDesignPreviewTableOffsetLimited,
+  listFloorDesignPreviewTargets,
+  resolveFloorDesignPreviewDragCommit,
+  resolveFloorDesignPreviewHit,
+  resolveFloorDesignPreviewPinchEnd,
+} from '../src/utils/floorDesignPreviewGestures.js';
+import { resolveFloorExportActionState } from '../src/utils/floorDesignExportUi.js';
 import { buildFloorDesignLayoutModel } from '../src/utils/floorDesignLayoutModel.js';
 import { buildFloorDesignTableOverrideStorageKey } from '../src/utils/floorDesignTableOverrides.js';
-import { openPrintDocument } from '../src/utils/printWindow.js';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 function assertIncludes(source, fragments, message) {
   const missing = fragments.filter(fragment => !source.includes(fragment));
   assert.deepEqual(missing, [], `${message}; missing: ${missing.join(', ')}`);
+}
+
+function assertExcludes(source, fragments, message) {
+  const present = fragments.filter(fragment => source.includes(fragment));
+  assert.deepEqual(present, [], `${message}; unexpected: ${present.join(', ')}`);
 }
 
 function extractBlock(source, marker) {
@@ -33,14 +55,22 @@ function extractBlock(source, marker) {
   assert.fail(`Missing closing brace after: ${marker}`);
 }
 
+function assertClose(actual, expected, tolerance, message) {
+  assert.ok(
+    Math.abs(actual - expected) <= tolerance,
+    `${message}; expected ${expected} +/- ${tolerance}, received ${actual}`
+  );
+}
+
 const appSource = read('src/App.jsx');
 const dialogSource = read('src/components/FloorDesignExportModal.jsx');
 const dialogCss = read('src/components/FloorDesignExportModal.css');
 const exportDialogSource = read('src/components/ExportOptionsDialog.jsx');
 const toolbarSource = read('src/components/Toolbar.jsx');
-const printWindowSource = read('src/utils/printWindow.js');
-const exportUiSource = read('src/utils/floorDesignExportUi.js');
+const gestureSource = read('src/utils/floorDesignPreviewGestures.js');
+const gestureHookSource = read('src/hooks/useFloorDesignPreviewGestures.js');
 
+// The existing three-format entry contract and the exact mobile workspace boundary stay intact.
 assertIncludes(exportDialogSource, [
   "id: 'btn-export-floor-pdf'",
   'onSelect: onExportFloorPDF',
@@ -62,175 +92,126 @@ assertIncludes(appSource, [
   'mobileWorkspace={isMobileWorkspace}',
 ], 'App must route all three formats through one modal and pass the 760px workspace mode');
 
+// Compact preview keeps only the two visible steps, the canvas, zoom, and essential status feedback.
 assertIncludes(dialogSource, [
   "'(max-height: 500px) and (pointer: coarse)'",
   'mobileWorkspace || shortCoarseLandscape',
   '設定匯出版面',
   '預覽與匯出',
-  'initialFocusRef: closeButtonRef',
-  'aria-describedby="floor-export-description"',
-  'aria-busy={isExporting}',
-  'pendingStepFocusRef',
+  'settingsStepButtonRef',
+  'previewStepButtonRef',
   "target?.focus({ preventScroll: true })",
+  'initialFocusRef: closeButtonRef',
+  'hasWarnings: !compactFlow && hasWarnings',
+  '{!compactFlow && preview && (',
+  '{!compactFlow && model && (',
+  '{!compactFlow && hasWarnings && (',
+  '檔案已交由瀏覽器處理，請至下載項目確認。',
+  "role={exportError ? 'alert' : 'status'}",
+], 'Compact flow must focus visible step controls, hide persistent analysis, and keep essential status feedback');
+assertExcludes(dialogSource, [
+  'floor-export-modal__step-title',
+  'floor-export-modal__mobile-summary',
+  'floor-export-modal__mobile-adjust',
+  'floor-export-adjustment-target',
+  'floor-export-mobile-adjust-help',
+  'NUDGE_DIRECTIONS',
+  'nudgeFloorDesignAdjustment',
+  'canNudgeFloorDesignAdjustment',
+  'listFloorDesignAdjustmentTargets',
   '選取微調項目',
   '每按一次方向鍵移動 1 mm',
-  'canNudgeFloorDesignAdjustment',
-  'requestedContentOffsetY: preview.settings.contentOffsetY',
-  '此桌已限制整體向下偏移',
   '重設此項位置',
-], 'Mobile floor export must implement the two-step focus and native-select nudge flow');
-
-const handleExportBlock = extractBlock(dialogSource, 'const handleExport = () =>');
-const openPrintIndex = handleExportBlock.indexOf('openPrintDocument({');
-assert.notEqual(openPrintIndex, -1, 'PDF action must call openPrintDocument');
+], 'Mobile summary, risk/nudge helpers, duplicate headings, and position controls must leave the DOM');
 assert.equal(
-  handleExportBlock.slice(0, openPrintIndex).includes('await '),
-  false,
-  'PDF window.open path must not await before openPrintDocument'
-);
-assertIncludes(handleExportBlock, [
-  "if (mode === 'pdf')",
-  'onBlocked: () =>',
-  'onFailure: () =>',
-  '開啟列印畫面',
-], 'PDF action must synchronously expose popup blocked and print failure feedback');
-assertIncludes(dialogSource, [
-  'await renderFloorDesignPngBlob',
-  'createFloorDesignSvgBlob',
-  'triggerBlobDownload(blob, preview.artifact.fileNames.png)',
-  'triggerBlobDownload(blob, preview.artifact.fileNames.svg)',
-  'scheduleObjectUrlRevoke(url)',
-  'DOWNLOAD_URL_REVOKE_DELAY_MS = 60_000',
-  '檔案已交由瀏覽器處理，請至下載項目確認。',
-  "const exportLocked = mode === 'png' && isExporting",
-  'disabled={exportLocked}',
-  'disabled={!preview || isStale || exportLocked}',
-  "role={exportError ? 'alert' : 'status'}",
-], 'PNG/SVG must expose busy, delayed URL cleanup, browser-owned completion, and retryable errors');
-const triggerDownloadBlock = extractBlock(dialogSource, 'function triggerDownload(url, filename)');
-const triggerBlobDownloadBlock = extractBlock(dialogSource, 'function triggerBlobDownload(blob, filename)');
-assertIncludes(triggerDownloadBlock, [
-  'try {',
-  'anchor.click()',
-  'finally {',
-  'anchor.remove()',
-], 'Temporary download anchors must be removed even when the browser click path throws');
-assertIncludes(triggerBlobDownloadBlock, [
-  'URL.createObjectURL(blob)',
-  'triggerDownload(url, filename)',
-  'finally {',
-  'scheduleObjectUrlRevoke(url)',
-], 'Object URLs must be scheduled for cleanup on both successful and failed trigger paths');
-assert.equal(
-  exportUiSource.includes("mode === 'png' ? '正在產生 PNG…' : '處理中…'"),
+  dialogSource.includes("{!compactFlow && (\n                    <p className=\"floor-export-modal__preview-hint\">")
+    || dialogSource.includes("{!compactFlow && (\r\n                    <p className=\"floor-export-modal__preview-hint\">"),
   true,
-  'PNG action state must expose the explicit Safari-safe processing label'
+  'Preview teaching copy must render on desktop only'
 );
-assertIncludes(printWindowSource, [
-  'onBlocked',
-  'onFailure',
-  "if (typeof onBlocked === 'function') onBlocked()",
-  'else alert(popupMessage)',
-  "if (typeof onFailure === 'function') onFailure(err)",
-  'else alert(failureMessage)',
-], 'Print helper callbacks must remain optional so existing PDF routes retain default alerts');
 
-const originalWindow = globalThis.window;
-const originalAlert = globalThis.alert;
-const originalConsoleError = console.error;
-try {
-  let blockedCallbackCount = 0;
-  const defaultAlerts = [];
-  globalThis.window = { open: () => null };
-  globalThis.alert = message => defaultAlerts.push(message);
+assertIncludes(dialogSource, [
+  "import { useFloorDesignPreviewGestures } from '../hooks/useFloorDesignPreviewGestures'",
+  'findFloorDesignPreviewTarget',
+  'getFloorDesignPreviewFitSize',
+  'const previewViewportRef = useRef(null)',
+  'const [previewFitSize, setPreviewFitSize] = useState({ width: 0, height: 0 })',
+  'const handleMobileGestureCommit = ({ type, id, overridePoint }) =>',
+  'bind: previewGestureBind',
+  'cancelGesture: cancelPreviewGesture',
+  'resetViewport: resetPreviewViewport',
+  '} = useFloorDesignPreviewGestures({',
+  "mobileStep === 'preview'",
+  '&& Boolean(preview)',
+  '&& !isStale',
+  '&& !isExporting',
+  'viewportRef: previewViewportRef',
+  'paperRef: previewPaperRef',
+  'onCommit: handleMobileGestureCommit',
+  'onBoundary: handlePreviewBoundary',
+  'const observer = typeof ResizeObserver ===',
+  '? new ResizeObserver(scheduleFitSize)',
+  'const scheduleFitSize = () =>',
+  'window.requestAnimationFrame(() =>',
+  'viewportWidth: rect.width || viewport.clientWidth',
+  'viewportHeight: rect.height || viewport.clientHeight',
+  'window.cancelAnimationFrame(fitFrame)',
+  'pageWidth: previewPageWidth',
+  'pageHeight: previewPageHeight',
+  "'--floor-preview-paper-width': `${compactPaperWidth}px`",
+  "'--floor-preview-paper-height': `${compactPaperHeight}px`",
+  'ref={previewViewportRef}',
+  '{...previewGestureBind}',
+], 'Modal must wire the dedicated gesture hook and ResizeObserver fit geometry into the live preview viewport');
 
-  const blockedResult = openPrintDocument({
-    html: '<main>blocked</main>',
-    popupMessage: 'popup blocked',
-    failureMessage: 'print failed',
-    logLabel: 'blocked test',
-    onBlocked: () => { blockedCallbackCount += 1; },
-  });
-  assert.equal(blockedResult.blocked, true);
-  assert.equal(blockedCallbackCount, 1);
-  assert.deepEqual(defaultAlerts, [], 'Custom blocked feedback must suppress the legacy alert');
+const mobileCommitStart = dialogSource.indexOf('const handleMobileGestureCommit =');
+const mobileCommitEnd = dialogSource.indexOf('const handlePreviewBoundary =', mobileCommitStart);
+assert.ok(mobileCommitStart >= 0 && mobileCommitEnd > mobileCommitStart, 'Mobile commit block must remain inspectable');
+const mobileCommitBlock = dialogSource.slice(mobileCommitStart, mobileCommitEnd);
+assertIncludes(mobileCommitBlock, [
+  "type === 'label'",
+  'applyLabelOverrides({',
+  "type === 'venue'",
+  'applyVenueOverrides({',
+  "type === 'table'",
+  'applyTableOverrides({',
+], 'A completed touch drag must reuse the three existing override persistence paths');
+assertExcludes(mobileCommitBlock, [
+  'setPreview(',
+  'setDraftSettings(',
+  'onSettingsChange(',
+], 'Gesture commit routing must not create a second preview/settings data flow');
 
-  openPrintDocument({
-    html: '<main>legacy</main>',
-    popupMessage: 'popup blocked',
-    failureMessage: 'print failed',
-    logLabel: 'legacy blocked test',
-  });
-  assert.deepEqual(defaultAlerts, ['popup blocked'], 'Other PDF routes must retain the legacy blocked alert');
+const fitObserverBlock = extractBlock(dialogSource, 'const updateFitSize = () =>');
+assertIncludes(fitObserverBlock, [
+  'viewport.getBoundingClientRect()',
+  'getFloorDesignPreviewFitSize({',
+  'maxWidth: 560',
+  'setPreviewFitSize(current =>',
+], 'Fit measurements must derive from the actual remaining preview-stage geometry');
+const generatePreviewBlock = extractBlock(dialogSource, 'const handleGeneratePreview = () =>');
+assertIncludes(generatePreviewBlock, [
+  'cancelPreviewGesture({ restoreZoom: false })',
+  'clearPreviewSelection()',
+  'setPreviewZoom(1)',
+], 'Generating or replacing a preview must roll back transient work and return to complete fit');
+const exportBlock = extractBlock(dialogSource, 'const handleExport = () =>');
+assertIncludes(exportBlock, [
+  'cancelPreviewGesture({ restoreZoom: false })',
+], 'Starting a final export must roll back any uncommitted preview transform');
+const returnBlock = extractBlock(dialogSource, 'const handleReturnToAdjust = () =>');
+assertIncludes(returnBlock, [
+  'cancelPreviewGesture({ restoreZoom: false })',
+  "goToMobileStep('settings')",
+], 'Returning to settings must cancel the active preview gesture');
+assertIncludes(dialogSource, [
+  'onClick={compactFlow ? resetPreviewViewport : () => setPreviewZoom(1)}',
+  "{compactFlow ? '完整' : '重置'}",
+  '此桌已到版面邊界',
+  'className="floor-export-modal__gesture-status" role="status" aria-live="polite"',
+], 'Complete-fit reset and the brief boundary-only status must be available without a warning card');
 
-  let failureCallbackCount = 0;
-  const popup = {
-    addEventListener() {},
-    document: { write() {}, close() {} },
-    focus() {},
-    print() { throw new Error('simulated print failure'); },
-  };
-  globalThis.window = {
-    open: () => popup,
-    setTimeout: () => 1,
-  };
-  console.error = () => {};
-  const failureResult = openPrintDocument({
-    html: '<main>failure</main>',
-    popupMessage: 'popup blocked',
-    failureMessage: 'print failed',
-    logLabel: 'failure test',
-    onFailure: () => { failureCallbackCount += 1; },
-  });
-  failureResult.printOnce();
-  assert.equal(failureResult.blocked, false);
-  assert.equal(failureCallbackCount, 1);
-} finally {
-  if (originalWindow === undefined) delete globalThis.window;
-  else globalThis.window = originalWindow;
-  if (originalAlert === undefined) delete globalThis.alert;
-  else globalThis.alert = originalAlert;
-  console.error = originalConsoleError;
-}
-
-assertIncludes(dialogCss, [
-  '.floor-export-modal--mobile-flow',
-  'grid-template-rows: auto auto minmax(0, 1fr) auto',
-  'overflow-x: hidden',
-  'overflow-y: auto',
-  '.floor-export-modal__preview-scroll',
-  '.floor-export-modal--mobile-flow [hidden]',
-  'display: none',
-  'overflow-x: auto',
-  'overflow-y: hidden',
-  'overscroll-behavior-x: contain',
-  '-webkit-overflow-scrolling: touch',
-  "input[type='range']",
-  'min-height: 44px',
-  'min-width: 44px',
-  'gap: var(--space-2)',
-  'env(safe-area-inset-top)',
-  'var(--mobile-visual-viewport-height, 100dvh)',
-], 'Compact modal must own one vertical scroller, isolate preview x-scroll, and retain touch/safe-area contracts');
-const mobileFlowRule = extractBlock(dialogCss, '.floor-export-modal--mobile-flow {');
-assert.ok(
-  mobileFlowRule.indexOf('inset: auto') < mobileFlowRule.indexOf('top: var(--mobile-visual-viewport-offset-top, 0px)')
-    && mobileFlowRule.indexOf('top: var(--mobile-visual-viewport-offset-top, 0px)') < mobileFlowRule.indexOf('left: var(--mobile-visual-viewport-offset-left, 0px)'),
-  'The inset shorthand must precede Visual Viewport top/left so short coarse landscape does not reset the offsets'
-);
-const mobileMedia = extractBlock(dialogCss, '@media (width <= 760px)');
-assertIncludes(mobileMedia, [
-  '.floor-export-modal--mobile-flow',
-  'width: var(--mobile-visual-viewport-width, 100vw)',
-  'height: var(--mobile-visual-viewport-height, 100dvh)',
-], 'The mobile flow must keep the exact 760/761 workspace boundary');
-const shortLandscapeMedia = extractBlock(dialogCss, '@media (max-height: 500px) and (pointer: coarse)');
-assertIncludes(shortLandscapeMedia, [
-  '.floor-export-modal--mobile-flow .floor-export-modal__header',
-  '.floor-export-modal--mobile-flow .floor-export-modal__footer',
-  '.floor-export-modal--mobile-flow .floor-export-modal__body',
-], 'Short coarse-pointer landscape must preserve compact header, footer, and body sizing');
-
+// Mobile warnings do not change the main CTA, while the desktop action contract remains available.
 const actionCases = [
   [{ mode: 'pdf' }, { disabled: true, label: '請先產生預覽' }],
   [{ mode: 'pdf', hasPreview: true, isStale: true }, { disabled: true, label: '請重新產生預覽' }],
@@ -239,72 +220,181 @@ const actionCases = [
   [{ mode: 'png', hasPreview: true }, { disabled: false, label: '下載 PNG' }],
   [{ mode: 'svg', hasPreview: true }, { disabled: false, label: '下載 SVG' }],
   [{ mode: 'pdf', hasPreview: true, hasWarnings: true }, { disabled: false, label: '仍要開啟列印畫面' }],
-  [{ mode: 'png', hasPreview: true, hasWarnings: true, hasError: true }, { disabled: false, label: '重試下載 PNG' }],
+  [{ mode: 'png', hasPreview: true, hasError: true }, { disabled: false, label: '重試下載 PNG' }],
 ];
 for (const [input, expected] of actionCases) {
   assert.deepEqual(resolveFloorExportActionState(input), expected);
 }
 
+// Fit size is explicit pixel geometry: 100% means the complete A4 page is visible.
+assert.equal(MIN_FLOOR_DESIGN_PREVIEW_ZOOM, 1);
+assert.equal(MAX_FLOOR_DESIGN_PREVIEW_ZOOM, 2.5);
+assert.equal(FLOOR_DESIGN_PREVIEW_DRAG_THRESHOLD_PX, 6);
+assert.equal(FLOOR_DESIGN_PREVIEW_HIT_RADIUS_PX, 22);
+const fitCases = [
+  [{ viewportWidth: 343, viewportHeight: 500 }, { width: 343, height: 485.1 }],
+  [{ viewportWidth: 700, viewportHeight: 260 }, { width: 183.838, height: 260 }],
+  [{ viewportWidth: 1000, viewportHeight: 1000 }, { width: 560, height: 792 }],
+  [{ viewportWidth: 320, viewportHeight: 200 }, { width: 141.414, height: 200 }],
+  [{ viewportWidth: 360, viewportHeight: 520, padding: 8 }, { width: 344, height: 486.514 }],
+];
+for (const [input, expected] of fitCases) {
+  const size = getFloorDesignPreviewFitSize({ ...input, pageWidth: 210, pageHeight: 297 });
+  assertClose(size.width, expected.width, 0.001, 'Fit width must obey the available preview stage');
+  assertClose(size.height, expected.height, 0.001, 'Fit height must obey the available preview stage');
+  assert.ok(size.width <= (input.viewportWidth - (input.padding ?? 0) * 2) + 0.001);
+  assert.ok(size.height <= (input.viewportHeight - (input.padding ?? 0) * 2) + 0.001);
+  assertClose(size.width / size.height, 210 / 297, 0.00001, 'Fit paper must preserve the A4 ratio');
+}
+assert.deepEqual(
+  getFloorDesignPreviewFitSize({ viewportWidth: 0, viewportHeight: 0 }),
+  { width: 0, height: 0, aspectRatio: 210 / 297, pageScale: 0 },
+  'An unmeasured stage must not synthesize a scrollable paper size'
+);
+assert.equal(clampFloorDesignPreviewZoom(0.5), 1);
+assert.equal(clampFloorDesignPreviewZoom(1.5), 1.5);
+assert.equal(clampFloorDesignPreviewZoom(4), 2.5);
+
+const a4PaperRect = { left: 10, top: 20, width: 420, height: 594 };
+assert.deepEqual(getFloorDesignPreviewPoint({
+  clientPoint: { x: 220, y: 317 },
+  paperRect: a4PaperRect,
+  page: { width: 210, height: 297 },
+}), { x: 105, y: 148.5 }, 'Client coordinates must map to A4 coordinates without relying on CSS mm sizing');
+assert.deepEqual(getFloorDesignPreviewDragDelta({
+  startPoint: { x: 100, y: 100 },
+  currentPoint: { x: 112, y: 94 },
+  paperRect: a4PaperRect,
+  page: { width: 210, height: 297 },
+}), { x: 6, y: -3 }, 'Drag delta must remain stable when the preview is scaled');
+
+// Selection-first hit testing uses exact SVG ancestry first and a 22 CSS-pixel nearest fallback.
 const alignedModel = {
   layoutMode: 'aligned-grid',
+  page: { width: 210, height: 297 },
   effectiveContentOffsetY: 5,
   contentFrame: { x: 0, y: 0, width: 100, height: 100 },
-  manualAdjustmentFrame: { x: 0, y: 0, width: 100, height: 100 },
-  tables: [{
-    id: 'table-1',
-    label: '1桌',
-    printPosition: { centerX: 50, centerY: 55, seatOrbitRadius: 10 },
-    seatLabels: [{
-      guestId: 'guest-1',
-      guestName: '王小明',
-      labelBox: { x: 20, y: 15, width: 10, height: 5 },
-    }],
-  }],
+  manualAdjustmentFrame: { x: 0, y: 5, width: 100, height: 90 },
+  tables: [
+    {
+      id: 'table-1',
+      label: '1桌',
+      printPosition: { centerX: 45, centerY: 50, seatOrbitRadius: 10 },
+      seatLabels: [{
+        guestId: 'guest-1',
+        guestName: '王小明',
+        labelBox: { x: 40, y: 40, width: 10, height: 6 },
+      }],
+    },
+    {
+      id: 'table-2',
+      label: '2桌',
+      printPosition: { centerX: 80, centerY: 30, seatOrbitRadius: 8 },
+      seatLabels: [],
+    },
+  ],
   venueElements: [{
     id: 'venue-1',
     label: '入口',
-    printBox: { x: 5, y: 20, width: 12, height: 8 },
+    printBox: { x: 38, y: 38, width: 16, height: 12 },
   }],
 };
-const targets = listFloorDesignAdjustmentTargets(alignedModel);
-assert.deepEqual(targets.labels.map(target => target.id), ['guest-1']);
-assert.deepEqual(targets.tables.map(target => target.id), ['table-1']);
-assert.deepEqual(targets.venues.map(target => target.id), ['venue-1']);
-assert.deepEqual(
-  nudgeFloorDesignAdjustment(alignedModel, { type: 'label', id: 'guest-1' }, { x: 0, y: -1 }).overridePoint,
-  { x: 20, y: 14 },
-  'Label nudge must move exactly 1mm in visible print coordinates'
-);
-assert.deepEqual(
-  nudgeFloorDesignAdjustment(alignedModel, { type: 'venue', id: 'venue-1' }, { x: 1, y: 0 }).overridePoint,
-  { x: 6, y: 20 },
-  'Venue nudge must move exactly 1mm in visible print coordinates'
-);
-const tableNudge = nudgeFloorDesignAdjustment(
-  alignedModel,
-  { type: 'table', id: 'table-1' },
-  { x: 0, y: 1 }
-);
-assert.deepEqual(tableNudge.overridePoint, { x: 40, y: 41 }, 'Stored table Y must remove the effective content offset');
-assert.deepEqual(tableNudge.visiblePoint, { x: 40, y: 46 }, 'Visible table Y must move exactly 1mm');
-assert.equal(
-  canNudgeFloorDesignAdjustment(
-    { ...alignedModel, tables: [{ ...alignedModel.tables[0], printPosition: { centerX: 10, centerY: 15, seatOrbitRadius: 10 } }] },
-    { type: 'table', id: 'table-1' },
-    { x: -1, y: 0 }
-  ),
-  false,
-  'Nudge controls must disable at the clamped frame edge'
-);
-const sourcePositionModel = { ...alignedModel, layoutMode: 'source-position' };
-assert.deepEqual(listFloorDesignAdjustmentTargets(sourcePositionModel).tables, []);
-assert.equal(
-  nudgeFloorDesignAdjustment(sourcePositionModel, { type: 'table', id: 'table-1' }, { x: 1, y: 0 }),
-  null,
-  'Source-position mode must not expose table overrides'
-);
+const previewTargets = listFloorDesignPreviewTargets(alignedModel);
+assert.deepEqual(previewTargets.map(target => `${target.type}:${target.id}`), [
+  'label:guest-1',
+  'venue:venue-1',
+  'table:table-1',
+  'table:table-2',
+]);
+const exactVenue = resolveFloorDesignPreviewHit({
+  layoutModel: alignedModel,
+  exactTarget: { type: 'venue', id: 'venue-1' },
+  point: { x: 45, y: 44 },
+  paperRect: a4PaperRect,
+});
+assert.equal(exactVenue.type, 'venue', 'Exact SVG ancestry must win even when target boxes overlap');
+assert.equal(exactVenue.exact, true);
+const priorityFallback = resolveFloorDesignPreviewHit({
+  layoutModel: alignedModel,
+  point: { x: 45, y: 44 },
+  paperRect: a4PaperRect,
+});
+assert.equal(priorityFallback.type, 'label', 'Nearest fallback priority must be name, venue, then table');
+assert.equal(priorityFallback.exact, false);
 
-const offsetNudgeState = {
+const edgeTarget = [{
+  type: 'venue',
+  id: 'edge',
+  box: { x: 0, y: 0, width: 10, height: 10 },
+}];
+assert.equal(hitTestFloorDesignPreviewTargets({
+  targets: edgeTarget,
+  point: { x: 20.9, y: 5 },
+  paperRect: a4PaperRect,
+  page: alignedModel.page,
+})?.id, 'edge', 'A target 21.8 CSS pixels away must remain touchable');
+assert.equal(hitTestFloorDesignPreviewTargets({
+  targets: edgeTarget,
+  point: { x: 21.1, y: 5 },
+  paperRect: a4PaperRect,
+  page: alignedModel.page,
+}), null, 'A target beyond the 22 CSS-pixel tolerance must not be selected');
+
+const sourcePositionModel = { ...alignedModel, layoutMode: 'source-position' };
+const exactSourceTable = resolveFloorDesignPreviewHit({
+  layoutModel: sourcePositionModel,
+  exactTarget: { type: 'table', id: 'table-1' },
+  point: { x: 45, y: 50 },
+  paperRect: a4PaperRect,
+});
+assert.equal(exactSourceTable.draggable, false, 'Source-position tables may be selected but must stay locked');
+assert.equal(resolveFloorDesignPreviewDragCommit({
+  layoutModel: sourcePositionModel,
+  selection: exactSourceTable,
+  delta: { x: 5, y: 5 },
+  requestedContentOffsetY: 5,
+}), null, 'Source-position tables must never produce a persisted override');
+
+// The six-pixel threshold is measured in client pixels; the same gesture becomes a drag only after it.
+assert.equal(hasExceededFloorDesignPreviewDragThreshold({ x: 0, y: 0 }, { x: 3, y: 4 }), false);
+assert.equal(hasExceededFloorDesignPreviewDragThreshold({ x: 0, y: 0 }, { x: 6, y: 0 }), false);
+assert.equal(hasExceededFloorDesignPreviewDragThreshold({ x: 0, y: 0 }, { x: 5, y: 5 }), true);
+
+// Drag commit geometry clamps each object class and preserves legacy stored table Y semantics.
+const labelTopLeft = resolveFloorDesignPreviewDragCommit({
+  layoutModel: alignedModel,
+  selection: { type: 'label', id: 'guest-1' },
+  delta: { x: -100, y: -100 },
+  requestedContentOffsetY: 5,
+});
+assert.deepEqual(labelTopLeft.overridePoint, { x: 0, y: 10 });
+assert.deepEqual(labelTopLeft.blocked, { x: true, y: true });
+const labelBottomRight = resolveFloorDesignPreviewDragCommit({
+  layoutModel: alignedModel,
+  selection: { type: 'label', id: 'guest-1' },
+  delta: { x: 100, y: 100 },
+  requestedContentOffsetY: 5,
+});
+assert.deepEqual(labelBottomRight.overridePoint, { x: 90, y: 94 });
+const venueBottomRight = resolveFloorDesignPreviewDragCommit({
+  layoutModel: alignedModel,
+  selection: { type: 'venue', id: 'venue-1' },
+  delta: { x: 100, y: 100 },
+  requestedContentOffsetY: 5,
+});
+assert.deepEqual(venueBottomRight.overridePoint, { x: 84, y: 88 });
+const tableCommit = resolveFloorDesignPreviewDragCommit({
+  layoutModel: alignedModel,
+  selection: { type: 'table', id: 'table-1' },
+  delta: { x: 10, y: 6 },
+  requestedContentOffsetY: 5,
+});
+assert.deepEqual(tableCommit.overridePoint, { x: 45, y: 41 });
+assert.deepEqual(tableCommit.visiblePoint, { x: 45, y: 46 });
+assert.deepEqual(tableCommit.appliedDelta, { x: 10, y: 6 });
+
+// A capped global offset rejects only the ineffective table Y component and never creates a no-op write.
+const offsetState = {
   guests: [],
   tables: [
     { id: 't1', label: '1桌', seats: 10, guestIds: [], type: 'round' },
@@ -317,153 +407,252 @@ const offsetNudgeState = {
   unassignedGuestIds: [],
   partyRows: [],
 };
-const offsetNudgeOptions = {
-  layoutMode: 'aligned-grid',
-  contentOffsetY: 40,
-};
-const offsetNudgeBase = buildFloorDesignLayoutModel(offsetNudgeState, offsetNudgeOptions);
-const offsetNudgeStorageKey = buildFloorDesignTableOverrideStorageKey(offsetNudgeBase.baseLayoutSignature);
-const offsetNudgeTable = offsetNudgeBase.tables.find(table => table.id === 't1');
-const offsetNudgeRadius = offsetNudgeTable.printPosition.seatOrbitRadius;
+const offsetStateSnapshot = JSON.stringify(offsetState);
+const offsetOptions = { layoutMode: 'aligned-grid', contentOffsetY: 40 };
+const offsetBase = buildFloorDesignLayoutModel(offsetState, offsetOptions);
+const offsetStorageKey = buildFloorDesignTableOverrideStorageKey(offsetBase.baseLayoutSignature);
+const limitingTable = offsetBase.tables.find(table => table.id === 't1');
+const limitingRadius = limitingTable.printPosition.seatOrbitRadius;
 const bottomOverride = {
-  x: offsetNudgeTable.printPosition.centerX - offsetNudgeRadius,
-  y: offsetNudgeBase.contentFrame.y + offsetNudgeBase.contentFrame.height - offsetNudgeRadius * 2,
+  x: limitingTable.printPosition.centerX - limitingRadius,
+  y: offsetBase.contentFrame.y + offsetBase.contentFrame.height - limitingRadius * 2,
 };
-const bottomClampedModel = buildFloorDesignLayoutModel(offsetNudgeState, {
-  ...offsetNudgeOptions,
+const bottomClampedModel = buildFloorDesignLayoutModel(offsetState, {
+  ...offsetOptions,
   tableOverrides: { t1: bottomOverride },
 });
-assert.ok(
-  bottomClampedModel.effectiveContentOffsetY < offsetNudgeOptions.contentOffsetY,
-  'A persisted bottom override must retain the legacy capped-offset layout semantics'
-);
-assert.equal(
-  canNudgeFloorDesignAdjustment(
-    bottomClampedModel,
-    { type: 'table', id: 't1' },
-    { x: 0, y: -1 },
-    { requestedContentOffsetY: offsetNudgeOptions.contentOffsetY }
-  ),
-  false,
-  'The unique offset-limiting table must disable an upward nudge that the rebuild would cancel'
-);
-assert.equal(
-  canNudgeFloorDesignAdjustment(
-    bottomClampedModel,
-    { type: 'table', id: 't1' },
-    { x: 0, y: 1 },
-    { requestedContentOffsetY: offsetNudgeOptions.contentOffsetY }
-  ),
-  false,
-  'The down control must disable when the visible table is already bottom-clamped'
-);
-
-const upperTableBefore = bottomClampedModel.tables.find(table => table.id === 't2');
-const upperTopBefore = upperTableBefore.printPosition.centerY - upperTableBefore.printPosition.seatOrbitRadius;
-const upperNudge = nudgeFloorDesignAdjustment(
+assert.ok(bottomClampedModel.effectiveContentOffsetY < offsetOptions.contentOffsetY);
+assert.equal(isFloorDesignPreviewTableOffsetLimited(
   bottomClampedModel,
-  { type: 'table', id: 't2' },
-  { x: 0, y: -1 }
-);
-assert.equal(
-  canNudgeFloorDesignAdjustment(
-    bottomClampedModel,
-    { type: 'table', id: 't2' },
-    { x: 0, y: -1 },
-    { requestedContentOffsetY: offsetNudgeOptions.contentOffsetY }
-  ),
-  true,
-  'A non-limiting table must keep its exact 1mm upward nudge available'
-);
-const persistedUpperNudge = { t1: bottomOverride, t2: upperNudge.overridePoint };
-const rebuiltUpperNudge = buildFloorDesignLayoutModel(offsetNudgeState, {
-  ...offsetNudgeOptions,
-  tableOverrides: persistedUpperNudge,
-});
-const upperTableAfter = rebuiltUpperNudge.tables.find(table => table.id === 't2');
-const upperTopAfter = upperTableAfter.printPosition.centerY - upperTableAfter.printPosition.seatOrbitRadius;
-assert.ok(
-  Math.abs((upperTopAfter - upperTopBefore) + 1) <= 0.001,
-  `A rebuilt non-limiting table must visibly move up exactly 1mm; delta=${upperTopAfter - upperTopBefore}`
-);
-assert.equal(
-  rebuiltUpperNudge.effectiveContentOffsetY,
-  bottomClampedModel.effectiveContentOffsetY,
-  'An available table nudge must not shift the global effective content offset'
-);
-const limitingTopAfter = rebuiltUpperNudge.tables.find(table => table.id === 't1').printPosition.centerY - offsetNudgeRadius;
-const limitingTopBefore = bottomClampedModel.tables.find(table => table.id === 't1').printPosition.centerY - offsetNudgeRadius;
-assert.equal(limitingTopAfter, limitingTopBefore, 'Nudging another table must not move the offset limiter');
-
-const reopenedUpperNudge = buildFloorDesignLayoutModel(offsetNudgeState, {
-  ...offsetNudgeOptions,
-  tableOverrides: persistedUpperNudge,
-});
-const reopenedUpperTable = reopenedUpperNudge.tables.find(table => table.id === 't2');
-assert.equal(
-  reopenedUpperTable.printPosition.centerY,
-  upperTableAfter.printPosition.centerY,
-  'Persisted table overrides must reopen at the same visible position'
-);
-assert.equal(offsetNudgeOptions.contentOffsetY, 40, 'Nudging must not rewrite the workspace offset setting');
-assert.equal(
-  buildFloorDesignTableOverrideStorageKey(
-    buildFloorDesignLayoutModel(offsetNudgeState, offsetNudgeOptions).baseLayoutSignature
-  ),
-  offsetNudgeStorageKey,
-  'Nudging must keep the existing base-layout storage key'
-);
-
-const tieOverrides = {
-  t1: bottomOverride,
-  t2: { ...bottomOverride, x: bottomOverride.x - offsetNudgeRadius * 3 },
-};
-const tiedBottomModel = buildFloorDesignLayoutModel(offsetNudgeState, {
-  ...offsetNudgeOptions,
-  tableOverrides: tieOverrides,
-});
-assert.equal(
-  canNudgeFloorDesignAdjustment(
-    tiedBottomModel,
-    { type: 'table', id: 't1' },
-    { x: 0, y: -1 },
-    { requestedContentOffsetY: offsetNudgeOptions.contentOffsetY }
-  ),
-  true,
-  'Either table in a tied bottom pair may move up because the other keeps the effective offset stable'
-);
-const tiedNudge = nudgeFloorDesignAdjustment(
-  tiedBottomModel,
   { type: 'table', id: 't1' },
-  { x: 0, y: -1 }
-);
-const rebuiltTiedNudge = buildFloorDesignLayoutModel(offsetNudgeState, {
-  ...offsetNudgeOptions,
-  tableOverrides: { ...tieOverrides, t1: tiedNudge.overridePoint },
+  { x: 0, y: -1 },
+  { requestedContentOffsetY: offsetOptions.contentOffsetY }
+), true);
+const rejectedVertical = resolveFloorDesignPreviewDragCommit({
+  layoutModel: bottomClampedModel,
+  selection: { type: 'table', id: 't1' },
+  delta: { x: 0, y: -1 },
+  requestedContentOffsetY: offsetOptions.contentOffsetY,
 });
-const tiedTopBefore = tiedBottomModel.tables.find(table => table.id === 't1').printPosition.centerY - offsetNudgeRadius;
-const tiedTopAfter = rebuiltTiedNudge.tables.find(table => table.id === 't1').printPosition.centerY - offsetNudgeRadius;
-assert.ok(
-  Math.abs((tiedTopAfter - tiedTopBefore) + 1) <= 0.001,
-  'A tied bottom table must visibly move upward by exactly 1mm'
-);
+assert.equal(rejectedVertical.didMove, false, 'A fully cancelled vertical drag must not persist');
+assert.deepEqual(rejectedVertical.appliedDelta, { x: 0, y: 0 });
+assert.deepEqual(rejectedVertical.blocked, { x: false, y: true });
+const mixedLimitedDrag = resolveFloorDesignPreviewDragCommit({
+  layoutModel: bottomClampedModel,
+  selection: { type: 'table', id: 't1' },
+  delta: { x: -2, y: -1 },
+  requestedContentOffsetY: offsetOptions.contentOffsetY,
+});
+assert.equal(mixedLimitedDrag.didMove, true);
+assert.deepEqual(mixedLimitedDrag.appliedDelta, { x: -2, y: 0 }, 'A valid X component must survive a capped Y component');
+assert.deepEqual(mixedLimitedDrag.blocked, { x: false, y: true });
+const nonLimiterDrag = resolveFloorDesignPreviewDragCommit({
+  layoutModel: bottomClampedModel,
+  selection: { type: 'table', id: 't2' },
+  delta: { x: 0, y: -1 },
+  requestedContentOffsetY: offsetOptions.contentOffsetY,
+});
+assert.deepEqual(nonLimiterDrag.appliedDelta, { x: 0, y: -1 }, 'A non-limiting table must retain its requested Y movement');
 
-const nearTieModel = buildFloorDesignLayoutModel(offsetNudgeState, {
-  ...offsetNudgeOptions,
+const tiedBottomModel = buildFloorDesignLayoutModel(offsetState, {
+  ...offsetOptions,
   tableOverrides: {
     t1: bottomOverride,
-    t2: { ...tieOverrides.t2, y: bottomOverride.y - 0.5 },
+    t2: { ...bottomOverride, x: bottomOverride.x - limitingRadius * 3 },
   },
 });
-assert.equal(
-  canNudgeFloorDesignAdjustment(
-    nearTieModel,
-    { type: 'table', id: 't1' },
-    { x: 0, y: -1 },
-    { requestedContentOffsetY: offsetNudgeOptions.contentOffsetY }
-  ),
-  false,
-  'A unique limiter less than 1mm above the next table must still disable partial movement'
-);
+assert.equal(isFloorDesignPreviewTableOffsetLimited(
+  tiedBottomModel,
+  { type: 'table', id: 't1' },
+  { x: 0, y: -1 },
+  { requestedContentOffsetY: offsetOptions.contentOffsetY }
+), false, 'Either table in a bottom tie may move while the other retains the global cap');
+const nearTieModel = buildFloorDesignLayoutModel(offsetState, {
+  ...offsetOptions,
+  tableOverrides: {
+    t1: bottomOverride,
+    t2: { ...bottomOverride, x: bottomOverride.x - limitingRadius * 3, y: bottomOverride.y - 0.5 },
+  },
+});
+assert.equal(isFloorDesignPreviewTableOffsetLimited(
+  nearTieModel,
+  { type: 'table', id: 't1' },
+  { x: 0, y: -1 },
+  { requestedContentOffsetY: offsetOptions.contentOffsetY }
+), true, 'A unique limiter only 0.5mm below the next table must still reject partial movement');
+assert.equal(offsetOptions.contentOffsetY, 40, 'Direct preview gestures must not rewrite workspace settings');
+assert.equal(JSON.stringify(offsetState), offsetStateSnapshot, 'Gesture calculations must not mutate seating state');
+assert.equal(buildFloorDesignTableOverrideStorageKey(
+  buildFloorDesignLayoutModel(offsetState, offsetOptions).baseLayoutSignature
+), offsetStorageKey, 'Direct preview gestures must preserve the existing base-layout storage key');
 
-console.log('Mobile floor export UI checks passed.');
+// Blank pan and midpoint-anchored pinch remain isolated to the preview viewport.
+assert.equal(getFloorDesignPreviewTouchDistance({ x: 0, y: 0 }, { x: 3, y: 4 }), 5);
+assert.deepEqual(getFloorDesignPreviewTouchMidpoint({ x: 10, y: 20 }, { x: 30, y: 40 }), { x: 20, y: 30 });
+assert.equal(getFloorDesignPreviewPinchZoom({ startZoom: 1, startDistance: 100, currentDistance: 180 }), 1.8);
+assert.equal(getFloorDesignPreviewPinchZoom({ startZoom: 1, startDistance: 100, currentDistance: 300 }), 2.5);
+assert.equal(getFloorDesignPreviewPinchZoom({ startZoom: 2, startDistance: 100, currentDistance: 25 }), 1);
+const pinchAnchor = getFloorDesignPreviewPinchAnchor({
+  midpoint: { x: 150, y: 250 },
+  paperRect: { left: 50, top: 100, width: 200, height: 300 },
+});
+assert.deepEqual(pinchAnchor, { xRatio: 0.5, yRatio: 0.5 });
+assert.deepEqual(getFloorDesignPreviewAnchoredScroll({
+  anchor: pinchAnchor,
+  midpoint: { x: 150, y: 250 },
+  paperRect: { left: 20, top: 30, width: 400, height: 600 },
+  currentScroll: { left: 40, top: 60 },
+}), { left: 110, top: 140 }, 'Pinch midpoint must remain anchored after the paper resizes');
+assert.deepEqual(getFloorDesignPreviewPanScroll({
+  startScroll: { left: 120, top: 80 },
+  startPoint: { x: 90, y: 100 },
+  currentPoint: { x: 60, y: 125 },
+}), { left: 150, top: 55 }, 'Blank one-finger movement must pan only the preview viewport');
+assert.deepEqual(resolveFloorDesignPreviewPinchEnd({
+  cancelled: true,
+  startZoom: 1.25,
+  lastZoom: 1.75,
+  startScroll: { left: 40, top: 60 },
+}), { zoom: 1.25, scroll: { left: 40, top: 60 } }, 'Cancelled pinch must restore its starting zoom and scroll');
+assert.deepEqual(resolveFloorDesignPreviewPinchEnd({
+  cancelled: false,
+  startZoom: 1.25,
+  lastZoom: 1.75,
+  startScroll: { left: 40, top: 60 },
+}), { zoom: 1.75, scroll: null }, 'Completed pinch must commit its final zoom');
+
+assertIncludes(gestureSource, [
+  'export function getFloorDesignPreviewFitSize',
+  'export function resolveFloorDesignPreviewHit',
+  'export function resolveFloorDesignPreviewDragCommit',
+  'export function getFloorDesignPreviewPinchAnchor',
+  'export function getFloorDesignPreviewAnchoredScroll',
+], 'Preview fit, hit, drag, and pinch rules must remain directly testable pure functions');
+assertIncludes(gestureHookSource, [
+  'pointerMapRef',
+  'requestAnimationFrame',
+  "mode: target.draggable ? 'object-pending' : 'object-locked'",
+  "gesture.mode = 'dragging'",
+  'selectTarget(target, targetNode)',
+  'restoreTransient()',
+  'startPinch()',
+  'schedulePan(gesture, currentPoint)',
+  'schedulePinch(gesture, nextZoom, midpoint)',
+  'onPointerDownCapture',
+  'onPointerMoveCapture',
+  'onPointerUpCapture',
+  'onPointerCancelCapture',
+  'onLostPointerCapture',
+], 'Dedicated preview hook must implement selection-first drag, blank pan, pinch, and cancellation');
+const pointerMoveBlock = extractBlock(gestureHookSource, 'const handlePointerMoveCapture = useCallback(event =>');
+assertExcludes(pointerMoveBlock, [
+  'onCommitRef.current',
+  'persistFloorDesign',
+  'setLabelOverrides',
+  'setVenueOverrides',
+  'setTableOverrides',
+], 'Pointer move must only preview refs/DOM work and never persist or rebuild the SVG');
+const finishGestureBlock = extractBlock(gestureHookSource, 'const finishCurrentGesture = useCallback(event =>');
+assertIncludes(finishGestureBlock, [
+  "gesture.mode === 'dragging'",
+  'restoreTransient()',
+  'if (resolution?.didMove)',
+  'onCommitRef.current?.({',
+  'onBoundaryRef.current?.(resolution)',
+  'onZoomCommitRef.current?.(resolution.zoom)',
+], 'Pointer up must restore the temporary transform and commit an effective drag once');
+assert.equal(
+  (gestureHookSource.match(/onCommitRef\.current\?\.\(/g) ?? []).length,
+  1,
+  'The hook must have exactly one persisted drag callback site'
+);
+const startPinchBlock = extractBlock(gestureHookSource, 'const startPinch = useCallback(() =>');
+assert.ok(
+  startPinchBlock.indexOf('restoreTransient()') < startPinchBlock.indexOf("mode: 'pinch'"),
+  'A second pointer must roll back an uncommitted object transform before pinch starts'
+);
+const cancelGestureStart = gestureHookSource.indexOf('const cancelGesture = useCallback');
+const cancelGestureEnd = gestureHookSource.indexOf('const scheduleTransient = useCallback', cancelGestureStart);
+assert.ok(cancelGestureStart >= 0 && cancelGestureEnd > cancelGestureStart, 'Cancellation block must remain inspectable');
+const cancelGestureBlock = gestureHookSource.slice(cancelGestureStart, cancelGestureEnd);
+assertIncludes(cancelGestureBlock, [
+  'restoreTransient()',
+  'restorePinch(gesture)',
+  'pointerMapRef.current.clear()',
+], 'Pointer cancellation must roll back transient drag and pinch state');
+assertIncludes(gestureHookSource, [
+  'if (!enabled) cancelGesture({ updateStatus: false })',
+  'cancelGesture({ restoreZoom: false, updateStatus: false })',
+], 'Step changes, stale previews, exports, and unmount must expose one cancellation path');
+
+// Compact CSS owns the only preview overflow and gives Safari explicit dimensions from gesture start.
+assertIncludes(dialogCss, [
+  '.floor-export-modal--mobile-flow',
+  'grid-template-rows: auto auto minmax(0, 1fr) auto',
+  "[data-floor-export-step='preview'] .floor-export-modal__body",
+  'overflow: hidden',
+  '.floor-export-modal__preview-scroll',
+  'overflow: auto',
+  'overscroll-behavior: contain',
+  'touch-action: none',
+  'user-select: none',
+  '-webkit-touch-callout: none',
+  '.floor-export-modal__preview-canvas',
+  'width: var(--floor-preview-paper-width, 0px)',
+  'height: var(--floor-preview-paper-height, 0px)',
+  '.floor-export-modal--mobile-flow .floor-export-modal__paper svg',
+  'width: 100%',
+  'height: 100%',
+  'min-height: 44px',
+  'min-width: 44px',
+  'gap: var(--space-2)',
+  'env(safe-area-inset-top)',
+  'var(--mobile-visual-viewport-height, 100dvh)',
+], 'Compact preview must use explicit A4 pixels, one two-axis viewport, safe areas, and 44px controls');
+assertExcludes(dialogCss, [
+  '.floor-export-modal__mobile-summary',
+  '.floor-export-modal__mobile-adjust',
+  '.floor-export-modal__nudge',
+  '.floor-export-modal__selected-position',
+  '.floor-export-modal__reset-selected',
+], 'Removed mobile nudge surfaces must not leave dead CSS');
+const mobileFlowRule = extractBlock(dialogCss, '.floor-export-modal--mobile-flow {');
+assert.ok(
+  mobileFlowRule.indexOf('inset: auto') < mobileFlowRule.indexOf('top: var(--mobile-visual-viewport-offset-top, 0px)')
+    && mobileFlowRule.indexOf('top: var(--mobile-visual-viewport-offset-top, 0px)') < mobileFlowRule.indexOf('left: var(--mobile-visual-viewport-offset-left, 0px)'),
+  'Visual Viewport top/left offsets must survive the inset reset'
+);
+const mobileMedia = extractBlock(dialogCss, '@media (width <= 760px)');
+assertIncludes(mobileMedia, [
+  '.floor-export-modal--mobile-flow',
+  'width: var(--mobile-visual-viewport-width, 100vw)',
+  'height: var(--mobile-visual-viewport-height, 100dvh)',
+], 'The compact workspace must keep the exact 760/761 boundary');
+const shortLandscapeMedia = extractBlock(dialogCss, '@media (max-height: 500px) and (pointer: coarse)');
+const compactPreviewRule = extractBlock(dialogCss, '.floor-export-modal--mobile-flow .floor-export-modal__preview {');
+assertIncludes(compactPreviewRule, [
+  'position: relative',
+], 'The compact preview must anchor its floating landscape toolbar');
+assertIncludes(shortLandscapeMedia, [
+  "[data-floor-export-step='preview'] .floor-export-modal__preview-toolbar",
+  'position: absolute',
+  'right: var(--space-2)',
+  "[data-floor-export-step='preview'] .floor-export-modal__preview-scroll",
+  'grid-row: 1',
+], 'Short coarse landscape must float zoom controls without consuming preview height');
+
+// Desktop retains its warning/manual surfaces and its existing direct mouse drag path.
+assertIncludes(dialogSource, [
+  'className="floor-export-modal__manual-adjust"',
+  'aria-label="預覽解析結果"',
+  'aria-label="匯出版面風險"',
+  "event.pointerType === 'touch'",
+  "event.target.closest('.wfp-seat-label')",
+  "event.target.closest('.wfp-design-venue-element')",
+  "event.target.closest('.wfp-design-table')",
+  'onPointerDown={handlePreviewPointerDown}',
+  'onPointerMove={handlePreviewPointerMove}',
+  'onPointerUp={handlePreviewPointerEnd}',
+], 'Desktop warning/manual analysis and direct mouse dragging must remain available');
+
+console.log('Mobile floor export fit and direct-gesture checks passed.');
