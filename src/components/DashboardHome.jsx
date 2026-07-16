@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import MetricRail from './MetricRail';
 import PageHeader from './PageHeader';
 import ProgressSummary from './ProgressSummary';
+import { useMobileWorkspaceMode } from '../hooks/useMobileWorkspaceMode';
 import { buildBackupReminder } from '../utils/backupReminder';
 import { analyzeSeatingConflicts } from '../utils/seatingConflicts';
 import { formatCoupleNames } from '../utils/workspaceSettings';
@@ -30,6 +31,9 @@ export default function DashboardHome({
   coupleNames,
   onCoupleNamesChange,
 }) {
+  const isMobile = useMobileWorkspaceMode();
+  const [secondaryToolsOpen, setSecondaryToolsOpen] = useState(false);
+  const [completedTasksOpen, setCompletedTasksOpen] = useState(false);
   const dashboard = useMemo(
     () => buildDashboardState(state, stats, lastSaved, lastBackupExportedAt, importSummary, backupChangeCount),
     [state, stats, lastSaved, lastBackupExportedAt, importSummary, backupChangeCount]
@@ -43,6 +47,9 @@ export default function DashboardHome({
   });
   const coupleDisplayName = formatCoupleNames(coupleNames);
   const currentEventSummary = formatEventSummary(currentEvent);
+  const attentionTasks = dashboard.tasks.filter(task => task.state !== 'done');
+  const completedTasks = dashboard.tasks.filter(task => task.state === 'done');
+  const primaryTasks = isMobile ? attentionTasks : dashboard.tasks;
 
   const handleCoupleNameChange = (field, value) => {
     onCoupleNamesChange?.(current => ({
@@ -66,10 +73,10 @@ export default function DashboardHome({
 
       <MetricRail metrics={dashboard.metrics} label="排座統計" />
 
-      <section className="dashboard-home__local-notice" aria-label="本機資料提醒" data-tour="backup">
+      <section className="dashboard-home__local-notice" aria-label="本機資料提醒" data-tour="backup-warning">
         <div className="dashboard-home__local-notice-copy">
           <h2>資料只保存在此瀏覽器</h2>
-          <p>目前活動只存在這台桌面瀏覽器。請定期備份；清除瀏覽器資料或改用其他裝置時，可能看不到這份排座資料。</p>
+          <p>目前活動只存在此裝置的瀏覽器。請定期備份；清除瀏覽器資料或改用其他裝置時，可能看不到這份排座資料。</p>
           <div className="dashboard-home__local-event" aria-label="目前活動摘要">
             <strong>{currentEvent?.name ?? '未命名活動'}</strong>
             <span>{currentEventSummary}</span>
@@ -81,19 +88,24 @@ export default function DashboardHome({
         </div>
       </section>
 
-      <section className="dashboard-home__data-safety" aria-label="資料安全">
+      <section
+        id="dashboard-data-safety"
+        className="dashboard-home__data-safety"
+        aria-label="資料安全"
+        hidden={isMobile && !secondaryToolsOpen}
+      >
         <div className="dashboard-home__data-safety-copy">
           <h2>資料安全</h2>
           <p>備份、還原與清除資料集中在這裡，避免和日常排座操作混在一起。</p>
         </div>
         <div className="dashboard-home__data-safety-actions">
           <button className="dashboard-home__data-card" type="button" onClick={onExportPortableSnapshot}>
-            <span>匯出完整快照</span>
+            <span>匯出備份</span>
             <small>搬移到其他電腦使用，可選擇加密保護</small>
           </button>
           <button className="dashboard-home__data-card" type="button" onClick={onImportPortableSnapshot}>
             <span>匯入備份</span>
-            <small>匯入完整快照，還原資料與畫布設定</small>
+            <small>匯入備份，還原資料與畫布設定</small>
           </button>
           <button className="dashboard-home__data-card dashboard-home__data-card--danger dashboard-home__danger-action" type="button" onClick={onClearCurrentEvent}>
             <span>清除目前活動資料</span>
@@ -106,7 +118,12 @@ export default function DashboardHome({
         </div>
       </section>
 
-      <section className="dashboard-home__templates" aria-label="活動範本">
+      <section
+        id="dashboard-templates"
+        className="dashboard-home__templates"
+        aria-label="活動範本"
+        hidden={isMobile && !secondaryToolsOpen}
+      >
         <div>
           <h2>活動範本</h2>
           <p>建立新的本機活動，之後可匯入賓客並安排座位。</p>
@@ -215,22 +232,42 @@ export default function DashboardHome({
           <div>
             <h2 className="dashboard-home__section-title">待處理項目</h2>
           </div>
-          <ul className="dashboard-home__task-list">
-            {dashboard.tasks.map(task => (
-              <li className={`dashboard-home__task dashboard-home__task--${task.state}`} key={task.label}>
-                <span className={`dashboard-home__task-state dashboard-home__task-state--${task.state}`} aria-label={`狀態：${formatTaskState(task.state)}`}>
-                  {formatTaskState(task.state)}
-                </span>
-                <div>
-                  <strong>{task.label}</strong>
-                  <span>{task.detail}</span>
-                </div>
-              </li>
-            ))}
-          </ul>
+          {primaryTasks.length > 0 ? (
+            <ul className="dashboard-home__task-list">
+              {primaryTasks.map(task => <DashboardTask key={task.label} task={task} />)}
+            </ul>
+          ) : (
+            <p className="dashboard-home__task-empty">目前沒有待處理項目。</p>
+          )}
+          {isMobile && completedTasks.length > 0 ? (
+            <>
+              <button
+                className="dashboard-home__completed-toggle"
+                type="button"
+                aria-expanded={completedTasksOpen}
+                aria-controls="dashboard-completed-tasks"
+                onClick={() => setCompletedTasksOpen(open => !open)}
+              >
+                <span>已完成 {completedTasks.length} 項</span>
+                <span aria-hidden="true">{completedTasksOpen ? '收合' : '展開'}</span>
+              </button>
+              <ul
+                id="dashboard-completed-tasks"
+                className="dashboard-home__task-list dashboard-home__task-list--completed"
+                hidden={!completedTasksOpen}
+              >
+                {completedTasks.map(task => <DashboardTask key={task.label} task={task} />)}
+              </ul>
+            </>
+          ) : null}
         </section>
 
-        <section className="dashboard-home__panel dashboard-home__panel--status" aria-label="系統摘要">
+        <section
+          id="dashboard-local-data"
+          className="dashboard-home__panel dashboard-home__panel--status"
+          aria-label="系統摘要"
+          hidden={isMobile && !secondaryToolsOpen}
+        >
           <div>
             <h2 className="dashboard-home__section-title">本機資料</h2>
           </div>
@@ -258,7 +295,33 @@ export default function DashboardHome({
           </dl>
         </section>
       </div>
+
+      <button
+        className="dashboard-home__secondary-toggle"
+        type="button"
+        hidden={!isMobile}
+        aria-expanded={secondaryToolsOpen}
+        aria-controls="dashboard-data-safety dashboard-templates dashboard-local-data"
+        onClick={() => setSecondaryToolsOpen(open => !open)}
+      >
+        <span>更多工具與資料</span>
+        <span aria-hidden="true">{secondaryToolsOpen ? '收合' : '展開'}</span>
+      </button>
     </main>
+  );
+}
+
+function DashboardTask({ task }) {
+  return (
+    <li className={`dashboard-home__task dashboard-home__task--${task.state}`}>
+      <span className={`dashboard-home__task-state dashboard-home__task-state--${task.state}`} aria-label={`狀態：${formatTaskState(task.state)}`}>
+        {formatTaskState(task.state)}
+      </span>
+      <div>
+        <strong>{task.label}</strong>
+        <span>{task.detail}</span>
+      </div>
+    </li>
   );
 }
 

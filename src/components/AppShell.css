@@ -94,6 +94,19 @@
   min-width: 0;
 }
 
+.app-shell__utility-actions,
+.app-shell__storage-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.app-shell__utility-actions {
+  position: relative;
+  flex-shrink: 0;
+}
+
 .app-shell__donate-menu {
   position: relative;
   display: inline-flex;
@@ -600,17 +613,8 @@
     font-size: var(--text-2xl);
   }
 
-  .app-shell__donate-menu {
-    width: 100%;
-  }
-
-  .app-shell__donate-button,
-.app-shell__tour-button {
-    width: 100%;
-  }
-
   .app-shell__donate-popover {
-    width: min(100%, calc(100vw - var(--space-8)));
+    width: min(400px, calc(100vw - var(--space-8)));
   }
 
   .app-shell__status-pill,
@@ -620,6 +624,113 @@
 }
 
 @media (width <= 760px) {
+  .app-shell[data-active-tab='overview'] .app-shell__header {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    min-height: auto;
+    padding:
+      calc(var(--space-2) + env(safe-area-inset-top))
+      max(var(--space-4), env(safe-area-inset-right))
+      var(--space-2)
+      max(var(--space-4), env(safe-area-inset-left));
+  }
+
+  .app-shell[data-active-tab='overview'] .app-shell__brand-block {
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .app-shell[data-active-tab='overview'] .app-shell__brand-mark {
+    width: 28px;
+    height: 28px;
+  }
+
+  .app-shell[data-active-tab='overview'] .app-shell__title {
+    font-size: var(--text-lg);
+    white-space: nowrap;
+  }
+
+  .app-shell[data-active-tab='overview'] .app-shell__eyebrow,
+  .app-shell[data-active-tab='overview'] .app-shell__saved--last {
+    display: none;
+  }
+
+  .app-shell[data-active-tab='overview'] .app-shell__status-group {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-3);
+    align-items: center;
+    justify-content: stretch;
+  }
+
+  .app-shell[data-active-tab='overview'] .app-shell__utility-actions {
+    display: inline-flex;
+    width: max-content;
+    gap: var(--space-2);
+  }
+
+  .app-shell[data-active-tab='overview'] .app-shell__storage-summary {
+    justify-content: flex-end;
+    gap: var(--space-2);
+    overflow: hidden;
+  }
+
+  .app-shell[data-active-tab='overview'] .app-shell__donate-menu {
+    position: static;
+    display: inline-flex;
+    width: auto;
+  }
+
+  .app-shell[data-active-tab='overview'] .app-shell__donate-button,
+  .app-shell[data-active-tab='overview'] .app-shell__tour-button {
+    width: auto;
+    min-width: 44px;
+    min-height: 44px;
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .app-shell[data-active-tab='overview'] .app-shell__status-pill {
+    min-height: 32px;
+    padding: var(--space-1) var(--space-2);
+  }
+
+  .app-shell[data-active-tab='overview'] .app-shell__saved--backup {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .app-shell[data-active-tab='overview'] .app-shell__donate-popover {
+    left: 0;
+    right: auto;
+    width: min(400px, calc(var(--mobile-visual-viewport-width, 100vw) - var(--space-8)));
+    max-height: calc(var(--mobile-visual-viewport-height, 100dvh) - 72px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .app-shell[data-active-tab='overview'] .planner-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+    padding-right: max(var(--space-4), env(safe-area-inset-right));
+    padding-left: max(var(--space-4), env(safe-area-inset-left));
+    overflow: hidden;
+  }
+
+  .app-shell[data-active-tab='overview'] .planner-tabs__item {
+    justify-content: center;
+    gap: var(--space-1);
+    min-width: 0;
+    min-height: 44px;
+  }
+
+  .app-shell[data-active-tab='overview'] .planner-tabs__meta {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .app-shell[data-active-tab='seating'] .app-shell__header {
     grid-template-columns: minmax(0, 1fr) auto;
     min-height: calc(48px + env(safe-area-inset-top));
@@ -745,6 +856,21 @@
     justify-content: flex-end;
     flex-wrap: nowrap;
     gap: var(--space-2);
+  }
+}
+
+@media (760px < width <= 1024px) and (height <= 500px) and (pointer: coarse) {
+  .app-shell[data-active-tab='overview'] .app-shell__donate-button,
+  .app-shell[data-active-tab='overview'] .app-shell__tour-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .app-shell[data-active-tab='overview'] .app-shell__donate-popover {
+    max-height: calc(var(--mobile-visual-viewport-height, 100dvh) - 72px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
   }
 }
 

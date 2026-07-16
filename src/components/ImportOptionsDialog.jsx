@@ -8,7 +8,7 @@ export default function ImportOptionsDialog({ onClose, onImportPortableSnapshot 
       options: [
         {
           id: 'btn-import-portable-snapshot',
-          label: '匯入完整快照',
+          label: '匯入備份',
           onSelect: onImportPortableSnapshot,
         },
       ],

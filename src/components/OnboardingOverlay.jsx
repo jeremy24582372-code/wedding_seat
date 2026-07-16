@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
+import { useDialogFocusScope } from '../hooks/useDialogFocusScope';
 import './OnboardingOverlay.css';
 
 gsap.registerPlugin(useGSAP);
@@ -130,9 +131,9 @@ const TOUR_STEPS = [
   {
     id: 'backup-warning',
     target: 'backup-warning',
-    tab: 'seating',
+    tab: 'overview',
     title: '注意尚未備份',
-    body: '資料只保存在這台瀏覽器。看到「尚未備份」時，代表這份活動還沒有匯出完整快照。',
+    body: '資料只保存在此裝置的瀏覽器。看到「尚未備份」時，代表這份活動還沒有匯出備份。',
     preventDefault: true,
     preferredPosition: 'bottom',
   },
@@ -150,8 +151,8 @@ const TOUR_STEPS = [
     id: 'portable-snapshot-export',
     target: 'portable-snapshot-export',
     tab: 'seating',
-    title: '匯出完整快照',
-    body: '請點選「匯出完整快照」。完成後可把資料搬到其他電腦，或在清除瀏覽器資料後還原。',
+    title: '匯出備份',
+    body: '請點選「匯出備份」。完成後可把資料搬到其他電腦，或在清除瀏覽器資料後還原。',
     advanceDelay: 180,
   },
 ];
@@ -288,7 +289,6 @@ export default function OnboardingOverlay({
   const advancingRef = useRef(false);
 
   // GSAP animation refs
-  const dialogContainerRef = useRef(null);
   const tourCardRef = useRef(null);
   const spotlightRef = useRef(null);
   const stepDirectionRef = useRef(1); // 1 = forward, -1 = backward
@@ -401,6 +401,9 @@ export default function OnboardingOverlay({
     scheduleMeasure();
     const timerId = window.setInterval(scheduleMeasure, 360);
     MEASURE_EVENTS.forEach(eventName => window.addEventListener(eventName, scheduleMeasure, true));
+    const visualViewport = window.visualViewport;
+    visualViewport?.addEventListener('resize', scheduleMeasure);
+    visualViewport?.addEventListener('scroll', scheduleMeasure);
 
     const observer = typeof ResizeObserver !== 'undefined'
       ? new ResizeObserver(scheduleMeasure)
@@ -415,6 +418,8 @@ export default function OnboardingOverlay({
       window.cancelAnimationFrame(frameId);
       window.clearInterval(timerId);
       MEASURE_EVENTS.forEach(eventName => window.removeEventListener(eventName, scheduleMeasure, true));
+      visualViewport?.removeEventListener('resize', scheduleMeasure);
+      visualViewport?.removeEventListener('scroll', scheduleMeasure);
       observer?.disconnect();
     };
   }, [active, activeStep, measureTarget]);
@@ -451,12 +456,6 @@ export default function OnboardingOverlay({
     return () => document.removeEventListener('pointerdown', handlePointerDown, true);
   }, [active, activeStep, advanceAfterAction]);
 
-  // ── GSAP: Dialog 進場動畫 ──
-  useGSAP(() => {
-    if (!active || activeStep.type !== 'form') return;
-    animateDialogIn(dialogContainerRef);
-  }, { scope: dialogContainerRef, dependencies: [active, activeStep.type === 'form'] });
-
   // ── GSAP: Tour card 步驟切換動畫 ──
   useGSAP(() => {
     if (!active || activeStep.type === 'form') return;
@@ -485,43 +484,16 @@ export default function OnboardingOverlay({
     const canContinue = Boolean(draftNames.groomName.trim() && draftNames.brideName.trim());
 
     return (
-      <div ref={dialogContainerRef} className="onboarding-overlay onboarding-overlay--dialog" role="dialog" aria-modal="true" aria-labelledby="onboarding-step-title">
-        <div className="onboarding-overlay__dialog-backdrop" />
-        <section className="onboarding-overlay__dialog-card">
-          <StepHeader stepIndex={stepIndex} stepCount={stepCount} title={activeStep.title} body={activeStep.body} />
-          <div className="onboarding-overlay__form-grid" data-tour="newlywed-setting">
-            <label className="onboarding-overlay__field" htmlFor="onboarding-groom-name">
-              <span>新郎名稱</span>
-              <input
-                id="onboarding-groom-name"
-                type="text"
-                value={draftNames.groomName}
-                onChange={event => updateDraftName('groomName', event.target.value)}
-                autoComplete="off"
-                autoFocus
-              />
-            </label>
-            <label className="onboarding-overlay__field" htmlFor="onboarding-bride-name">
-              <span>新娘名稱</span>
-              <input
-                id="onboarding-bride-name"
-                type="text"
-                value={draftNames.brideName}
-                onChange={event => updateDraftName('brideName', event.target.value)}
-                autoComplete="off"
-              />
-            </label>
-          </div>
-          <footer className="onboarding-overlay__dialog-actions">
-            <button className="btn btn-ghost" type="button" onClick={finish}>
-              跳過新手引導
-            </button>
-            <button className="btn btn-primary" type="button" onClick={goNext} disabled={!canContinue}>
-              下一步
-            </button>
-          </footer>
-        </section>
-      </div>
+      <OnboardingNameDialog
+        stepIndex={stepIndex}
+        stepCount={stepCount}
+        step={activeStep}
+        draftNames={draftNames}
+        canContinue={canContinue}
+        onNameChange={updateDraftName}
+        onSkip={finish}
+        onContinue={goNext}
+      />
     );
   }
 
@@ -561,6 +533,78 @@ export default function OnboardingOverlay({
   );
 }
 
+function OnboardingNameDialog({
+  stepIndex,
+  stepCount,
+  step,
+  draftNames,
+  canContinue,
+  onNameChange,
+  onSkip,
+  onContinue,
+}) {
+  const dialogRef = useRef(null);
+  const nameInputRef = useRef(null);
+
+  useDialogFocusScope({
+    containerRef: dialogRef,
+    initialFocusRef: nameInputRef,
+    onClose: onSkip,
+  });
+
+  useGSAP(() => {
+    animateDialogIn(dialogRef);
+  }, { scope: dialogRef, dependencies: [step.id] });
+
+  return (
+    <div
+      ref={dialogRef}
+      className="onboarding-overlay onboarding-overlay--dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="onboarding-step-title"
+      data-mobile-modal="true"
+      tabIndex={-1}
+    >
+      <div className="onboarding-overlay__dialog-backdrop" />
+      <section className="onboarding-overlay__dialog-card">
+        <StepHeader stepIndex={stepIndex} stepCount={stepCount} title={step.title} body={step.body} />
+        <div className="onboarding-overlay__form-grid" data-tour="newlywed-setting">
+          <label className="onboarding-overlay__field" htmlFor="onboarding-groom-name">
+            <span>新郎名稱</span>
+            <input
+              ref={nameInputRef}
+              id="onboarding-groom-name"
+              type="text"
+              value={draftNames.groomName}
+              onChange={event => onNameChange('groomName', event.target.value)}
+              autoComplete="off"
+            />
+          </label>
+          <label className="onboarding-overlay__field" htmlFor="onboarding-bride-name">
+            <span>新娘名稱</span>
+            <input
+              id="onboarding-bride-name"
+              type="text"
+              value={draftNames.brideName}
+              onChange={event => onNameChange('brideName', event.target.value)}
+              autoComplete="off"
+            />
+          </label>
+        </div>
+        <footer className="onboarding-overlay__dialog-actions">
+          <button className="btn btn-ghost" type="button" onClick={onSkip}>
+            跳過新手引導
+          </button>
+          <button className="btn btn-primary" type="button" onClick={onContinue} disabled={!canContinue}>
+            下一步
+          </button>
+        </footer>
+      </section>
+    </div>
+  );
+}
+
 function StepHeader({ stepIndex, stepCount, title, body }) {
   return (
     <div className="onboarding-overlay__copy">
@@ -579,12 +623,11 @@ function findTourElement(targetName) {
 }
 
 function buildSpotlightRect(rect) {
-  const viewportWidth = window.innerWidth;
-  const viewportHeight = window.innerHeight;
-  const left = clamp(rect.left - SPOTLIGHT_PADDING, 8, Math.max(8, viewportWidth - 16));
-  const top = clamp(rect.top - SPOTLIGHT_PADDING, 8, Math.max(8, viewportHeight - 16));
-  const right = clamp(rect.right + SPOTLIGHT_PADDING, left + 1, viewportWidth - 8);
-  const bottom = clamp(rect.bottom + SPOTLIGHT_PADDING, top + 1, viewportHeight - 8);
+  const viewport = getVisibleViewportBounds();
+  const left = clamp(rect.left - SPOTLIGHT_PADDING, viewport.left + 8, Math.max(viewport.left + 8, viewport.right - 16));
+  const top = clamp(rect.top - SPOTLIGHT_PADDING, viewport.top + 8, Math.max(viewport.top + 8, viewport.bottom - 16));
+  const right = clamp(rect.right + SPOTLIGHT_PADDING, left + 1, viewport.right - 8);
+  const bottom = clamp(rect.bottom + SPOTLIGHT_PADDING, top + 1, viewport.bottom - 8);
 
   return {
     left,
@@ -605,20 +648,19 @@ function spotlightInitialStyle(rect) {
 }
 
 function getCardPosition(rect, preferredPosition) {
-  const viewportWidth = window.innerWidth;
-  const viewportHeight = window.innerHeight;
-  const cardWidth = Math.min(360, viewportWidth - 32);
-  const cardHeightEstimate = 260;
+  const viewport = getVisibleViewportBounds();
+  const cardWidth = Math.max(1, Math.min(360, viewport.width - 32));
+  const cardHeightEstimate = Math.max(1, Math.min(260, viewport.height - 32));
   const gap = 14;
-  const canUseRight = rect.left + rect.width + gap + cardWidth <= viewportWidth - 16;
-  const canUseLeft = rect.left - gap - cardWidth >= 16;
-  const top = clamp(rect.top, 16, viewportHeight - cardHeightEstimate);
+  const canUseRight = rect.left + rect.width + gap + cardWidth <= viewport.right - 16;
+  const canUseLeft = rect.left - gap - cardWidth >= viewport.left + 16;
+  const top = clamp(rect.top, viewport.top + 16, viewport.bottom - cardHeightEstimate);
 
   if (preferredPosition === 'bottom') {
     const belowTop = rect.top + rect.height + gap;
-    if (belowTop + cardHeightEstimate <= viewportHeight) {
+    if (belowTop + cardHeightEstimate <= viewport.bottom) {
       return {
-        left: `${clamp(rect.left, 16, viewportWidth - cardWidth - 16)}px`,
+        left: `${clamp(rect.left, viewport.left + 16, viewport.right - cardWidth - 16)}px`,
         top: `${belowTop}px`,
         width: `${cardWidth}px`,
       };
@@ -627,9 +669,9 @@ function getCardPosition(rect, preferredPosition) {
 
   if (preferredPosition === 'top') {
     const aboveTop = rect.top - gap - cardHeightEstimate;
-    if (aboveTop >= 16) {
+    if (aboveTop >= viewport.top + 16) {
       return {
-        left: `${clamp(rect.left, 16, viewportWidth - cardWidth - 16)}px`,
+        left: `${clamp(rect.left, viewport.left + 16, viewport.right - cardWidth - 16)}px`,
         top: `${aboveTop}px`,
         width: `${cardWidth}px`,
       };
@@ -645,14 +687,31 @@ function getCardPosition(rect, preferredPosition) {
   }
 
   const aboveTopFallback = rect.top - gap - cardHeightEstimate;
-  if (aboveTopFallback >= 16) {
-    return { left: `${clamp(rect.left, 16, viewportWidth - cardWidth - 16)}px`, top: `${aboveTopFallback}px`, width: `${cardWidth}px` };
+  if (aboveTopFallback >= viewport.top + 16) {
+    return { left: `${clamp(rect.left, viewport.left + 16, viewport.right - cardWidth - 16)}px`, top: `${aboveTopFallback}px`, width: `${cardWidth}px` };
   }
 
   return {
-    left: `${clamp(rect.left, 16, viewportWidth - cardWidth - 16)}px`,
-    top: `${Math.min(viewportHeight - cardHeightEstimate, rect.top + rect.height + gap)}px`,
+    left: `${clamp(rect.left, viewport.left + 16, viewport.right - cardWidth - 16)}px`,
+    top: `${Math.max(viewport.top + 16, Math.min(viewport.bottom - cardHeightEstimate, rect.top + rect.height + gap))}px`,
     width: `${cardWidth}px`,
+  };
+}
+
+function getVisibleViewportBounds() {
+  const visualViewport = window.visualViewport;
+  const left = visualViewport?.offsetLeft ?? 0;
+  const top = visualViewport?.offsetTop ?? 0;
+  const width = visualViewport?.width ?? window.innerWidth;
+  const height = visualViewport?.height ?? window.innerHeight;
+
+  return {
+    left,
+    top,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
   };
 }
 

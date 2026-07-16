@@ -19,7 +19,7 @@ export default function ExportOptionsDialog({
         { id: 'btn-export-csv', label: '匯出 Excel', onSelect: onExportCSV },
         {
           id: 'btn-export-portable-snapshot',
-          label: '匯出完整快照',
+          label: '匯出備份',
           onSelect: onExportPortableSnapshot,
           dataTour: 'portable-snapshot-export',
         },

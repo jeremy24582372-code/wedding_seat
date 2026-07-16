@@ -2,7 +2,7 @@
 
 ## 目標
 
-在 760px 以下，讓「更多 → 匯入」開啟 App 層級選擇視窗，再由「匯入完整快照」進入既有檔案選擇與還原確認；761px 以上保留原桌機下拉。
+在 760px 以下，讓「更多 → 匯入」開啟 App 層級選擇視窗，再由「匯入備份」進入既有檔案選擇與還原確認；761px 以上保留原桌機下拉。
 
 ## 核准方案
 
@@ -61,7 +61,7 @@
 ### Browser 驗證
 
 - 375／390／430／760px：`aria-haspopup="dialog"`、只存在一個 `mobile-import-options-dialog`，初始焦點在 `btn-import-portable-snapshot`，按鈕高度 44px，水平 overflow 皆為 0。
-- 390px：視窗 374 × 220.7px、唯一選項 340.7 × 44px；點擊「匯入完整快照」成功啟動原生 file chooser，取消後資料未變。
+- 390px：視窗 374 × 220.7px、唯一選項 340.7 × 44px；點擊「匯入備份」成功啟動原生 file chooser，取消後資料未變。
 - Escape 關閉後焦點回到 `btn-import-snapshot`；行動版匯出回歸仍有七個選項、初始焦點正確。
 - 761px：保留 `toolbar-import-menu` 與唯一 menuitem、沒有行動 dialog；1440px menuitem hit-test 命中。761px 狹窄桌面既有 toolbar z-order 會讓 menuitem hit-test 落到下方內容，不屬本次 760px 以下 Safari 流程。
 - 最終頁面 URL／標題正確，無 Vite／React error overlay，Browser console `error`／`warn` 為空。

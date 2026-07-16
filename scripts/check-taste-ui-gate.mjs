@@ -88,13 +88,13 @@ assertIncludes(dashboardSource, [
   'dashboard-home__data-safety',
   '資料安全',
   '匯入備份',
-  '匯入完整快照，還原資料與畫布設定',
+  '匯入備份，還原資料與畫布設定',
   'dashboard-home__task-state',
   'function formatTaskState',
 ], 'Dashboard must separate data safety actions and use text task-state badges');
 assertExcludes(dashboardSource, [
   'dashboard-home__task-dot',
-  '<span>匯入完整快照</span>\n              <small>還原資料與畫布設定</small>',
+  '<span>匯入備份</span>\n              <small>還原資料與畫布設定</small>',
 ], 'Dashboard must not keep the old dot-only task state or duplicate snapshot quick actions');
 assertIncludes(dashboardCss, [
   '.dashboard-home__data-safety',

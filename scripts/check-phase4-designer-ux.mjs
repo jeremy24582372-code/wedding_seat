@@ -122,7 +122,7 @@ assertIncludes(appSource, [
   'isEncryptedPortableSnapshotFileName(file.name)',
   'decryptSnapshotFileText(fileText)',
   'accept="application/json,.json,.encrypted"',
-  '匯入完整快照',
+  '匯入備份',
   '建立新活動',
   '覆蓋目前活動',
   '實際座位數',
@@ -138,8 +138,8 @@ assertIncludes(toolbarSource, [
   '匯入賓客',
   'onExportPortableSnapshot',
   'onImportPortableSnapshot',
-  '匯出完整快照',
-  '匯入完整快照',
+  '匯出備份',
+  '匯入備份',
   'onCreateVenueElement',
   'VENUE_ELEMENT_TYPES',
   'btn-add-object',
@@ -294,10 +294,10 @@ assertIncludes(dashboardHomeSource, [
   '匯入賓客',
   'onExportPortableSnapshot',
   'onImportPortableSnapshot',
-  '匯出完整快照',
+  '匯出備份',
   '搬移到其他電腦使用',
   '可選擇加密保護',
-  '匯入完整快照',
+  '匯入備份',
   '還原資料與畫布設定',
 ], 'Dashboard quick actions must expose portable snapshot migration actions in Traditional Chinese');
 assertExcludes(dashboardHomeSource, [
@@ -525,9 +525,11 @@ assertIncludes(appShellSource, [
   'isOnboardingActive',
   '新手引導',
   '跳過新手引導',
-  'data-tour="backup-warning"',
   '尚未備份',
-], 'AppShell must expose the onboarding control beside Donate and the backup tour target');
+], 'AppShell must expose the onboarding control beside Donate and the compact backup status');
+assertIncludes(dashboardHomeSource, [
+  'data-tour="backup-warning"',
+], 'Dashboard must expose the visible backup reminder as the onboarding tour target');
 assertIncludes(`${onboardingSource}\n${onboardingCss}\n${plannerTabsSource}\n${eventManagerSource}\n${toolbarSource}\n${floorModalSource}`, [
   'wedding-seat-onboarding-done',
   'ResizeObserver',

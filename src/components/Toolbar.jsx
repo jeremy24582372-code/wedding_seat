@@ -106,7 +106,7 @@ export default function Toolbar({
 
       <div className="toolbar__groups">
         <ToolbarGroup label="安排">
-          <button className="btn btn-primary toolbar__btn" onClick={handleOpenAutoSeat} id="btn-auto-seat" aria-label="開啟自動排座規則">
+          <button className="btn btn-secondary toolbar__btn" onClick={handleOpenAutoSeat} id="btn-auto-seat" aria-label="開啟自動排座規則">
             自動排座
           </button>
           <button className="btn btn-secondary toolbar__btn" onClick={handleOpenAddGuest} id="btn-add-guest" aria-label="手動新增賓客">
@@ -210,7 +210,7 @@ export default function Toolbar({
             {!mobileWorkspace && importOpen ? (
               <div className="toolbar__export-menu" role="menu" id="toolbar-import-menu">
                 <ExportItem id="btn-import-portable-snapshot" onClick={() => handleImportClick(onImportPortableSnapshot)}>
-                  匯入完整快照
+                  匯入備份
                 </ExportItem>
               </div>
             ) : null}
@@ -236,7 +236,7 @@ export default function Toolbar({
                 <ExportItem id="btn-export-floor-pdf" onClick={() => handleExportClick(onExportFloorPDF)}>桌次圖 PDF</ExportItem>
                 <ExportItem id="btn-export-floor-design-png" dataTour="floor-design-png" onClick={() => handleExportClick(onExportFloorDesignPNG)}>桌次圖 PNG</ExportItem>
                 <ExportItem id="btn-export-floor-design-svg" onClick={() => handleExportClick(onExportFloorDesignSVG)}>桌次圖 SVG</ExportItem>
-                <ExportItem id="btn-export-portable-snapshot" dataTour="portable-snapshot-export" onClick={() => handleExportClick(onExportPortableSnapshot)}>匯出完整快照</ExportItem>
+                <ExportItem id="btn-export-portable-snapshot" dataTour="portable-snapshot-export" onClick={() => handleExportClick(onExportPortableSnapshot)}>匯出備份</ExportItem>
               </div>
             ) : null}
           </div>

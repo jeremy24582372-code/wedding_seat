@@ -190,6 +190,51 @@
   line-height: 1.5;
 }
 
+@media (width <= 760px), (760px < width <= 1024px) and (height <= 500px) and (pointer: coarse) {
+  .onboarding-overlay {
+    inset: auto;
+    top: var(--mobile-visual-viewport-offset-top, 0px);
+    left: var(--mobile-visual-viewport-offset-left, 0px);
+    width: var(--mobile-visual-viewport-width, 100vw);
+    height: var(--mobile-visual-viewport-height, 100dvh);
+  }
+
+  .onboarding-overlay--dialog {
+    padding:
+      max(var(--space-4), env(safe-area-inset-top))
+      max(var(--space-4), env(safe-area-inset-right))
+      max(var(--space-4), env(safe-area-inset-bottom))
+      max(var(--space-4), env(safe-area-inset-left));
+  }
+
+  .onboarding-overlay__dialog-card {
+    width: min(620px, 100%);
+    height: fit-content;
+    align-content: start;
+    max-height: 100%;
+    max-height: calc(var(--mobile-visual-viewport-height, 100dvh) - var(--space-8));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .onboarding-overlay__tour-card {
+    max-height: calc(var(--mobile-visual-viewport-height, 100dvh) - var(--space-8));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .onboarding-overlay__field input {
+    font-size: 16px;
+  }
+
+  .onboarding-overlay__dialog-actions .btn,
+  .onboarding-overlay__tour-actions .btn {
+    min-height: 44px;
+  }
+}
+
 @media (max-width: 720px) {
   .onboarding-overlay--dialog {
     padding: var(--space-4);

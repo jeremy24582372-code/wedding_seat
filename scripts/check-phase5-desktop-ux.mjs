@@ -27,7 +27,7 @@ const confirmSource = read('src/components/ConfirmDialog.jsx');
 assertIncludes(dashboardSource, [
   'currentEvent',
   'formatEventSummary',
-  '目前活動只存在這台桌面瀏覽器',
+  '目前活動只存在此裝置的瀏覽器',
   'dashboard-home__local-event',
   '立即備份',
   '匯入備份',
@@ -42,7 +42,7 @@ assertIncludes(appSource, [
   'buildClearCurrentEventConfirmConfig',
   'resetAll()',
   '清除目前活動資料',
-  '若還需要保留這份排座，請先匯出完整快照。',
+  '若還需要保留這份排座，請先匯出備份。',
   'onClearCurrentEvent={handleClearCurrentEvent}',
 ], 'App must protect clear-current-data behind a confirmation and wire it to Dashboard');
 

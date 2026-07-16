@@ -136,54 +136,58 @@ export default function AppShell({
         </div>
 
         <div className="app-shell__status-group" aria-label="系統狀態">
-          <button
-            className={`app-shell__tour-button${isOnboardingActive ? ' app-shell__tour-button--active' : ''}`}
-            type="button"
-            onClick={handleTourButtonClick}
-          >
-            {isOnboardingActive ? '跳過新手引導' : '新手引導'}
-          </button>
-          <div className="app-shell__donate-menu">
+          <div className="app-shell__utility-actions">
             <button
-              ref={donateButtonRef}
-              className={`app-shell__donate-button${donateOpen ? ' app-shell__donate-button--open' : ''}`}
+              className={`app-shell__tour-button${isOnboardingActive ? ' app-shell__tour-button--active' : ''}`}
               type="button"
-              aria-haspopup="dialog"
-              aria-expanded={donateOpen}
-              aria-controls={donateOpen ? 'app-shell-donate-popover' : undefined}
-              onClick={() => setDonateOpen(open => !open)}
+              onClick={handleTourButtonClick}
             >
-              贊助
+              {isOnboardingActive ? '跳過新手引導' : '新手引導'}
             </button>
-            {donateOpen ? (
-              <div
-                ref={donatePopoverRef}
-                id="app-shell-donate-popover"
-                className="app-shell__donate-popover"
-                role="dialog"
-                aria-modal="false"
-                aria-label="支持開發者"
+            <div className="app-shell__donate-menu">
+              <button
+                ref={donateButtonRef}
+                className={`app-shell__donate-button${donateOpen ? ' app-shell__donate-button--open' : ''}`}
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={donateOpen}
+                aria-controls={donateOpen ? 'app-shell-donate-popover' : undefined}
+                onClick={() => setDonateOpen(open => !open)}
               >
-                <DonatePanel onRequestClose={() => {
-                  setDonateOpen(false);
-                  donateButtonRef.current?.focus({ preventScroll: true });
-                }}
-                />
-              </div>
-            ) : null}
+                贊助
+              </button>
+              {donateOpen ? (
+                <div
+                  ref={donatePopoverRef}
+                  id="app-shell-donate-popover"
+                  className="app-shell__donate-popover"
+                  role="dialog"
+                  aria-modal="false"
+                  aria-label="支持開發者"
+                >
+                  <DonatePanel onRequestClose={() => {
+                    setDonateOpen(false);
+                    donateButtonRef.current?.focus({ preventScroll: true });
+                  }}
+                  />
+                </div>
+              ) : null}
+            </div>
           </div>
-          <span className={`app-shell__status-pill app-shell__status-pill--${storageTone}`}>
-            <span className="app-shell__status-dot" aria-hidden="true" />
-            {storageLabel}
-          </span>
-          {lastSaved ? (
-            <span className="app-shell__saved">最後儲存 {formatSaved(lastSaved)}</span>
-          ) : (
-            <span className="app-shell__saved">尚未儲存</span>
-          )}
-          <span className="app-shell__saved" data-tour="backup-warning">
-            {lastBackupExportedAt ? `上次備份 ${formatSaved(lastBackupExportedAt)}` : '尚未備份'}
-          </span>
+          <div className="app-shell__storage-summary">
+            <span className={`app-shell__status-pill app-shell__status-pill--${storageTone}`}>
+              <span className="app-shell__status-dot" aria-hidden="true" />
+              {storageLabel}
+            </span>
+            {lastSaved ? (
+              <span className="app-shell__saved app-shell__saved--last">最後儲存 {formatSaved(lastSaved)}</span>
+            ) : (
+              <span className="app-shell__saved app-shell__saved--last">尚未儲存</span>
+            )}
+            <span className="app-shell__saved app-shell__saved--backup">
+              {lastBackupExportedAt ? `上次備份 ${formatSaved(lastBackupExportedAt)}` : '尚未備份'}
+            </span>
+          </div>
         </div>
       </header>
 

@@ -190,7 +190,7 @@ export function useExport(state, options = {}) {
 
 function buildPortableSnapshotExportConfirmConfig() {
   return {
-    kicker: '匯出完整快照',
+    kicker: '匯出備份',
     title: '這份完整快照要加密嗎？',
     description: '一般完整快照可直接匯入；加密完整快照會要求密碼，適合要傳給他人或放到雲端時使用。',
     tone: 'warning',

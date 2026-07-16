@@ -674,7 +674,7 @@ export default function App() {
         type="file"
         accept="application/json,.json,.encrypted"
         onChange={handleSnapshotFileChange}
-        aria-label="匯入完整快照"
+        aria-label="匯入備份"
         hidden
       />
 
@@ -1126,7 +1126,7 @@ function buildSnapshotImportConfirmConfig(snapshot, currentEvent) {
   const backupActivityName = snapshot.activity?.name ?? '未命名備份活動';
 
   return {
-    kicker: '匯入完整快照',
+    kicker: '匯入備份',
     title: '要如何匯入這份活動備份？',
     description: '可以建立為新的本機活動以保留目前資料，也可以覆蓋目前活動。兩種方式都會套用備份內的排座資料與工作設定。',
     tone: 'warning',
@@ -1182,7 +1182,7 @@ function buildClearCurrentEventConfirmConfig(event, state) {
     ],
     items: [
       '清除後會自動儲存在此瀏覽器的目前活動。',
-      '若還需要保留這份排座，請先匯出完整快照。',
+      '若還需要保留這份排座，請先匯出備份。',
     ],
     details: [
       '此操作不會刪除其他活動，也不會清除 Google Sheets 匯入網址。',
@@ -1209,7 +1209,7 @@ function buildClearAllLocalDataConfirmConfig(events) {
     ],
     items: [
       '這只會清除此瀏覽器的 IndexedDB 與相關 localStorage 設定。',
-      '若需要保留資料，請先匯出完整快照，並在匯出時選擇是否加密。',
+      '若需要保留資料，請先匯出備份，並在匯出時選擇是否加密。',
       '此操作無法復原。',
     ],
     cancelLabel: '取消',
@@ -1301,7 +1301,7 @@ function buildEventDeleteConfirmConfig(event, eventCount) {
       '若尚未匯出完整備份，刪除後無法從本工具復原。',
     ],
     details: [
-      '需要保留資料時，請先取消並匯出完整快照。',
+      '需要保留資料時，請先取消並匯出備份。',
     ],
     cancelLabel: '取消刪除',
     confirmLabel: '刪除活動',

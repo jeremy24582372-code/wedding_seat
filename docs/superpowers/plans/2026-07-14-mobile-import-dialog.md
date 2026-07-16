@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 在 760px 以下，讓「更多 → 匯入」開啟 App 層級選擇視窗，再由「匯入完整快照」進入既有檔案選擇與還原流程，同時保護桌機與既有匯出行為。
+**Goal:** 在 760px 以下，讓「更多 → 匯入」開啟 App 層級選擇視窗，再由「匯入備份」進入既有檔案選擇與還原流程，同時保護桌機與既有匯出行為。
 
 **Architecture:** 抽出無業務狀態的 `MobileOptionsDialog`，集中 Visual Viewport、焦點、分組與共用樣式；`ExportOptionsDialog` 與新 `ImportOptionsDialog` 只組裝各自文案、穩定 ID 與 callback。`App` 擁有互斥的行動匯入／匯出視窗狀態，單一 `Toolbar` 依 760px／761px 邊界路由到 dialog 或既有 menu。
 
@@ -217,7 +217,7 @@ export default function ExportOptionsDialog({
         { id: 'btn-export-csv', label: '匯出 Excel', onSelect: onExportCSV },
         {
           id: 'btn-export-portable-snapshot',
-          label: '匯出完整快照',
+          label: '匯出備份',
           onSelect: onExportPortableSnapshot,
           dataTour: 'portable-snapshot-export',
         },
@@ -322,7 +322,7 @@ assertIncludes(importDialogSource, [
   '支援 JSON 與加密快照',
   '活動備份',
   'btn-import-portable-snapshot',
-  '匯入完整快照',
+  '匯入備份',
   'onSelect: onImportPortableSnapshot',
 ], 'ImportOptionsDialog must explain and route the existing restore-grade snapshot import');
 ```
@@ -348,7 +348,7 @@ export default function ImportOptionsDialog({ onClose, onImportPortableSnapshot 
       options: [
         {
           id: 'btn-import-portable-snapshot',
-          label: '匯入完整快照',
+          label: '匯入備份',
           onSelect: onImportPortableSnapshot,
         },
       ],
@@ -449,7 +449,7 @@ const handleImportToggle = () => {
 {!mobileWorkspace && importOpen ? (
   <div className="toolbar__export-menu" role="menu" id="toolbar-import-menu">
     <ExportItem id="btn-import-portable-snapshot" onClick={() => handleImportClick(onImportPortableSnapshot)}>
-      匯入完整快照
+      匯入備份
     </ExportItem>
   </div>
 ) : null}
@@ -492,7 +492,7 @@ Expected: 三個命令皆 exit 0；第一個輸出 `Mobile workspace smoke passe
 npm run dev -- --host 127.0.0.1 --port 5182
 ```
 
-Target flow: `座位圖 → 更多 → 匯入 → 選擇匯入方式 → 匯入完整快照 → 系統選檔／取消`。
+Target flow: `座位圖 → 更多 → 匯入 → 選擇匯入方式 → 匯入備份 → 系統選檔／取消`。
 
 - [ ] **Step 2: 依 Browser skill 驗證手機行為**
 

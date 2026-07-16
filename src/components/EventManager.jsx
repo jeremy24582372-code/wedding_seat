@@ -317,7 +317,7 @@ function ActivityDetailsDialog({
   const title = isEditMode ? '編輯活動' : '建立活動';
   const description = isEditMode
     ? '這只會更新目前活動的名稱、日期與場地，不會改動賓客、桌次或座位安排。'
-    : '活動建立後會儲存在目前這台桌面瀏覽器，可再匯入賓客與安排桌次。';
+    : '活動建立後會儲存在此裝置的瀏覽器，可再匯入賓客與安排桌次。';
   const submitLabel = isEditMode ? '儲存活動' : '建立活動';
   const busyLabel = isEditMode ? '更新中' : '建立中';
 
@@ -379,7 +379,7 @@ function ActivityDetailsDialog({
   };
 
   return (
-    <div className="event-manager__dialog" role="presentation" onKeyDown={handleKeyDown}>
+    <div className="event-manager__dialog" role="presentation" data-mobile-modal="true" onKeyDown={handleKeyDown}>
       <div
         ref={panelRef}
         className="event-manager__dialog-panel"

@@ -100,8 +100,8 @@ assertIncludes(`${appSource}\n${appShellSource}\n${dashboardHomeSource}\n${toolb
   '本機儲存失敗',
   '此瀏覽器 IndexedDB',
   '匯入賓客',
-  '匯出完整快照',
-  '匯入完整快照',
+  '匯出備份',
+  '匯入備份',
 ], 'Public UI must expose local storage status, Google Sheets import, and portable backup actions');
 
 const memoryDriver = createMemoryPersistenceDriver();

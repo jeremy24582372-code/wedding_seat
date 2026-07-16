@@ -105,10 +105,9 @@ assertIncludes(appShellSource, [
   'onSkipOnboarding',
   '新手引導',
   '跳過新手引導',
-  'data-tour="backup-warning"',
   '尚未備份',
   '上次備份',
-], 'AppShell must expose the tour button beside Donate and the backup warning tour target');
+], 'AppShell must expose the tour button beside Donate and the compact backup status');
 
 assertIncludes(`${eventManagerSource}\n${plannerTabsSource}\n${toolbarSource}\n${floorModalSource}\n${dashboardSource}`, [
   'data-tour="activity-management"',
@@ -125,7 +124,7 @@ assertIncludes(`${eventManagerSource}\n${plannerTabsSource}\n${toolbarSource}\n$
   'data-tour="floor-preview-download"',
   'data-tour="floor-preview-close"',
   'dataTour="portable-snapshot-export"',
-  'data-tour="backup"',
+  'data-tour="backup-warning"',
   'data-tour="newlywed-setting"',
 ], 'Tour targets must be attached to the actual DOM controls and dashboard panels');
 

@@ -354,7 +354,7 @@ assertIncludes(importDialogSource, [
   '支援 JSON 與加密快照',
   '活動備份',
   'btn-import-portable-snapshot',
-  '匯入完整快照',
+  '匯入備份',
   'onSelect: onImportPortableSnapshot',
 ], 'ImportOptionsDialog must explain and route the existing restore-grade snapshot import');
 
