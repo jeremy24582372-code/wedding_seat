@@ -32,7 +32,7 @@ export function isTopmostDialogScope(container) {
   return dialogs.at(-1) === container;
 }
 
-export function useDialogFocusScope({ containerRef, initialFocusRef, onClose }) {
+export function useDialogFocusScope({ containerRef, initialFocusRef, returnFocusRef, onClose }) {
   const onCloseRef = useRef(onClose);
 
   useLayoutEffect(() => {
@@ -44,6 +44,7 @@ export function useDialogFocusScope({ containerRef, initialFocusRef, onClose }) 
     if (!(container instanceof HTMLElement)) return undefined;
 
     const previousActiveElement = document.activeElement;
+    const preferredReturnTarget = returnFocusRef?.current;
     const focusFrame = window.requestAnimationFrame(() => {
       const preferredTarget = initialFocusRef?.current;
       const target = preferredTarget instanceof HTMLElement
@@ -88,9 +89,15 @@ export function useDialogFocusScope({ containerRef, initialFocusRef, onClose }) 
     return () => {
       window.cancelAnimationFrame(focusFrame);
       document.removeEventListener('keydown', handleKeyDown);
-      if (previousActiveElement instanceof HTMLElement && previousActiveElement.isConnected) {
-        previousActiveElement.focus({ preventScroll: true });
+      const returnTarget = (
+        preferredReturnTarget instanceof HTMLElement
+        && preferredReturnTarget.isConnected
+      )
+        ? preferredReturnTarget
+        : previousActiveElement;
+      if (returnTarget instanceof HTMLElement && returnTarget.isConnected) {
+        returnTarget.focus({ preventScroll: true });
       }
     };
-  }, [containerRef, initialFocusRef]);
+  }, [containerRef, initialFocusRef, returnFocusRef]);
 }

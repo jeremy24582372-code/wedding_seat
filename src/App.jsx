@@ -900,6 +900,7 @@ export default function App() {
                   mobileExportDialogOpen={mobileExportDialogOpen}
                   onOpenMobileImportDialog={openMobileImportDialog}
                   onOpenMobileExportDialog={openMobileExportDialog}
+                  onCloseMobileSheet={closeMobileWorkspace}
                 />
               </div>
 

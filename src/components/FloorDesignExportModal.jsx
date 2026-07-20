@@ -34,6 +34,7 @@ import {
 import {
   findFloorDesignPreviewTarget,
   getFloorDesignPreviewFitSize,
+  resolveFloorDesignPreviewDragCommit,
 } from '../utils/floorDesignPreviewGestures';
 import './FloorDesignExportModal.css';
 import { useDialogFocusScope } from '../hooks/useDialogFocusScope';
@@ -85,6 +86,8 @@ export default function FloorDesignExportModal({
   const settingsRef = useRef(null);
   const previewViewportRef = useRef(null);
   const previewPaperRef = useRef(null);
+  const resetMenuRef = useRef(null);
+  const resetMenuTriggerRef = useRef(null);
   const boundaryFeedbackTimerRef = useRef(null);
   const [draftSettings, setDraftSettings] = useState(() => normalizeFloorDesignExportSettings(settings));
   const [preview, setPreview] = useState(null);
@@ -97,6 +100,8 @@ export default function FloorDesignExportModal({
   const [previewFitSize, setPreviewFitSize] = useState({ width: 0, height: 0 });
   const [mobileStep, setMobileStep] = useState('settings');
   const [boundaryFeedback, setBoundaryFeedback] = useState('');
+  const [resetMenuOpen, setResetMenuOpen] = useState(false);
+  const [resetAnnouncement, setResetAnnouncement] = useState({ id: 0, message: '' });
   const [exportFeedback, setExportFeedback] = useState('');
   const [exportError, setExportError] = useState('');
   const shortCoarseLandscape = useShortCoarseLandscape();
@@ -105,7 +110,22 @@ export default function FloorDesignExportModal({
 
   const handleRequestClose = () => {
     if (exportLocked) return;
+    setResetMenuOpen(false);
     onClose?.();
+  };
+
+  const handleDialogKeyDownCapture = event => {
+    if (!resetMenuOpen || event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    setResetMenuOpen(false);
+    resetMenuTriggerRef.current?.focus({ preventScroll: true });
+  };
+
+  const handleDialogPointerDownCapture = event => {
+    if (!resetMenuOpen) return;
+    if (event.target instanceof Node && resetMenuRef.current?.contains(event.target)) return;
+    setResetMenuOpen(false);
   };
 
   useDialogFocusScope({
@@ -126,7 +146,7 @@ export default function FloorDesignExportModal({
     preview.settings.centerAisleGap !== draftSettings.centerAisleGap
   );
   const canExport = Boolean(preview && !isStale && !isExporting);
-  const tableDragEnabled = preview?.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID && !isStale;
+  const tableDragEnabled = Boolean(preview) && !isStale;
   const model = preview?.artifact.layoutModel ?? null;
   const previewPageWidth = model?.page?.width;
   const previewPageHeight = model?.page?.height;
@@ -156,13 +176,13 @@ export default function FloorDesignExportModal({
   const helperText = useMemo(() => {
     if (!preview) {
       return draftSettings.layoutMode === LAYOUT_MODE_ALIGNED_GRID
-        ? '依據設定調整會重新整理輸出桌距；姓名與場地物件可拖到列印日期下方約 2mm，桌子仍限制在內容區。'
-        : '保留原有桌距會依互動畫布比例輸出；姓名與場地物件可拖到列印日期下方約 2mm。';
+        ? '依據設定調整會重新整理輸出桌距；姓名與場地物件可拖到列印日期下方約 2mm，桌子可在內容區內調整。'
+        : '保留原有桌距會依互動畫布比例輸出；姓名與場地物件可拖到列印日期下方約 2mm，桌子可在內容區內調整。';
     }
     if (isStale) return '預覽設定已變更，請重新產生預覽；下載與列印會等到預覽更新後才開放。';
     return preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID
-      ? '目前預覽已依據設定調整桌距；姓名與場地物件可上移到列印日期下方約 2mm，桌子仍限制在內容區。'
-      : '目前預覽已保留原有桌距；姓名與場地物件可上移到列印日期下方約 2mm，間距設定作為警示門檻。';
+      ? '目前預覽已依據設定調整桌距；姓名與場地物件可上移到列印日期下方約 2mm，桌子可在內容區內調整。'
+      : '目前預覽已保留原有桌距；姓名與場地物件可上移到列印日期下方約 2mm，桌子可在內容區內調整；間距設定作為警示門檻。';
   }, [draftSettings.layoutMode, isStale, preview]);
 
   const buildFloorDesignOptions = (settings, overrides = {}) => ({
@@ -175,7 +195,7 @@ export default function FloorDesignExportModal({
     centerAisleGap: settings.centerAisleGap,
     labelOverrides: overrides.label ?? {},
     venueElementOverrides: overrides.venue ?? {},
-    tableOverrides: settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID ? (overrides.table ?? {}) : {},
+    tableOverrides: overrides.table ?? {},
     canvasWidth,
     canvasHeight,
   });
@@ -189,6 +209,7 @@ export default function FloorDesignExportModal({
   const goToMobileStep = (nextStep, { allowPendingPreview = false } = {}) => {
     if (!compactFlow) return;
     if (nextStep === 'preview' && !preview && !allowPendingPreview) return;
+    setResetMenuOpen(false);
     pendingStepFocusRef.current = true;
     setMobileStep(nextStep);
   };
@@ -354,6 +375,7 @@ export default function FloorDesignExportModal({
   }, []);
 
   const handleGeneratePreview = () => {
+    setResetMenuOpen(false);
     cancelPreviewGesture({ restoreZoom: false });
     clearPreviewSelection();
     setExportFeedback('');
@@ -370,9 +392,7 @@ export default function FloorDesignExportModal({
       
       const storedLabelOverrides = readFloorDesignLabelOverrides(storageKeys.label);
       const storedVenueOverrides = readFloorDesignVenueOverrides(storageKeys.venue);
-      const storedTableOverrides = draftSettings.layoutMode === LAYOUT_MODE_ALIGNED_GRID
-        ? readFloorDesignTableOverrides(storageKeys.table)
-        : {};
+      const storedTableOverrides = readFloorDesignTableOverrides(storageKeys.table);
       
       const hasStoredOverrides = Object.keys(storedLabelOverrides).length > 0 || Object.keys(storedVenueOverrides).length > 0 || Object.keys(storedTableOverrides).length > 0;
       const artifact = hasStoredOverrides
@@ -429,7 +449,7 @@ export default function FloorDesignExportModal({
       centerAisleGap: preview.settings.centerAisleGap,
       labelOverrides,
       venueElementOverrides: venueOverrides,
-      tableOverrides: preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID ? tableOverrides : {},
+      tableOverrides,
       canvasWidth,
       canvasHeight,
     },
@@ -457,6 +477,7 @@ export default function FloorDesignExportModal({
   const handleExport = () => {
     if (!canExport) return;
 
+    setResetMenuOpen(false);
     cancelPreviewGesture({ restoreZoom: false });
     setExportFeedback('');
     setExportError('');
@@ -492,6 +513,7 @@ export default function FloorDesignExportModal({
 
   const handleReturnToAdjust = () => {
     if (compactFlow) {
+      setResetMenuOpen(false);
       cancelPreviewGesture({ restoreZoom: false });
       goToMobileStep('settings');
       return;
@@ -544,24 +566,22 @@ export default function FloorDesignExportModal({
         return;
       }
 
-      if (preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID) {
-        const tableNode = event.target.closest('.wfp-design-table');
-        if (tableNode) {
-          const tableId = tableNode.getAttribute('data-table-id');
-          const tableBox = findTableBox(preview.artifact.layoutModel, tableId);
-          const point = getSvgPointFromEvent(event, previewPaperRef.current);
-          if (!tableId || !tableBox || !point) return;
+      const tableNode = event.target.closest('.wfp-design-table');
+      if (tableNode) {
+        const tableId = tableNode.getAttribute('data-table-id');
+        const tableBox = findTableBox(preview.artifact.layoutModel, tableId);
+        const point = getSvgPointFromEvent(event, previewPaperRef.current);
+        if (!tableId || !tableBox || !point) return;
 
-          event.preventDefault();
-          event.currentTarget.setPointerCapture?.(event.pointerId);
-          setActiveDrag({
-            type: 'table',
-            id: tableId,
-            pointerId: event.pointerId,
-            offsetX: point.x - tableBox.x,
-            offsetY: point.y - tableBox.y,
-          });
-        }
+        event.preventDefault();
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        setActiveDrag({
+          type: 'table',
+          id: tableId,
+          pointerId: event.pointerId,
+          offsetX: point.x - tableBox.x,
+          offsetY: point.y - tableBox.y,
+        });
       }
     }
   };
@@ -602,19 +622,28 @@ export default function FloorDesignExportModal({
         ...venueOverrides,
         [activeDrag.id]: nextPoint,
       });
-    } else if (activeDrag.type === 'table' && preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID) {
+    } else if (activeDrag.type === 'table') {
       const tableBox = findTableBox(preview.artifact.layoutModel, activeDrag.id);
-      const nextPoint = clampOverridePoint(
-        {
-          x: point.x - activeDrag.offsetX,
-          y: point.y - activeDrag.offsetY,
+      if (!tableBox) return;
+
+      const desiredTopLeft = {
+        x: point.x - activeDrag.offsetX,
+        y: point.y - activeDrag.offsetY,
+      };
+      const resolution = resolveFloorDesignPreviewDragCommit({
+        layoutModel: preview.artifact.layoutModel,
+        selection: { type: 'table', id: activeDrag.id },
+        delta: {
+          x: desiredTopLeft.x - tableBox.x,
+          y: desiredTopLeft.y - tableBox.y,
         },
-        tableBox,
-        preview.artifact.layoutModel?.contentFrame
-      );
+        requestedContentOffsetY: preview.settings.contentOffsetY,
+      });
+      if (!resolution?.didMove) return;
+
       applyTableOverrides({
         ...tableOverrides,
-        [activeDrag.id]: nextPoint,
+        [activeDrag.id]: resolution.overridePoint,
       });
     }
   };
@@ -626,20 +655,53 @@ export default function FloorDesignExportModal({
     setActiveDrag(null);
   };
 
-  const handleResetLabelOverrides = () => {
-    if (activeDrag?.type === 'label') setActiveDrag(null);
-    applyLabelOverrides({});
+  const handleResetOverrideCategory = type => {
+    if (!preview || isStale || isExporting) return;
+
+    let count = 0;
+    let categoryLabel = '';
+    let unit = '個';
+    if (type === 'label') {
+      count = labelOverrideCount;
+      categoryLabel = '姓名';
+    } else if (type === 'table') {
+      count = tableOverrideCount;
+      categoryLabel = '桌子';
+      unit = '張';
+    } else if (type === 'venue') {
+      count = venueOverrideCount;
+      categoryLabel = '物件';
+    }
+    if (count === 0) return;
+
+    cancelPreviewGesture({ restoreZoom: false });
+    if (activeDrag?.type === type) setActiveDrag(null);
+    if (selectedPreviewIdentity?.type === type) clearPreviewSelection();
+    if (boundaryFeedbackTimerRef.current !== null) {
+      window.clearTimeout(boundaryFeedbackTimerRef.current);
+      boundaryFeedbackTimerRef.current = null;
+    }
+    setBoundaryFeedback('');
+
+    if (type === 'label') {
+      applyLabelOverrides({});
+    } else if (type === 'table') {
+      applyTableOverrides({});
+    } else if (type === 'venue') {
+      applyVenueOverrides({});
+    }
+
+    setResetMenuOpen(false);
+    setResetAnnouncement(current => ({
+      id: current.id + 1,
+      message: '已重設' + categoryLabel + '位置（' + count + ' ' + unit + '）',
+    }));
+    resetMenuTriggerRef.current?.focus({ preventScroll: true });
   };
 
-  const handleResetVenueOverrides = () => {
-    if (activeDrag?.type === 'venue') setActiveDrag(null);
-    applyVenueOverrides({});
-  };
-
-  const handleResetTableOverrides = () => {
-    if (activeDrag?.type === 'table') setActiveDrag(null);
-    applyTableOverrides({});
-  };
+  const handleResetLabelOverrides = () => handleResetOverrideCategory('label');
+  const handleResetTableOverrides = () => handleResetOverrideCategory('table');
+  const handleResetVenueOverrides = () => handleResetOverrideCategory('venue');
 
   const changePreviewZoom = delta => {
     setPreviewZoom(current => clampPreviewZoom(
@@ -674,6 +736,8 @@ export default function FloorDesignExportModal({
         aria-modal="true"
         aria-labelledby="floor-export-title"
         aria-describedby="floor-export-description"
+        onKeyDownCapture={handleDialogKeyDownCapture}
+        onPointerDownCapture={handleDialogPointerDownCapture}
         aria-busy={isExporting}
         tabIndex={-1}
       >
@@ -882,27 +946,25 @@ export default function FloorDesignExportModal({
                     className="btn btn-ghost"
                     type="button"
                     onClick={handleResetLabelOverrides}
-                    disabled={labelOverrideCount === 0}
+                    disabled={labelOverrideCount === 0 || isStale || isExporting}
                   >
                     重設姓名位置
                   </button>
                 </div>
 
-                {preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID && (
-                  <div className="floor-export-modal__manual-adjust-section">
-                    <strong>桌子位置微調</strong>
-                    <span>直接拖曳預覽圖上的桌子；桌子仍限制在內容區內，匯出會使用調整後的位置。</span>
-                    <small>已手動調整 {tableOverrideCount} 張桌子</small>
-                    <button
-                      className="btn btn-ghost"
-                      type="button"
-                      onClick={handleResetTableOverrides}
-                      disabled={tableOverrideCount === 0}
-                    >
-                      重設桌子位置
-                    </button>
-                  </div>
-                )}
+                <div className="floor-export-modal__manual-adjust-section">
+                  <strong>桌子位置微調</strong>
+                  <span>直接拖曳預覽圖上的桌子；桌子仍限制在內容區內，匯出會使用調整後的位置。</span>
+                  <small>已手動調整 {tableOverrideCount} 張桌子</small>
+                  <button
+                    className="btn btn-ghost"
+                    type="button"
+                    onClick={handleResetTableOverrides}
+                    disabled={tableOverrideCount === 0 || isStale || isExporting}
+                  >
+                    重設桌子位置
+                  </button>
+                </div>
 
                 <div className="floor-export-modal__manual-adjust-section">
                   <strong>場地物件位置微調</strong>
@@ -912,7 +974,7 @@ export default function FloorDesignExportModal({
                     className="btn btn-ghost"
                     type="button"
                     onClick={handleResetVenueOverrides}
-                    disabled={venueOverrideCount === 0}
+                    disabled={venueOverrideCount === 0 || isStale || isExporting}
                   >
                     重設物件位置
                   </button>
@@ -1015,14 +1077,16 @@ export default function FloorDesignExportModal({
             {preview ? (
               <>
                 <div className="floor-export-modal__preview-toolbar">
-                  {!compactFlow && (
+                  {compactFlow ? (
+                    <p id="floor-export-mobile-preview-help" className="floor-export-modal__mobile-preview-hint">
+                      可拖移：姓名、桌子、物件
+                    </p>
+                  ) : (
                     <p className="floor-export-modal__preview-hint">
-                      {preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID
-                      ? '姓名、場地物件、桌子可以用滑鼠移動，匯出會套用調整後的位置'
-                      : '姓名與場地物件可拖到列印日期下方約 2mm；保留原有桌距時，桌子位置沿用互動畫布比例。'}
+                      姓名與場地物件可拖到列印日期下方約 2mm；桌子可在內容區內移動，匯出會套用調整結果。
                     </p>
                   )}
-                  <div className="floor-export-modal__zoom-controls" aria-label="預覽圖縮放控制">
+                  <div className="floor-export-modal__zoom-controls" aria-label="預覽圖縮放與位置重設控制">
                     <button
                       type="button"
                       onClick={() => changePreviewZoom(-PREVIEW_ZOOM_STEP)}
@@ -1047,12 +1111,64 @@ export default function FloorDesignExportModal({
                     >
                       {compactFlow ? '完整' : '重置'}
                     </button>
+                    {compactFlow && (
+                      <div ref={resetMenuRef} className="floor-export-modal__reset-menu">
+                        <button
+                          ref={resetMenuTriggerRef}
+                          type="button"
+                          aria-expanded={resetMenuOpen}
+                          aria-controls="floor-export-mobile-reset-menu"
+                          disabled={isStale || isExporting}
+                          onClick={() => setResetMenuOpen(open => !open)}
+                        >
+                          重設
+                        </button>
+                        <div
+                          id="floor-export-mobile-reset-menu"
+                          className="floor-export-modal__reset-panel"
+                          role="group"
+                          aria-label="位置重設"
+                          hidden={!resetMenuOpen}
+                        >
+                          <button
+                            type="button"
+                            aria-label={'重設姓名位置，已調整 ' + labelOverrideCount + ' 個'}
+                            disabled={!resetMenuOpen || labelOverrideCount === 0 || isStale || isExporting}
+                            onClick={handleResetLabelOverrides}
+                          >
+                            重設姓名
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={'重設桌子位置，已調整 ' + tableOverrideCount + ' 張'}
+                            disabled={!resetMenuOpen || tableOverrideCount === 0 || isStale || isExporting}
+                            onClick={handleResetTableOverrides}
+                          >
+                            重設桌子
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={'重設物件位置，已調整 ' + venueOverrideCount + ' 個'}
+                            disabled={!resetMenuOpen || venueOverrideCount === 0 || isStale || isExporting}
+                            onClick={handleResetVenueOverrides}
+                          >
+                            重設物件
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
+                  {compactFlow && (
+                    <span key={resetAnnouncement.id} className="visually-hidden" role="status" aria-live="polite">
+                      {resetAnnouncement.message}
+                    </span>
+                  )}
                 </div>
                 <div
                   ref={previewViewportRef}
                   className={`floor-export-modal__preview-scroll${gestureStatus === 'panning' ? ' is-panning' : ''}${gestureStatus === 'dragging' ? ' is-dragging-object' : ''}`}
-                  aria-label={compactFlow ? '桌次圖預覽，可直接選取與拖移物件、單指平移、雙指縮放' : '可水平捲動的桌次圖預覽'}
+                  aria-label={compactFlow ? '桌次圖預覽，可直接選取與拖移姓名、桌子和物件、單指平移、雙指縮放' : '可水平捲動的桌次圖預覽'}
+                  aria-describedby={compactFlow ? 'floor-export-mobile-preview-help' : undefined}
                   {...previewGestureBind}
                 >
                   <div className="floor-export-modal__preview-canvas" style={previewCanvasStyle}>

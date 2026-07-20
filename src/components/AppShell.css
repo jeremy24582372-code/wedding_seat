@@ -167,7 +167,7 @@
   padding: var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: var(--color-bg-surface);
+  background: var(--color-bg-card);
   box-shadow: var(--shadow-card-hover);
 }
 
@@ -697,16 +697,6 @@
   .app-shell[data-active-tab='overview'] .app-shell__saved--backup {
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .app-shell[data-active-tab='overview'] .app-shell__donate-popover {
-    left: 0;
-    right: auto;
-    width: min(400px, calc(var(--mobile-visual-viewport-width, 100vw) - var(--space-8)));
-    max-height: calc(var(--mobile-visual-viewport-height, 100dvh) - 72px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
   }
 
   .app-shell[data-active-tab='overview'] .planner-tabs {

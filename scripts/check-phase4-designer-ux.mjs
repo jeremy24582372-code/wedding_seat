@@ -50,6 +50,7 @@ const floorModalCss = read('../src/components/FloorDesignExportModal.css');
 const workspaceSettingsSource = read('../src/utils/workspaceSettings.js');
 const appShellSource = read('../src/components/AppShell.jsx');
 const appShellCss = read('../src/components/AppShell.css');
+const donateDialogSource = read('../src/components/DonateDialog.jsx');
 const donatePanelSource = read('../src/components/DonatePanel.jsx');
 const donatePanelCss = read('../src/components/DonatePanel.css');
 const errorBoundarySource = read('../src/components/ErrorBoundary.jsx');
@@ -400,7 +401,7 @@ assertIncludes(`${floorModalSource}\n${floorExportUiSource}`, [
   '姓名與場地物件可拖到列印日期下方約 2mm',
   '桌子仍限制在內容區',
   'getManualAdjustmentFrame(preview.artifact.layoutModel)',
-  'preview.artifact.layoutModel?.contentFrame',
+  'resolveFloorDesignPreviewDragCommit',
   '重設桌子位置',
   'floorDesignTableOverrides',
   'buildFloorDesignTableOverrideStorageKey',
@@ -412,6 +413,13 @@ assertIncludes(`${floorModalSource}\n${floorExportUiSource}`, [
   'source-position',
   'aligned-grid',
 ], 'FloorDesignExportModal must expose explicit layout modes, header-adjacent manual adjustment, and warning risk decisions for visual exports');
+assertIncludes(floorModalSource, [
+  'tableOverrides: overrides.table ?? {}',
+  'readFloorDesignTableOverrides(storageKeys.table)',
+  'tableOverrides,',
+  '可拖移：姓名、桌子、物件',
+  'floor-export-mobile-reset-menu',
+], 'Both layout modes and all export formats must share table overrides while mobile keeps compact move/reset guidance');
 assertExcludes(floorModalSource, [
   '姓名、桌子與場地物件可拖曳',
   '姓名與場地物件可拖曳：',
@@ -509,18 +517,26 @@ assertIncludes(appShellSource, [
   '本機儲存失敗',
   '重試儲存',
 ], 'AppShell must expose the Local-first save status and failure visual spec');
-assertIncludes(appShellSource, [
+assertIncludes(`${appShellSource}\n${donateDialogSource}`, [
   'DonatePanel',
+  'DonateDialog',
+  'useMobileWorkspaceMode',
   'app-shell__donate-button',
   'app-shell__donate-popover',
   'aria-haspopup="dialog"',
   'aria-expanded={donateOpen}',
   'aria-label="支持開發者"',
+  'donateOpen && !isMobileDonate',
+  'donateOpen && isMobileDonate',
+  'aria-modal="false"',
+  'aria-modal="true"',
+  'data-mobile-modal="true"',
+  'returnFocusRef={donateButtonRef}',
   "event.key !== 'Escape'",
   "document.addEventListener('pointerdown'",
   '贊助',
   '本機已啟用',
-], 'AppShell must expose Donate as a header popover button before the local status pill');
+], 'AppShell must expose Donate as a desktop popover and a mobile modal before the local status pill');
 assertIncludes(appShellSource, [
   'isOnboardingActive',
   '新手引導',
@@ -562,9 +578,12 @@ assertIncludes(donatePanelSource, [
   'URL_1314.txt?raw',
   'DONATE_OPTIONS',
   'normalizeEcpayUrl',
+  "variant = 'popover'",
   'donate-panel',
   'data-autofocus',
   'aria-pressed',
+  '選擇贊助金額',
+  '已選',
   '支持開發者',
   '關閉支持開發者',
   '不會讀取或上傳活動、賓客、桌次、座位圖或備份資料。',
@@ -575,7 +594,9 @@ assertIncludes(donatePanelSource, [
   'selectedDonateOption.paymentUrl',
   'target="_blank"',
   'rel="noreferrer"',
+  'mailto:',
   'jeremy24582372@gmail.com',
+  '以 NT$ {selectedDonateOption.amount} 前往綠界付款',
   '前往綠界付款',
 ], 'DonatePanel must use ECPay amount assets, fixed presets, neutral phone-payment QR, and contact info');
 assertExcludes(donatePanelSource, [

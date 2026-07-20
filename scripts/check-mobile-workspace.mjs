@@ -40,6 +40,9 @@ const inspectorCss = read('src/components/MobileObjectInspector.css');
 const inspectorUtilsSource = read('src/utils/mobileInspector.js');
 const floorPlanSource = read('src/components/FloorPlan.jsx');
 const floorPlanCss = read('src/components/FloorPlan.css');
+const mobileVenueLabelPopoverSource = read('src/components/MobileVenueLabelPopover.jsx');
+const mobileVenueLabelPopoverCss = read('src/components/MobileVenueLabelPopover.css');
+const anchoredPopoverUtilsSource = read('src/utils/anchoredPopover.js');
 const tableZoneSource = read('src/components/TableZone.jsx');
 const tableZoneCss = read('src/components/TableZone.css');
 const floorTouchSource = read('src/utils/floorPlanTouch.js');
@@ -890,6 +893,59 @@ for (const selector of [
   );
 }
 
+assertIncludes(floorPlanSource, [
+  'floor-plan__drag-handle-visual',
+], 'Table drag handles must separate their visible mobile chrome from the 44px touch target');
+
+assertCssRuleIncludes(
+  floorPlanCss,
+  '.floor-plan__drag-handle-visual',
+  ['display: contents'],
+  'The internal drag-handle visual layer must not alter desktop layout'
+);
+
+assertCssRuleIncludes(
+  floorPlanCss,
+  '.floor-plan__drag-handle',
+  ['align-items: flex-end', 'padding: 0', 'border-color: transparent', 'background: transparent'],
+  'Mobile drag handles must keep a transparent 44px touch box around the compact visible strip'
+);
+
+assertCssRuleIncludes(
+  floorPlanCss,
+  '.floor-plan__drag-handle-visual',
+  [
+    'display: flex',
+    'min-height: calc(var(--floor-plan-touch-target) - var(--floor-plan-touch-gap) - var(--floor-plan-touch-gap))',
+    'font-size: var(--floor-plan-action-font-size, 12px)',
+  ],
+  'Mobile table labels must remain a readable 28px screen-space strip at every canvas zoom'
+);
+
+assertCssRuleIncludes(
+  floorPlanCss,
+  '.floor-plan__table-wrapper--selected > .floor-plan__drag-handle > .floor-plan__drag-handle-visual',
+  ['outline: 2px solid var(--color-accent)', 'background: var(--color-accent-dim)'],
+  'Mobile selection emphasis must follow the compact visible strip instead of the full touch box'
+);
+
+assertCssRuleIncludes(
+  floorPlanCss,
+  '.floor-plan__rename-input',
+  ['min-height: var(--floor-plan-touch-target)', 'font-size: var(--floor-plan-input-font-size, 16px)'],
+  'Mobile inline rename must be allowed to expand the compact strip to a full Safari-safe input target'
+);
+
+for (const zoom of [0.3, 0.65, 2]) {
+  const touchTarget = 44 / zoom;
+  const touchGap = 8 / zoom;
+  const visibleHeight = (touchTarget - touchGap - touchGap) * zoom;
+  assert.ok(
+    Math.abs(visibleHeight - 28) < Number.EPSILON * 100,
+    'The compact table-label strip must resolve to 28px in screen space at zoom ' + zoom
+  );
+}
+
 for (const selector of [
   '.floor-plan__ctrl-btn',
   '.floor-plan__history-btn',
@@ -949,5 +1005,77 @@ for (const selector of ['.unassigned-pool__expand-btn', '.unassigned-pool__colla
     `${selector} must expose a 44px mobile touch target`
   );
 }
+
+assertIncludes(floorPlanSource, [
+  "import MobileVenueLabelPopover from './MobileVenueLabelPopover'",
+  '<MobileVenueLabelPopover',
+  'mobileWorkspace && !isVenueSelected',
+  'selectVenueElementFromPointer(event, element.id)',
+  'isVenueEditing && mobileWorkspace ? venueLabelDraft',
+], 'Mobile venue labels must honor selection-first editing and render one screen-space popover with local preview');
+
+assertIncludes(mobileVenueLabelPopoverSource, [
+  "import { createPortal } from 'react-dom'",
+  "import { useDialogFocusScope } from '../hooks/useDialogFocusScope'",
+  "import { resolveAnchoredPopoverLayout } from '../utils/anchoredPopover'",
+  'data-mobile-modal="true"',
+  'role="dialog"',
+  'aria-modal="true"',
+  '修改物件名稱',
+  '物件名稱',
+  '文字大小',
+  'enterKeyHint="done"',
+  'inputMode="numeric"',
+  'maxLength={24}',
+  'event.nativeEvent?.isComposing',
+  'window.visualViewport',
+  "visualViewport?.addEventListener('resize', scheduleMeasure)",
+  "visualViewport?.addEventListener('scroll', scheduleMeasure)",
+  "viewportElement?.addEventListener('scroll', scheduleMeasure)",
+  'ResizeObserver',
+  '取消',
+  '儲存',
+  'createPortal(',
+], 'The mobile venue label editor must be a Safari-aware, accessible portal with explicit draft actions');
+
+assertIncludes(anchoredPopoverUtilsSource, [
+  'export function resolveAnchoredPopoverLayout',
+  "placement = 'above'",
+  "placement = 'below'",
+  'arrowOffset',
+], 'Anchored popover geometry must live in a directly testable pure utility');
+
+assertIncludes(mobileVenueLabelPopoverCss, [
+  'var(--mobile-visual-viewport-height, 100dvh)',
+  'env(safe-area-inset-top)',
+  'max-width: 336px',
+  'min-height: 44px',
+  'font-size: 16px',
+  'gap: var(--space-2)',
+  'overscroll-behavior: contain',
+  'prefers-reduced-motion: reduce',
+], 'The mobile venue label popover must remain viewport-fit, touch-safe, and token based');
+
+const { resolveAnchoredPopoverLayout } = await import(pathToFileURL(file('src/utils/anchoredPopover.js')).href);
+const centeredPopover = resolveAnchoredPopoverLayout({
+  anchorRect: { left: 160, top: 420, right: 230, bottom: 470, width: 70, height: 50 },
+  popoverSize: { width: 336, height: 220 },
+  viewportRect: { left: 0, top: 0, right: 390, bottom: 844, width: 390, height: 844 },
+});
+assert.deepEqual(centeredPopover, { left: 27, top: 188, placement: 'above', arrowOffset: 168 });
+
+const flippedPopover = resolveAnchoredPopoverLayout({
+  anchorRect: { left: 8, top: 20, right: 68, bottom: 70, width: 60, height: 50 },
+  popoverSize: { width: 336, height: 220 },
+  viewportRect: { left: 0, top: 0, right: 390, bottom: 480, width: 390, height: 480 },
+});
+assert.deepEqual(flippedPopover, { left: 12, top: 82, placement: 'below', arrowOffset: 26 });
+
+const keyboardClampedPopover = resolveAnchoredPopoverLayout({
+  anchorRect: { left: 330, top: 510, right: 390, bottom: 560, width: 60, height: 50 },
+  popoverSize: { width: 336, height: 300 },
+  viewportRect: { left: 0, top: 80, right: 390, bottom: 560, width: 390, height: 480 },
+});
+assert.deepEqual(keyboardClampedPopover, { left: 42, top: 198, placement: 'above', arrowOffset: 312 });
 
 console.log('Mobile workspace smoke passed.');

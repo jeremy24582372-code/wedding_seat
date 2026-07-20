@@ -1655,7 +1655,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
   const layoutMode = normalizeLayoutMode(options);
   const autoSpacing = layoutMode === LAYOUT_MODE_ALIGNED_GRID;
   const centerAisleGapMm = normalizeNonNegativeNumber(options.centerAisleGap, CENTER_AISLE_EXTRA_GAP_MM);
-  const tableOverrides = autoSpacing ? normalizeTableOverrides(options.tableOverrides) : {};
+  const tableOverrides = normalizeTableOverrides(options.tableOverrides);
   const tableOverrideSignature = buildTableOverrideSignature(tableOverrides);
 
   const tableGeometry = {

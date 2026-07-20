@@ -6,7 +6,10 @@ const appShellSource = read('src/components/AppShell.jsx');
 const appShellCss = read('src/components/AppShell.css');
 const dashboardSource = read('src/components/DashboardHome.jsx');
 const dashboardCss = read('src/components/DashboardHome.css');
+const donateDialogSource = read('src/components/DonateDialog.jsx');
+const donatePanelSource = read('src/components/DonatePanel.jsx');
 const donateCss = read('src/components/DonatePanel.css');
+const dialogFocusScopeSource = read('src/hooks/useDialogFocusScope.js');
 const onboardingSource = read('src/components/OnboardingOverlay.jsx');
 const onboardingCss = read('src/components/OnboardingOverlay.css');
 const eventManagerSource = read('src/components/EventManager.jsx');
@@ -22,17 +25,21 @@ assertIncludes(appShellSource, [
   'app-shell__storage-summary',
   'app-shell__saved--last',
   'app-shell__saved--backup',
-], 'AppShell must separate compact mobile actions from storage status without changing their callbacks');
+  'useMobileWorkspaceMode',
+  'donateOpen && !isMobileDonate',
+  'donateOpen && isMobileDonate',
+  'returnFocusRef={donateButtonRef}',
+], 'AppShell must separate compact mobile actions and switch Donate at the existing workspace boundary');
 
 assertIncludes(appShellCss, [
-  "@media (width <= 760px)",
+  '@media (width <= 760px)',
   ".app-shell[data-active-tab='overview'] .app-shell__utility-actions",
   ".app-shell[data-active-tab='overview'] .planner-tabs",
   'grid-template-columns: repeat(4, minmax(0, 1fr))',
   'min-height: 44px',
-  'max-height: calc(var(--mobile-visual-viewport-height, 100dvh) - 72px)',
-  'overflow-y: auto',
-], 'Overview AppShell must use the 760px contract, compact actions, touch-sized tabs, and a viewport-bounded Donate popover');
+  '.app-shell__donate-popover',
+  'background: var(--color-bg-card)',
+], 'Overview AppShell must keep compact actions, touch-sized tabs, and an opaque desktop Donate popover');
 
 assertIncludes(dashboardSource, [
   'useMobileWorkspaceMode',
@@ -59,14 +66,27 @@ assertIncludes(dashboardCss, [
   '.dashboard-home__completed-toggle',
 ], 'Mobile overview must implement the accepted data-safety-first order, compact metrics, safe areas, and Safari-safe controls');
 
-assertIncludes(donateCss, [
-  '@media (width <= 760px), (760px < width <= 1024px) and (height <= 500px) and (pointer: coarse)',
-  '.donate-panel__close',
-  '.donate-panel__preset',
+assertIncludes(`${donateDialogSource}\n${donatePanelSource}\n${donateCss}\n${dialogFocusScopeSource}`, [
+  'createPortal',
+  'data-mobile-modal="true"',
+  'aria-modal="true"',
+  'useDialogFocusScope',
+  'returnFocusRef',
+  '<DonatePanel variant="mobile"',
+  "const mobile = variant === 'mobile'",
+  '{!mobile ? (',
+  "html .donate-dialog[data-mobile-modal='true']",
+  '--mobile-visual-viewport-height',
+  '--mobile-visual-viewport-offset-top',
+  '--mobile-visual-viewport-offset-left',
+  'env(safe-area-inset-bottom)',
+  '.donate-panel--mobile .donate-panel__body',
+  '.donate-panel--mobile .donate-panel__actions',
+  'overflow-y: auto',
   'min-width: 44px',
   'min-height: 44px',
-  'position: sticky',
-], 'Donate controls and close affordance must remain reachable in portrait and short landscape Safari');
+  'grid-template-columns: repeat(2, minmax(0, 1fr))',
+], 'Donate must use a focus-scoped opaque full-screen mobile payment surface without rendering the desktop QR flow');
 
 assertIncludes(onboardingSource, [
   'useDialogFocusScope',

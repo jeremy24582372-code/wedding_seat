@@ -35,6 +35,7 @@
     "check:guest-dashboard-mobile": "node scripts/check-guest-dashboard-mobile.mjs",
     "check:group-manager-mobile": "node scripts/check-group-manager-mobile.mjs",
     "check:overview-mobile": "node scripts/check-overview-mobile.mjs",
+    "check:donate-mobile": "node scripts/check-donate-mobile.mjs",
     "check:unassigned-guest-card-drag": "node scripts/check-unassigned-guest-card-drag.mjs",
     "check:canvas-undo-redo": "node scripts/check-canvas-undo-redo.mjs",
     "check:canvas-layer-order": "node scripts/check-canvas-layer-order.mjs",

@@ -701,7 +701,7 @@
   }
 
   .dashboard-home__panel--conflicts {
-    order: 3;
+    order: 7;
   }
 
   .dashboard-home__panel--tasks {
@@ -717,7 +717,7 @@
   }
 
   .dashboard-home__panel--couple {
-    order: 7;
+    order: 3;
   }
 
   .dashboard-home__secondary-toggle {

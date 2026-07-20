@@ -755,6 +755,100 @@ function checkManualPreviewAdjustmentsUseHeaderBoundary() {
   assert.equal(artifact.rasterSize.height, artifact.layoutModel.sourceCanvas.height);
 }
 
+
+function checkTableOverridesPropagateAcrossModesAndFormats() {
+  const state = {
+    guests: [],
+    tables: [
+      table('t1', '1桌'),
+      table('t2', '2桌'),
+    ],
+    tablePositions: {
+      t1: { x: 360, y: 420 },
+      t2: { x: 980, y: 1120 },
+    },
+    unassignedGuestIds: [],
+    partyRows: [],
+    guestGroups: [],
+    seatingRules: {},
+    lockedAssignments: {},
+  };
+  const stateSnapshot = JSON.stringify(state);
+  const date = new Date(2026, 6, 20);
+
+  for (const layoutMode of ['source-position', 'aligned-grid']) {
+    const baseFloorDesign = {
+      layoutMode,
+      minHorizontalTableGapMm: 12,
+      minVerticalTableGapMm: 8,
+    };
+    const baseArtifact = buildFloorDesignSvgExport(state, {
+      date,
+      floorDesign: baseFloorDesign,
+    });
+    const baseTable = baseArtifact.layoutModel.tables.find(item => item.id === 't1');
+    const radius = baseTable.printPosition.seatOrbitRadius ?? baseTable.printPosition.radius;
+    const diameter = radius * 2;
+    const target = {
+      x: Math.min(
+        baseArtifact.layoutModel.contentFrame.x + baseArtifact.layoutModel.contentFrame.width - diameter - 1,
+        baseTable.printPosition.centerX - radius + 5
+      ),
+      y: Math.min(
+        baseArtifact.layoutModel.contentFrame.y + baseArtifact.layoutModel.contentFrame.height - diameter - 1,
+        baseTable.printPosition.centerY - radius + 6
+      ),
+    };
+    const options = {
+      date,
+      floorDesign: {
+        ...baseFloorDesign,
+        tableOverrides: {
+          t1: target,
+        },
+      },
+    };
+    const adjustedArtifact = buildFloorDesignSvgExport(state, options);
+    const pdfHtml = buildWeddingFloorPrintHTML(state, options);
+    const adjustedTable = adjustedArtifact.layoutModel.tables.find(item => item.id === 't1');
+    const adjustedRadius = adjustedTable.printPosition.seatOrbitRadius ?? adjustedTable.printPosition.radius;
+
+    assertAlmostEqual(adjustedTable.printPosition.centerX - adjustedRadius, target.x, layoutMode + ' SVG table X override');
+    assertAlmostEqual(adjustedTable.printPosition.centerY - adjustedRadius, target.y, layoutMode + ' SVG table Y override');
+    assert.match(adjustedArtifact.layoutSignature, /tableOverrides:t1:/);
+    assert.ok(
+      adjustedArtifact.svg.includes('data-layout-signature="' + adjustedArtifact.layoutSignature + '"'),
+      layoutMode + ' SVG must embed the adjusted layout signature'
+    );
+    assert.ok(
+      pdfHtml.includes('data-layout-signature="' + adjustedArtifact.layoutSignature + '"'),
+      layoutMode + ' PDF must embed the same adjusted layout signature used by SVG and PNG'
+    );
+    assert.deepEqual(adjustedArtifact.rasterSize, baseArtifact.rasterSize);
+  }
+
+  const modalSource = readFileSync(
+    new URL('../src/components/FloorDesignExportModal.jsx', import.meta.url),
+    'utf8'
+  );
+  assert.match(
+    modalSource,
+    /renderFloorDesignPngBlob\(preview\.artifact\.svg, \{ size: preview\.artifact\.rasterSize \}\)/,
+    'PNG must rasterize the adjusted preview SVG'
+  );
+  assert.match(
+    modalSource,
+    /createFloorDesignSvgBlob\(preview\.artifact\.svg\)/,
+    'SVG must download the adjusted preview SVG'
+  );
+  assert.match(
+    modalSource,
+    /floorDesignLayoutModel: preview\.artifact\.layoutModel/,
+    'PDF must receive the adjusted preview layout model'
+  );
+  assert.equal(JSON.stringify(state), stateSnapshot, 'Visual table overrides must not mutate AppState');
+}
+
 function checkWarningGeometryParityAndExportGuard() {
   const warningGuests = Array.from({ length: 12 }, (_, index) =>
     guest(`warning-${index}`, `警示賓客${index + 1}`, '其他', `warning-table-${index}`)
@@ -841,6 +935,7 @@ checkCustomCoupleNamesPropagate();
 checkDynamicExportSpacingContract();
 checkVenueElementsAndTableTypesInVisualSvgExport();
 checkManualPreviewAdjustmentsUseHeaderBoundary();
+checkTableOverridesPropagateAcrossModesAndFormats();
 checkWarningGeometryParityAndExportGuard();
 
 console.log('Floor design image export checks passed');

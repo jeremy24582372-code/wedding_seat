@@ -69,6 +69,7 @@ const exportDialogSource = read('src/components/ExportOptionsDialog.jsx');
 const toolbarSource = read('src/components/Toolbar.jsx');
 const gestureSource = read('src/utils/floorDesignPreviewGestures.js');
 const gestureHookSource = read('src/hooks/useFloorDesignPreviewGestures.js');
+const svgBuilderSource = read('src/utils/floorDesignSvgBuilder.js');
 
 // The existing three-format entry contract and the exact mobile workspace boundary stay intact.
 assertIncludes(exportDialogSource, [
@@ -92,7 +93,7 @@ assertIncludes(appSource, [
   'mobileWorkspace={isMobileWorkspace}',
 ], 'App must route all three formats through one modal and pass the 760px workspace mode');
 
-// Compact preview keeps only the two visible steps, the canvas, zoom, and essential status feedback.
+// Compact preview keeps the two visible steps, canvas, zoom, one-line help, and a disclosed reset group.
 assertIncludes(dialogSource, [
   "'(max-height: 500px) and (pointer: coarse)'",
   'mobileWorkspace || shortCoarseLandscape',
@@ -123,12 +124,59 @@ assertExcludes(dialogSource, [
   '每按一次方向鍵移動 1 mm',
   '重設此項位置',
 ], 'Mobile summary, risk/nudge helpers, duplicate headings, and position controls must leave the DOM');
-assert.equal(
-  dialogSource.includes("{!compactFlow && (\n                    <p className=\"floor-export-modal__preview-hint\">")
-    || dialogSource.includes("{!compactFlow && (\r\n                    <p className=\"floor-export-modal__preview-hint\">"),
-  true,
-  'Preview teaching copy must render on desktop only'
-);
+assertIncludes(dialogSource, [
+  'id="floor-export-mobile-preview-help"',
+  'className="floor-export-modal__mobile-preview-hint"',
+  '可拖移：姓名、桌子、物件',
+  'aria-expanded={resetMenuOpen}',
+  'aria-controls="floor-export-mobile-reset-menu"',
+  'id="floor-export-mobile-reset-menu"',
+  'role="group"',
+  '重設姓名',
+  '重設桌子',
+  '重設物件',
+  'className="visually-hidden" role="status" aria-live="polite"',
+], 'Compact preview must expose one-line teaching copy and a disclosed three-category reset surface');
+
+assertIncludes(dialogSource, [
+  'onKeyDownCapture={handleDialogKeyDownCapture}',
+  "event.key !== 'Escape'",
+  'event.preventDefault()',
+  'event.stopPropagation()',
+  'onPointerDownCapture={handleDialogPointerDownCapture}',
+  'resetMenuRef.current?.contains(event.target)',
+  'hidden={!resetMenuOpen}',
+  'disabled={!resetMenuOpen || labelOverrideCount === 0 || isStale || isExporting}',
+  'disabled={!resetMenuOpen || tableOverrideCount === 0 || isStale || isExporting}',
+  'disabled={!resetMenuOpen || venueOverrideCount === 0 || isStale || isExporting}',
+], 'The reset disclosure must close before the modal Escape scope and keep hidden actions out of the tab order');
+
+assertExcludes(dialogSource, [
+  'aria-haspopup="true"',
+], 'The reset disclosure must not claim menu semantics for a controlled group');
+
+const resetHandlerStart = dialogSource.indexOf('const handleResetOverrideCategory = type =>');
+const resetHandlerEnd = dialogSource.indexOf('const changePreviewZoom =', resetHandlerStart);
+assert.ok(resetHandlerStart >= 0 && resetHandlerEnd > resetHandlerStart, 'Reset handler block must remain inspectable');
+const resetHandlerBlock = dialogSource.slice(resetHandlerStart, resetHandlerEnd);
+assertIncludes(resetHandlerBlock, [
+  'if (!preview || isStale || isExporting) return',
+  'cancelPreviewGesture({ restoreZoom: false })',
+  'selectedPreviewIdentity?.type === type',
+  'clearPreviewSelection()',
+  'applyLabelOverrides({})',
+  'applyTableOverrides({})',
+  'applyVenueOverrides({})',
+  'setResetMenuOpen(false)',
+  'resetMenuTriggerRef.current?.focus({ preventScroll: true })',
+], 'Category reset must roll back transient gestures, preserve other categories, close, announce, and return focus');
+
+assertExcludes(dialogSource, [
+  'tableOverrides: settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID',
+  'const storedTableOverrides = draftSettings.layoutMode === LAYOUT_MODE_ALIGNED_GRID',
+  'tableOverrides: preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID',
+  "activeDrag.type === 'table' && preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID",
+], 'No modal data or pointer path may keep the aligned-grid-only table gate');
 
 assertIncludes(dialogSource, [
   "import { useFloorDesignPreviewGestures } from '../hooks/useFloorDesignPreviewGestures'",
@@ -347,13 +395,23 @@ const exactSourceTable = resolveFloorDesignPreviewHit({
   point: { x: 45, y: 50 },
   paperRect: a4PaperRect,
 });
-assert.equal(exactSourceTable.draggable, false, 'Source-position tables may be selected but must stay locked');
-assert.equal(resolveFloorDesignPreviewDragCommit({
+assert.equal(exactSourceTable.draggable, true, 'Source-position tables must be selectable and draggable');
+assert.equal(
+  listFloorDesignPreviewTargets(sourcePositionModel)
+    .filter(target => target.type === 'table')
+    .every(target => target.draggable),
+  true,
+  'Every source-position table target must share the draggable contract'
+);
+const sourceTableCommit = resolveFloorDesignPreviewDragCommit({
   layoutModel: sourcePositionModel,
   selection: exactSourceTable,
   delta: { x: 5, y: 5 },
   requestedContentOffsetY: 5,
-}), null, 'Source-position tables must never produce a persisted override');
+});
+assert.deepEqual(sourceTableCommit?.overridePoint, { x: 40, y: 40 });
+assert.deepEqual(sourceTableCommit?.visiblePoint, { x: 40, y: 45 });
+assert.deepEqual(sourceTableCommit?.appliedDelta, { x: 5, y: 5 });
 
 // The six-pixel threshold is measured in client pixels; the same gesture becomes a drag only after it.
 assert.equal(hasExceededFloorDesignPreviewDragThreshold({ x: 0, y: 0 }, { x: 3, y: 4 }), false);
@@ -606,9 +664,47 @@ assertIncludes(dialogCss, [
   'min-height: 44px',
   'min-width: 44px',
   'gap: var(--space-2)',
+  '.floor-export-modal__mobile-preview-hint',
+  '.floor-export-modal__reset-menu',
+  '.floor-export-modal__reset-panel',
+  'grid-template-columns: repeat(3, minmax(0, 1fr))',
   'env(safe-area-inset-top)',
   'var(--mobile-visual-viewport-height, 100dvh)',
 ], 'Compact preview must use explicit A4 pixels, one two-axis viewport, safe areas, and 44px controls');
+
+const mobileHintRule = extractBlock(dialogCss, '.floor-export-modal--mobile-flow .floor-export-modal__mobile-preview-hint {');
+assertIncludes(mobileHintRule, [
+  'font-size: var(--text-xs)',
+  'line-height: 16px',
+  'white-space: nowrap',
+  'text-overflow: ellipsis',
+], 'Mobile teaching copy must stay a single compact line');
+const resetPanelRule = extractBlock(dialogCss, '.floor-export-modal--mobile-flow .floor-export-modal__reset-panel {');
+assertIncludes(resetPanelRule, [
+  'position: absolute',
+  'z-index: 8',
+  'grid-template-columns: repeat(3, minmax(0, 1fr))',
+  'gap: var(--space-2)',
+  'width: min(320px, 100%)',
+], 'Reset actions must overlay the preview instead of creating another grid row');
+assertIncludes(dialogCss, [
+  '.floor-export-modal__reset-menu {',
+  'position: static',
+  '.floor-export-modal__reset-panel[hidden]',
+  'display: none',
+], 'The closed reset disclosure must be hidden and the open panel must anchor to the full toolbar');
+assertIncludes(dialogCss, [
+  '@supports (-webkit-touch-callout: none)',
+  '.floor-export-modal--mobile-flow .floor-export-modal__paper .wfp-design-couple-name',
+  'transform: translateY(3.5px)',
+], 'Only the Safari mobile inline preview may compensate the couple-name baseline');
+assertIncludes(svgBuilderSource, [
+  '.wfp-design-couple-name {',
+  'dominant-baseline: central',
+], 'The canonical SVG couple-name baseline must remain unchanged');
+assertExcludes(svgBuilderSource, [
+  'translateY(3.5px)',
+], 'Safari compensation must not leak into PDF, PNG, SVG, or desktop artifacts');
 assertExcludes(dialogCss, [
   '.floor-export-modal__mobile-summary',
   '.floor-export-modal__mobile-adjust',

@@ -9,7 +9,7 @@
 - 預覽步驟的 header、步驟列、縮放列與 footer 固定可見；preview stage 取得剩餘高度，modal body 不捲動，放大後的雙向捲動只存在 preview stage。
 - 所有行動控制至少 `44 × 44px`，相鄰控制至少 `8px`，沿用既有 safe-area、Visual Viewport 與設計 token。
 - 手機採 selection-first：按下物件立即選取，同一手勢超過 `6px` 後開始拖移；空白處單指平移，第二指改為以中點為錨點的縮放。桌機保留既有直接拖曳與手動調整面板。
-- 手機 DOM 不渲染持續性的預覽提示、模式／桌距／碰撞摘要、風險卡、物件選單、方向鍵、座標或位置重設；只保留必要的處理、瀏覽器接手、邊界與錯誤狀態。
+- 手機 DOM 不渲染模式／桌距／碰撞摘要、風險卡、物件選單、方向鍵或座標；保留一行「可拖移：姓名、桌子、物件」提示，並以單一「重設」按鈕展開姓名／桌子／物件三個重設動作。
 - 手機 `100%` 是完整 fit，使用 ResizeObserver、頁面比例與明確像素寬高計算；縮放範圍 `100%–250%`，新預覽與「完整」均回到 fit。
 - 高頻手勢只更新 refs 與暫時 DOM transform，`pointerup` 才沿用既有 override 流程重建並持久化一次；取消、stale、切換步驟、開始匯出與卸載時回滾。
 - PDF 在同一次點擊內同步 `window.open()`；PNG 顯示忙碌狀態且鎖定返回／關閉／重複提交；SVG／PNG 只回報已交由瀏覽器處理。
@@ -37,6 +37,20 @@
 - [x] 完成獨立 Reviewer 複核並更新本 Review。
 
 ## Review
+
+### 2026-07-20 兩模式桌子調整與精簡重設（完成）
+
+- [x] @designer：讓 source-position 與 aligned-grid 全面共用 tableOverrides，同步桌機、手機、PDF、PNG、SVG。
+- [x] @designer：桌機拖桌改用共用 stored/visible 座標解析，避免整體 Y 位移重複套用。
+- [x] @mobile-designer：加入單行提示與不佔畫布配置高度的三分類重設 disclosure。
+- [x] @mobile-designer：限定手機 Safari 預覽修正新人名稱基線，不改輸出 artifact。
+- [x] 完成 focused gates、lint、build、760／761 邊界與 Browser 視覺驗證。
+
+- 兩種排列模式的 override、clamp、layout signature、獨立 storage key，以及 PDF／SVG／PNG 共用調整後 artifact 均有 focused gate 覆蓋；AppState 不會被視覺調整回寫。
+- Browser 實測 375×667：提示 16px 單行、工具列約 81px、控制與重設動作皆 44px、無水平溢位；選單預設隱藏，展開不超出預覽，Escape 僅關閉選單並將焦點還給「重設」。
+- Browser 實測 761×900：source-position 模式仍顯示桌子微調與拖曳提示，桌機版未進入 mobile-flow 且無水平溢位；760px 行動邊界由 focused gate 覆蓋。console 無 error／warning。
+- focused gates、lint、原生 config loader production build 與 `git diff --check` 全數通過。完整 `check:qa` 的本次功能與 build 皆通過，只由既有 Phase 10 缺少 `Plan/wedding-seat-local-first-phase8-cloudflare-pages.md` 回報失敗。
+- 獨立 Reviewer 複核最終 diff 後確認無 P0／P1／P2；真實 iPhone Safari 仍是最後 WebKit smoke 邊界。
 
 ### 2026-07-16 直接操作修正（完成）
 

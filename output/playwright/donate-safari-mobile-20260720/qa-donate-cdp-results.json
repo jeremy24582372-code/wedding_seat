@@ -1,0 +1,202 @@
+[
+  {
+    "mode": "mobile",
+    "viewport": {
+      "width": 375,
+      "height": 667,
+      "visualWidth": 375,
+      "visualHeight": 667
+    },
+    "hasDialog": true,
+    "hasPopover": false,
+    "hasQrDom": false,
+    "dialogRect": {
+      "top": 0,
+      "left": 0,
+      "width": 375,
+      "height": 667
+    },
+    "htmlScrollWidth": 375,
+    "bodyOverflowY": "auto",
+    "bodyWebkitScroll": "",
+    "actionsPosition": "static",
+    "panelBackground": "oklch(0.996 0.004 82)",
+    "dialogBackground": "oklch(0.996 0.004 82)",
+    "panelOpaque": true,
+    "dialogOpaque": true,
+    "closeSize": {
+      "width": 54,
+      "height": 44
+    },
+    "ctaSize": {
+      "width": 343,
+      "height": 52
+    },
+    "ctaText": "以 NT$ 66 前往綠界付款",
+    "ctaTarget": "_blank",
+    "ctaRel": "noreferrer",
+    "amountButtonCount": 4,
+    "amountGridTwoColumns": true,
+    "activeAmount": "NT$ 66已選"
+  },
+  {
+    "mode": "mobile",
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "visualWidth": 390,
+      "visualHeight": 844
+    },
+    "hasDialog": true,
+    "hasPopover": false,
+    "hasQrDom": false,
+    "dialogRect": {
+      "top": 0,
+      "left": 0,
+      "width": 390,
+      "height": 844
+    },
+    "htmlScrollWidth": 390,
+    "bodyOverflowY": "auto",
+    "bodyWebkitScroll": "",
+    "actionsPosition": "static",
+    "panelBackground": "oklch(0.996 0.004 82)",
+    "dialogBackground": "oklch(0.996 0.004 82)",
+    "panelOpaque": true,
+    "dialogOpaque": true,
+    "closeSize": {
+      "width": 54,
+      "height": 44
+    },
+    "ctaSize": {
+      "width": 358,
+      "height": 52
+    },
+    "ctaText": "以 NT$ 66 前往綠界付款",
+    "ctaTarget": "_blank",
+    "ctaRel": "noreferrer",
+    "amountButtonCount": 4,
+    "amountGridTwoColumns": true,
+    "activeAmount": "NT$ 66已選"
+  },
+  {
+    "mode": "mobile",
+    "viewport": {
+      "width": 430,
+      "height": 932,
+      "visualWidth": 430,
+      "visualHeight": 932
+    },
+    "hasDialog": true,
+    "hasPopover": false,
+    "hasQrDom": false,
+    "dialogRect": {
+      "top": 0,
+      "left": 0,
+      "width": 430,
+      "height": 932
+    },
+    "htmlScrollWidth": 430,
+    "bodyOverflowY": "auto",
+    "bodyWebkitScroll": "",
+    "actionsPosition": "static",
+    "panelBackground": "oklch(0.996 0.004 82)",
+    "dialogBackground": "oklch(0.996 0.004 82)",
+    "panelOpaque": true,
+    "dialogOpaque": true,
+    "closeSize": {
+      "width": 54,
+      "height": 44
+    },
+    "ctaSize": {
+      "width": 398,
+      "height": 52
+    },
+    "ctaText": "以 NT$ 66 前往綠界付款",
+    "ctaTarget": "_blank",
+    "ctaRel": "noreferrer",
+    "amountButtonCount": 4,
+    "amountGridTwoColumns": true,
+    "activeAmount": "NT$ 66已選"
+  },
+  {
+    "mode": "mobile",
+    "viewport": {
+      "width": 760,
+      "height": 900,
+      "visualWidth": 760,
+      "visualHeight": 900
+    },
+    "hasDialog": true,
+    "hasPopover": false,
+    "hasQrDom": false,
+    "dialogRect": {
+      "top": 0,
+      "left": 0,
+      "width": 760,
+      "height": 900
+    },
+    "htmlScrollWidth": 760,
+    "bodyOverflowY": "auto",
+    "bodyWebkitScroll": "",
+    "actionsPosition": "static",
+    "panelBackground": "oklch(0.996 0.004 82)",
+    "dialogBackground": "oklch(0.996 0.004 82)",
+    "panelOpaque": true,
+    "dialogOpaque": true,
+    "closeSize": {
+      "width": 54,
+      "height": 44
+    },
+    "ctaSize": {
+      "width": 728,
+      "height": 52
+    },
+    "ctaText": "以 NT$ 66 前往綠界付款",
+    "ctaTarget": "_blank",
+    "ctaRel": "noreferrer",
+    "amountButtonCount": 4,
+    "amountGridTwoColumns": true,
+    "activeAmount": "NT$ 66已選"
+  },
+  {
+    "mode": "desktop",
+    "viewport": {
+      "width": 761,
+      "height": 900
+    },
+    "hasPopover": true,
+    "hasDialog": false,
+    "hasQr": true,
+    "popoverBackground": "oklch(0.996 0.004 82)",
+    "popoverOpaque": true,
+    "popoverRect": {
+      "top": 98.5,
+      "left": 126,
+      "width": 400,
+      "height": 626.34375
+    },
+    "htmlScrollWidth": 761,
+    "ctaText": "以 NT$ 168 前往綠界付款"
+  },
+  {
+    "mode": "desktop",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "hasPopover": true,
+    "hasDialog": false,
+    "hasQr": true,
+    "popoverBackground": "oklch(0.996 0.004 82)",
+    "popoverOpaque": true,
+    "popoverRect": {
+      "top": 48.5,
+      "left": 366,
+      "width": 400,
+      "height": 626.34375
+    },
+    "htmlScrollWidth": 1024,
+    "ctaText": "以 NT$ 168 前往綠界付款"
+  }
+]

@@ -792,17 +792,32 @@
 }
 
 .floor-export-modal--mobile-flow .floor-export-modal__preview-toolbar {
-  position: static;
-  display: block;
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
   margin: 0;
+  z-index: 6;
+}
+
+.floor-export-modal--mobile-flow .floor-export-modal__mobile-preview-hint {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .floor-export-modal--mobile-flow .floor-export-modal__zoom-controls {
-  width: 100%;
+  width: min(100%, 324px);
   display: grid;
-  grid-template-columns: 44px minmax(60px, 1fr) 44px minmax(64px, auto);
+  grid-template-columns: 44px minmax(52px, 1fr) 44px minmax(56px, auto) minmax(56px, auto);
   gap: var(--space-2);
-  margin: 0;
+  margin: 0 auto;
   padding: var(--space-2);
   box-shadow: none;
 }
@@ -811,6 +826,42 @@
   width: 100%;
   min-width: 44px;
   height: 44px;
+}
+
+.floor-export-modal--mobile-flow .floor-export-modal__reset-menu {
+  position: static;
+  min-width: 0;
+  height: 44px;
+}
+
+.floor-export-modal--mobile-flow .floor-export-modal__reset-panel {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 8;
+  width: min(320px, 100%);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklch, var(--color-bg-card), white 12%);
+  box-shadow: 0 12px 32px oklch(0% 0 0 / 0.2);
+}
+
+.floor-export-modal--mobile-flow .floor-export-modal__reset-panel[hidden] {
+  display: none;
+}
+
+.floor-export-modal--mobile-flow .floor-export-modal__reset-panel button {
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: var(--space-2);
+  overflow: hidden;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .floor-export-modal--mobile-flow .floor-export-modal__preview-scroll {
@@ -960,11 +1011,18 @@
   }
 
   .floor-export-modal--mobile-flow[data-floor-export-step='preview'] .floor-export-modal__zoom-controls {
-    width: auto;
-    grid-template-columns: 44px 60px 44px 68px;
+    width: min(324px, calc(var(--mobile-visual-viewport-width, 100vw) - var(--space-4)));
+    grid-template-columns: 44px minmax(52px, 1fr) 44px 64px 56px;
   }
 
   .floor-export-modal--mobile-flow[data-floor-export-step='preview'] .floor-export-modal__preview-scroll {
     grid-row: 1;
+  }
+}
+
+
+@supports (-webkit-touch-callout: none) {
+  .floor-export-modal--mobile-flow .floor-export-modal__paper .wfp-design-couple-name {
+    transform: translateY(3.5px);
   }
 }

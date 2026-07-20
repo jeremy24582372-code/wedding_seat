@@ -4,6 +4,7 @@ import {
   defaultTablePosition,
 } from '../src/utils/constants.js';
 import { buildFloorDesignLayoutModel } from '../src/utils/floorDesignLayoutModel.js';
+import { buildFloorDesignTableOverrideStorageKey } from '../src/utils/floorDesignTableOverrides.js';
 
 const DISTANCE_RATIO_TOLERANCE = 0.01;
 
@@ -919,7 +920,7 @@ function checkTableTypesProduceDistinctGeometry() {
   assert.ok(model.layoutSignature.includes('t-long@long@'), 'Layout signature must include table type changes');
 }
 
-function checkAlignedTableOverridesAffectOnlyExportPrintPositions() {
+function checkTableOverridesAffectOnlyExportPrintPositionsInBothModes() {
   const state = {
     guests: [],
     tables: [
@@ -935,54 +936,71 @@ function checkAlignedTableOverridesAffectOnlyExportPrintPositions() {
     unassignedGuestIds: [],
     partyRows: [],
   };
-  const base = buildFloorDesignLayoutModel(state, {
-    layoutMode: 'aligned-grid',
-    minHorizontalTableGapMm: 12,
-    minVerticalTableGapMm: 8,
-  });
-  const baseTable = base.tables.find(table => table.id === 't1');
-  const visibleRadius = baseTable.printPosition.seatOrbitRadius ?? baseTable.printPosition.radius;
-  const baseVisibleBox = {
-    x: baseTable.printPosition.centerX - visibleRadius,
-    y: baseTable.printPosition.centerY - visibleRadius,
-    diameter: visibleRadius * 2,
-  };
-  const target = {
-    x: Math.min(
-      base.contentFrame.x + base.contentFrame.width - baseVisibleBox.diameter - 1,
-      baseVisibleBox.x + 6
-    ),
-    y: Math.min(
-      base.contentFrame.y + base.contentFrame.height - baseVisibleBox.diameter - 1,
-      baseVisibleBox.y + 8
-    ),
-  };
-  const adjusted = buildFloorDesignLayoutModel(state, {
-    layoutMode: 'aligned-grid',
-    minHorizontalTableGapMm: 12,
-    minVerticalTableGapMm: 8,
-    tableOverrides: {
-      t1: target,
-    },
-  });
-  const adjustedTable = adjusted.tables.find(table => table.id === 't1');
+  const stateSnapshot = JSON.stringify(state);
 
-  const adjustedRadius = adjustedTable.printPosition.seatOrbitRadius ?? adjustedTable.printPosition.radius;
-  assert.equal(adjustedTable.printPosition.centerX - adjustedRadius, target.x);
-  assert.equal(adjustedTable.printPosition.centerY - adjustedRadius, target.y);
-  assert.notEqual(adjusted.layoutSignature, base.layoutSignature);
-  assert.match(adjusted.layoutSignature, /tableOverrides:t1:/);
-  assertTableSeatOrbitsInsideContentFrame(adjusted);
+  for (const layoutMode of ['source-position', 'aligned-grid']) {
+    const options = {
+      layoutMode,
+      minHorizontalTableGapMm: 12,
+      minVerticalTableGapMm: 8,
+    };
+    const base = buildFloorDesignLayoutModel(state, options);
+    const baseTable = base.tables.find(table => table.id === 't1');
+    const untouchedBaseTable = base.tables.find(table => table.id === 't2');
+    const visibleRadius = baseTable.printPosition.seatOrbitRadius ?? baseTable.printPosition.radius;
+    const baseVisibleBox = {
+      x: baseTable.printPosition.centerX - visibleRadius,
+      y: baseTable.printPosition.centerY - visibleRadius,
+      diameter: visibleRadius * 2,
+    };
+    const target = {
+      x: Math.min(
+        base.contentFrame.x + base.contentFrame.width - baseVisibleBox.diameter - 1,
+        baseVisibleBox.x + 6
+      ),
+      y: Math.min(
+        base.contentFrame.y + base.contentFrame.height - baseVisibleBox.diameter - 1,
+        baseVisibleBox.y + 8
+      ),
+    };
+    const adjusted = buildFloorDesignLayoutModel(state, {
+      ...options,
+      tableOverrides: {
+        t1: target,
+      },
+    });
+    const adjustedTable = adjusted.tables.find(table => table.id === 't1');
+    const untouchedAdjustedTable = adjusted.tables.find(table => table.id === 't2');
+    const adjustedRadius = adjustedTable.printPosition.seatOrbitRadius ?? adjustedTable.printPosition.radius;
 
-  const sourcePosition = buildFloorDesignLayoutModel(state, {
-    layoutMode: 'source-position',
-    tableOverrides: {
-      t1: target,
-    },
-  });
-  assert.equal(sourcePosition.tableOverrideSignature, 'none');
-  assert.match(sourcePosition.layoutSignature, /tableOverrides:none/);
+    assert.equal(adjustedTable.printPosition.centerX - adjustedRadius, target.x, layoutMode + ' must apply the table X override');
+    assert.equal(adjustedTable.printPosition.centerY - adjustedRadius, target.y, layoutMode + ' must apply the table Y override');
+    assert.deepEqual(untouchedAdjustedTable.sourcePosition, untouchedBaseTable.sourcePosition);
+    assert.deepEqual(untouchedAdjustedTable.printPosition, untouchedBaseTable.printPosition);
+    assert.notEqual(adjusted.layoutSignature, base.layoutSignature);
+    assert.match(adjusted.layoutSignature, /tableOverrides:t1:/);
+    assertTableSeatOrbitsInsideContentFrame(adjusted);
+
+    const clamped = buildFloorDesignLayoutModel(state, {
+      ...options,
+      tableOverrides: {
+        t1: { x: -999, y: -999 },
+      },
+    });
+    assertTableSeatOrbitsInsideContentFrame(clamped);
+  }
+
+  const sourceBase = buildFloorDesignLayoutModel(state, { layoutMode: 'source-position' });
+  const alignedBase = buildFloorDesignLayoutModel(state, { layoutMode: 'aligned-grid' });
+  assert.notEqual(sourceBase.baseLayoutSignature, alignedBase.baseLayoutSignature);
+  assert.notEqual(
+    buildFloorDesignTableOverrideStorageKey(sourceBase.baseLayoutSignature),
+    buildFloorDesignTableOverrideStorageKey(alignedBase.baseLayoutSignature),
+    'Each layout mode must keep an independent table override storage key'
+  );
+  assert.equal(JSON.stringify(state), stateSnapshot, 'Table overrides must not mutate AppState table positions');
 }
+
 function checkManualAdjustmentsCanReachPrintDateBoundary() {
   const state = {
     guests: [makeGuest('g-manual', '上移賓客', '新郎親友', 't1')],
@@ -1052,7 +1070,7 @@ checkAutoSpacingPreservesCanvasTopology();
 checkVenueElementsStayCanvasAnchoredDuringAlignedSpacing();
 checkVenueObjectSizingFontAndEditedTableGeometryExport();
 checkTableTypesProduceDistinctGeometry();
-checkAlignedTableOverridesAffectOnlyExportPrintPositions();
+checkTableOverridesAffectOnlyExportPrintPositionsInBothModes();
 checkManualAdjustmentsCanReachPrintDateBoundary();
 checkEmptyStateDoesNotCrash();
 

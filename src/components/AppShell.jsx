@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import PlannerTabs from './PlannerTabs';
+import DonateDialog from './DonateDialog';
 import DonatePanel from './DonatePanel';
 import { formatCoupleNames } from '../utils/workspaceSettings';
 import { useMobileVisualViewport } from '../hooks/useMobileVisualViewport';
+import { useMobileWorkspaceMode } from '../hooks/useMobileWorkspaceMode';
 import './AppShell.css';
 
 const LEGAL_NOTICES = {
@@ -48,6 +50,7 @@ export default function AppShell({
   const [legalDialog, setLegalDialog] = useState(null);
   const donateButtonRef = useRef(null);
   const donatePopoverRef = useRef(null);
+  const isMobileDonate = useMobileWorkspaceMode();
   useMobileVisualViewport();
   const storageTone = saveFailure
     ? 'error'
@@ -70,6 +73,11 @@ export default function AppShell({
     }
   };
 
+  const handleDonateClose = () => {
+    setDonateOpen(false);
+    donateButtonRef.current?.focus({ preventScroll: true });
+  };
+
   const handleOpenLegalDialog = (dialogName) => {
     setDonateOpen(false);
     setLegalDialog(dialogName);
@@ -86,7 +94,7 @@ export default function AppShell({
   };
 
   useEffect(() => {
-    if (!donateOpen) return undefined;
+    if (!donateOpen || isMobileDonate) return undefined;
 
     const firstFocusable = donatePopoverRef.current?.querySelector(
       '[data-autofocus], button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])'
@@ -116,7 +124,7 @@ export default function AppShell({
       document.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('pointerdown', handlePointerDown);
     };
-  }, [donateOpen]);
+  }, [donateOpen, isMobileDonate]);
 
   return (
     <div
@@ -150,26 +158,24 @@ export default function AppShell({
                 className={`app-shell__donate-button${donateOpen ? ' app-shell__donate-button--open' : ''}`}
                 type="button"
                 aria-haspopup="dialog"
+                aria-label="支持開發者"
                 aria-expanded={donateOpen}
-                aria-controls={donateOpen ? 'app-shell-donate-popover' : undefined}
+                aria-controls={donateOpen ? (isMobileDonate ? 'app-shell-donate-dialog' : 'app-shell-donate-popover') : undefined}
                 onClick={() => setDonateOpen(open => !open)}
               >
                 贊助
               </button>
-              {donateOpen ? (
+              {donateOpen && !isMobileDonate ? (
                 <div
                   ref={donatePopoverRef}
                   id="app-shell-donate-popover"
                   className="app-shell__donate-popover"
                   role="dialog"
                   aria-modal="false"
-                  aria-label="支持開發者"
+                  aria-labelledby="donate-panel-title"
+                  aria-describedby="donate-panel-intro donate-panel-description"
                 >
-                  <DonatePanel onRequestClose={() => {
-                    setDonateOpen(false);
-                    donateButtonRef.current?.focus({ preventScroll: true });
-                  }}
-                  />
+                  <DonatePanel variant="popover" onRequestClose={handleDonateClose} />
                 </div>
               ) : null}
             </div>
@@ -190,6 +196,10 @@ export default function AppShell({
           </div>
         </div>
       </header>
+
+      {donateOpen && isMobileDonate ? (
+        <DonateDialog onClose={handleDonateClose} returnFocusRef={donateButtonRef} />
+      ) : null}
 
       {saveFailure ? (
         <section className="app-shell__save-alert" role="alert" aria-label="本機儲存失敗">

@@ -204,7 +204,6 @@ export default function DashboardHome({
               <span>匯出設計圖</span>
               <small>產出可分享的婚禮桌次圖</small>
             </button>
-
           </div>
         </section>
 
@@ -228,6 +227,7 @@ export default function DashboardHome({
             <p className="dashboard-home__conflict-empty">目前沒有偵測到座位衝突。</p>
           )}
         </section>
+
         <section className="dashboard-home__panel dashboard-home__panel--tasks" aria-label="待辦檢查">
           <div>
             <h2 className="dashboard-home__section-title">待處理項目</h2>

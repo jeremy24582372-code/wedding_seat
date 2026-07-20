@@ -953,6 +953,7 @@
 
 .floor-plan__venue-element:hover .floor-plan__venue-actions,
 .floor-plan__venue-element:focus-within .floor-plan__venue-actions,
+.floor-plan__venue-element--selected .floor-plan__venue-actions,
 .floor-plan__venue-element--shape-editing .floor-plan__venue-actions {
   display: flex;
 }
@@ -1155,6 +1156,10 @@
   transition: all var(--transition-fast);
   min-width: 80px;
   justify-content: center;
+}
+
+.floor-plan__drag-handle-visual {
+  display: contents;
 }
 
 .floor-plan__drag-handle:hover {
@@ -1551,6 +1556,90 @@
 }
 
 @media (width <= 760px) {
+  .floor-plan__drag-handle {
+    align-items: flex-end;
+    gap: 0;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .floor-plan__drag-handle:hover,
+  .floor-plan__table-wrapper--selected > .floor-plan__drag-handle,
+  .floor-plan__table-wrapper--locked > .floor-plan__drag-handle,
+  .floor-plan__table-wrapper--locked > .floor-plan__drag-handle:hover {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    outline: none;
+  }
+
+  .floor-plan__drag-handle-visual {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--floor-plan-touch-gap);
+    box-sizing: border-box;
+    min-width: var(--floor-plan-touch-target);
+    min-height: calc(var(--floor-plan-touch-target) - var(--floor-plan-touch-gap) - var(--floor-plan-touch-gap));
+    padding: 0 var(--floor-plan-touch-gap);
+    border: 1px solid var(--color-border);
+    border-bottom: 0;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    background: var(--color-bg-surface);
+    color: var(--color-text-secondary);
+    font-size: var(--floor-plan-action-font-size, 12px);
+    line-height: 1;
+    transition:
+      background var(--transition-fast),
+      border-color var(--transition-fast),
+      color var(--transition-fast),
+      box-shadow var(--transition-fast);
+  }
+
+  .floor-plan__drag-handle-visual > .floor-plan__drag-icon,
+  .floor-plan__drag-handle-visual > .floor-plan__drag-label {
+    font-size: var(--floor-plan-action-font-size, 12px);
+    line-height: 1;
+  }
+
+  .floor-plan__drag-handle-visual > .floor-plan__drag-icon {
+    min-width: 0;
+  }
+
+  .floor-plan__drag-handle-visual > .floor-plan__drag-label--editable {
+    gap: 0;
+    padding-bottom: 0;
+  }
+
+  .floor-plan__drag-handle-visual .floor-plan__edit-hint {
+    display: none;
+  }
+
+  .floor-plan__drag-handle:hover > .floor-plan__drag-handle-visual {
+    border-color: var(--color-border-accent);
+    background: var(--color-bg-card);
+    color: var(--color-accent);
+    box-shadow: 0 -1px 10px oklch(40% 0.04 75 / 0.08);
+  }
+
+  .floor-plan__table-wrapper--selected > .floor-plan__drag-handle > .floor-plan__drag-handle-visual {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -1px;
+    background: var(--color-accent-dim);
+  }
+
+  .floor-plan__table-wrapper--locked > .floor-plan__drag-handle > .floor-plan__drag-handle-visual {
+    border-color: color-mix(in oklch, var(--color-accent), white 52%);
+    background: color-mix(in oklch, var(--color-bg-card), var(--color-accent-dim) 18%);
+  }
+
+  .floor-plan__table-wrapper--locked > .floor-plan__drag-handle:hover > .floor-plan__drag-handle-visual {
+    color: var(--color-accent);
+    box-shadow: 0 -1px 10px var(--color-accent-glow);
+  }
+
   .floor-plan__layer-panel {
     padding: 6px;
   }

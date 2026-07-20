@@ -1,5 +1,6 @@
 import { useRef, useState, useCallback, useEffect, useMemo } from 'react';
 import TableZone from './TableZone';
+import MobileVenueLabelPopover from './MobileVenueLabelPopover';
 import './FloorPlan.css';
 import {
   DEFAULT_CANVAS_WIDTH,
@@ -128,6 +129,7 @@ export default function FloorPlan({
   const [venueLabelDraft, setVenueLabelDraft] = useState('');
   const [venueLabelFontSizeDraft, setVenueLabelFontSizeDraft] = useState(DEFAULT_VENUE_LABEL_FONT_SIZE);
   const venueLabelInputRef = useRef(null);
+  const [venueLabelAnchorElement, setVenueLabelAnchorElement] = useState(null);
   const [selectedVenueElementIds, setSelectedVenueElementIds] = useState(() => new Set());
   const [editingVenueShapeId, setEditingVenueShapeId] = useState(null);
   const [selectedVenueShapePoint, setSelectedVenueShapePoint] = useState(null);
@@ -962,10 +964,19 @@ export default function FloorPlan({
     selectedItems.forEach(item => item.alignX(item.position.x + offsetX));
   }, [canvasWidth, getSelectedAlignmentItems]);
 
-  const startVenueLabelEdit = useCallback((event, element) => {
+  const startVenueLabelEdit = useCallback((event, element, isVenueSelected) => {
     if (element.locked) return;
     event.stopPropagation();
     event.preventDefault();
+    if (mobileWorkspace && !isVenueSelected) {
+      selectVenueElementFromPointer(event, element.id);
+      return;
+    }
+
+    if (mobileWorkspace) {
+      event.currentTarget.focus({ preventScroll: true });
+    }
+    setVenueLabelAnchorElement(event.currentTarget.closest('[data-venue-element-id]'));
     setEditingVenueShapeId(null);
     setSelectedVenueShapePoint(null);
     venueShapeDragRef.current = null;
@@ -973,7 +984,7 @@ export default function FloorPlan({
     setVenueLabelDraft(element.label ?? '');
     setVenueLabelFontSizeDraft(normalizeVenueLabelFontSize(element.labelFontSize));
     requestAnimationFrame(() => venueLabelInputRef.current?.select());
-  }, []);
+  }, [mobileWorkspace, selectVenueElementFromPointer]);
 
   const commitVenueLabelEdit = useCallback((element) => {
     const trimmed = venueLabelDraft.trim();
@@ -982,12 +993,14 @@ export default function FloorPlan({
       labelFontSize: normalizeVenueLabelFontSize(venueLabelFontSizeDraft),
     });
     setEditingVenueId(null);
+    setVenueLabelAnchorElement(null);
   }, [onUpdateVenueElement, venueLabelDraft, venueLabelFontSizeDraft]);
 
   const cancelVenueLabelEdit = useCallback((element) => {
     setVenueLabelDraft(element.label ?? '');
     setVenueLabelFontSizeDraft(normalizeVenueLabelFontSize(element.labelFontSize));
     setEditingVenueId(null);
+    setVenueLabelAnchorElement(null);
   }, []);
 
   const handleVenueLabelEditorKeyDown = useCallback((event, element) => {
@@ -1468,9 +1481,14 @@ export default function FloorPlan({
             const displayLabelFontSize = isVenueEditing
               ? normalizeVenueLabelFontSize(venueLabelFontSizeDraft, committedLabelFontSize)
               : committedLabelFontSize;
-            const venueLabelText = String(element.label ?? '').trim();
+            const venueLabelText = String(
+              isVenueEditing && mobileWorkspace ? venueLabelDraft : (element.label ?? '')
+            ).trim();
             const isVenueLabelEmpty = venueLabelText.length === 0;
             const venueLabelControlLabel = isVenueLabelEmpty ? '未命名場地物件' : venueLabelText;
+            const venueLabelActionLabel = mobileWorkspace && !isVenueSelected
+              ? '選取 ' + venueLabelControlLabel
+              : '編輯 ' + venueLabelControlLabel + ' 標題';
             const venueCustomShape = element.type === 'custom-shape'
               ? venueShapePreview?.elementId === element.id
                 ? venueShapePreview.shape
@@ -1555,7 +1573,21 @@ export default function FloorPlan({
                   ))}
                 </svg>
               )}
-              {isVenueEditing && (
+              {isVenueEditing && mobileWorkspace && (
+                <MobileVenueLabelPopover
+                  anchorElement={venueLabelAnchorElement}
+                  inputRef={venueLabelInputRef}
+                  name={venueLabelDraft}
+                  fontSize={venueLabelFontSizeDraft}
+                  minFontSize={MIN_VENUE_LABEL_FONT_SIZE}
+                  maxFontSize={MAX_VENUE_LABEL_FONT_SIZE}
+                  onNameChange={setVenueLabelDraft}
+                  onFontSizeChange={value => setVenueLabelFontSizeDraft(normalizeVenueLabelFontSize(value))}
+                  onSave={() => commitVenueLabelEdit(element)}
+                  onCancel={() => cancelVenueLabelEdit(element)}
+                />
+              )}
+              {isVenueEditing && !mobileWorkspace && (
                 <div
                   className="floor-plan__venue-label-editor"
                   onPointerDown={event => event.stopPropagation()}
@@ -1610,9 +1642,11 @@ export default function FloorPlan({
                   ].filter(Boolean).join(' ')}
                   disabled={element.locked}
                   onPointerDown={event => event.stopPropagation()}
-                  onClick={event => startVenueLabelEdit(event, element)}
-                  title={element.locked ? '場地元素已鎖定' : '點擊編輯標題'}
-                  aria-label={element.locked ? `${venueLabelControlLabel} 已鎖定` : `編輯 ${venueLabelControlLabel} 標題`}
+                  onClick={event => startVenueLabelEdit(event, element, isVenueSelected)}
+                  title={element.locked
+                    ? '場地元素已鎖定'
+                    : mobileWorkspace && !isVenueSelected ? '點擊選取物件' : '點擊編輯標題'}
+                  aria-label={element.locked ? `${venueLabelControlLabel} 已鎖定` : venueLabelActionLabel}
                 >
                   {venueLabelText}
                 </button>
@@ -1789,36 +1823,38 @@ export default function FloorPlan({
                   title={tablesLocked ? '桌子位置已鎖定' : '拖曳桌名列移動此桌'}
                   aria-label={tablesLocked ? `${table.label} 位置已鎖定` : `移動 ${table.label}`}
                 >
-                  <span className="floor-plan__drag-icon" style={{ flexShrink: 0 }}>
-                    {tablesLocked ? '已鎖' : '移動'}
-                  </span>
-                  {renamingTableId === table.id ? (
-                    <input
-                      ref={renameInputRef}
-                      className="floor-plan__rename-input"
-                      value={renameDraft}
-                      onChange={e => setRenameDraft(e.target.value)}
-                      onBlur={() => commitRename(table.id)}
-                      onKeyDown={e => handleRenameKeyDown(e, table.id, table)}
-                      onPointerDown={e => e.stopPropagation()}
-                      maxLength={16}
-                      aria-label="重新命名桌次"
-                    />
-                  ) : (
-                    <span
-                      className="floor-plan__drag-label floor-plan__drag-label--editable"
-                      onClick={e => {
-                        // Let modifier-key clicks bubble up to the wrapper's multi-select handler
-                        if (e.shiftKey || e.ctrlKey || e.metaKey) return;
-                        startRename(e, table);
-                      }}
-                      onPointerDown={e => e.stopPropagation()}
-                      title="點擊改名"
-                    >
-                      {table.label}
-                      <span className="floor-plan__edit-hint">改名</span>
+                  <div className="floor-plan__drag-handle-visual">
+                    <span className="floor-plan__drag-icon" style={{ flexShrink: 0 }}>
+                      {tablesLocked ? '已鎖' : '移動'}
                     </span>
-                  )}
+                    {renamingTableId === table.id ? (
+                      <input
+                        ref={renameInputRef}
+                        className="floor-plan__rename-input"
+                        value={renameDraft}
+                        onChange={e => setRenameDraft(e.target.value)}
+                        onBlur={() => commitRename(table.id)}
+                        onKeyDown={e => handleRenameKeyDown(e, table.id, table)}
+                        onPointerDown={e => e.stopPropagation()}
+                        maxLength={16}
+                        aria-label="重新命名桌次"
+                      />
+                    ) : (
+                      <span
+                        className="floor-plan__drag-label floor-plan__drag-label--editable"
+                        onClick={e => {
+                          // Let modifier-key clicks bubble up to the wrapper's multi-select handler
+                          if (e.shiftKey || e.ctrlKey || e.metaKey) return;
+                          startRename(e, table);
+                        }}
+                        onPointerDown={e => e.stopPropagation()}
+                        title="點擊改名"
+                      >
+                        {table.label}
+                        <span className="floor-plan__edit-hint">改名</span>
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {/* Shape-driven table diagram */}

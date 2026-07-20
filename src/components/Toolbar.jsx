@@ -26,6 +26,7 @@ export default function Toolbar({
   mobileExportDialogOpen = false,
   onOpenMobileImportDialog,
   onOpenMobileExportDialog,
+  onCloseMobileSheet,
 }) {
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -45,6 +46,7 @@ export default function Toolbar({
   const handleImportClick = (fn) => {
     fn();
     closeMenus();
+    if (mobileWorkspace) onCloseMobileSheet?.();
   };
 
   const handleImportToggle = () => {
@@ -77,6 +79,7 @@ export default function Toolbar({
   const handleCreateVenueElement = (type) => {
     onCreateVenueElement?.(type);
     closeMenus();
+    if (mobileWorkspace) onCloseMobileSheet?.();
   };
 
   const handleOpenAutoSeat = () => {

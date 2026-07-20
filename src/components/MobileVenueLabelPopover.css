@@ -1,0 +1,289 @@
+.mobile-venue-label-popover {
+  display: none;
+}
+
+@media (width <= 760px) {
+  .mobile-venue-label-popover {
+    position: fixed;
+    top: var(--mobile-visual-viewport-offset-top, 0px);
+    left: var(--mobile-visual-viewport-offset-left, 0px);
+    z-index: var(--z-modal);
+    display: block;
+    width: var(--mobile-visual-viewport-width, 100vw);
+    height: var(--mobile-visual-viewport-height, 100dvh);
+    padding:
+      max(var(--space-3), env(safe-area-inset-top))
+      max(var(--space-3), env(safe-area-inset-right))
+      max(var(--space-3), env(safe-area-inset-bottom))
+      max(var(--space-3), env(safe-area-inset-left));
+    overflow: hidden;
+    background: transparent;
+  }
+
+  .mobile-venue-label-popover__viewport {
+    position: relative;
+    width: 100%;
+    height: 100%;
+  }
+
+  .mobile-venue-label-popover__panel {
+    position: absolute;
+    width: min(336px, calc(100% - var(--space-6)));
+    max-width: 336px;
+    max-height: calc(100% - var(--space-6));
+    color: var(--color-text-primary);
+    filter: drop-shadow(0 16px 30px oklch(30% 0.03 60 / 0.2));
+    opacity: 1;
+    animation: mobile-venue-label-popover-in var(--transition-fast);
+  }
+
+  .mobile-venue-label-popover__panel::after {
+    position: absolute;
+    left: var(--mobile-venue-label-arrow-offset, 50%);
+    z-index: 2;
+    width: 12px;
+    height: 12px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-card);
+    content: "";
+  }
+
+  .mobile-venue-label-popover__panel[data-placement='above']::after {
+    bottom: -6px;
+    border-top: 0;
+    border-left: 0;
+    transform: translateX(-50%) rotate(45deg);
+  }
+
+  .mobile-venue-label-popover__panel[data-placement='below']::after {
+    top: -6px;
+    border-right: 0;
+    border-bottom: 0;
+    transform: translateX(-50%) rotate(45deg);
+  }
+
+  .mobile-venue-label-popover__form {
+    display: grid;
+    gap: var(--space-3);
+    max-height: inherit;
+    padding: var(--space-4);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-bg-card);
+    box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.65);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .mobile-venue-label-popover__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .mobile-venue-label-popover__header > div {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .mobile-venue-label-popover__header span,
+  .mobile-venue-label-popover__field > span,
+  .mobile-venue-label-popover__font-field legend {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-weight: 750;
+    letter-spacing: 0.03em;
+  }
+
+  .mobile-venue-label-popover__header h2 {
+    margin: 0;
+    color: var(--color-text-primary);
+    font-family: var(--font-body);
+    font-size: var(--text-lg);
+    font-weight: 800;
+    line-height: 1.25;
+  }
+
+  .mobile-venue-label-popover__header output {
+    flex: 0 0 auto;
+    min-width: 58px;
+    padding: 6px var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--color-accent-dim);
+    color: var(--color-accent);
+    font-size: var(--text-sm);
+    font-weight: 800;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mobile-venue-label-popover__field {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .mobile-venue-label-popover__field input,
+  .mobile-venue-label-popover__number input {
+    width: 100%;
+    min-height: 44px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-input);
+    color: var(--color-text-primary);
+    font-family: var(--font-body);
+    font-size: 16px;
+    outline: none;
+  }
+
+  .mobile-venue-label-popover__field input {
+    padding: 0 var(--space-3);
+  }
+
+  .mobile-venue-label-popover__field input:focus,
+  .mobile-venue-label-popover__number input:focus {
+    border-color: var(--color-accent);
+    box-shadow: var(--focus-ring);
+  }
+
+  .mobile-venue-label-popover__field small {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    line-height: 1.3;
+  }
+
+  .mobile-venue-label-popover__font-field {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .mobile-venue-label-popover__font-field legend {
+    margin-bottom: 6px;
+  }
+
+  .mobile-venue-label-popover__font-control {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 78px;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .mobile-venue-label-popover__font-control > input[type='range'] {
+    width: 100%;
+    min-height: 44px;
+    accent-color: var(--color-accent);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .mobile-venue-label-popover__number {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    min-height: 44px;
+    border-radius: var(--radius-md);
+    background: var(--color-bg-input);
+  }
+
+  .mobile-venue-label-popover__number input {
+    min-width: 0;
+    padding: 0 2px 0 var(--space-2);
+    border-right: 0;
+    border-radius: var(--radius-md) 0 0 var(--radius-md);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mobile-venue-label-popover__number > span:last-child {
+    padding-right: var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-weight: 700;
+  }
+
+  .mobile-venue-label-popover__actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    padding-top: var(--space-1);
+    background: var(--color-bg-card);
+  }
+
+  .mobile-venue-label-popover__actions button {
+    min-width: 0;
+    min-height: 44px;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    font-family: var(--font-body);
+    font-size: var(--text-base);
+    font-weight: 800;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition:
+      background var(--transition-fast),
+      border-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .mobile-venue-label-popover__cancel {
+    background: var(--color-bg-card);
+    color: var(--color-text-secondary);
+  }
+
+  .mobile-venue-label-popover__save {
+    border-color: var(--color-accent) !important;
+    background: var(--color-accent);
+    color: var(--color-text-inverse);
+  }
+
+  .mobile-venue-label-popover__actions button:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  .mobile-venue-label-popover__sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  @media (hover: hover) {
+    .mobile-venue-label-popover__cancel:hover {
+      border-color: var(--color-border-accent);
+      background: var(--color-bg-card-hover);
+      color: var(--color-text-primary);
+    }
+
+    .mobile-venue-label-popover__save:hover {
+      background: var(--color-accent-light);
+    }
+  }
+
+  @keyframes mobile-venue-label-popover-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+}
+
+@media (width <= 760px) and (prefers-reduced-motion: reduce) {
+  .mobile-venue-label-popover__panel {
+    animation: none;
+  }
+}
+

@@ -159,7 +159,7 @@ export function listFloorDesignPreviewTargets(layoutModel) {
       type: 'table',
       id: String(table.id),
       box,
-      draggable: layoutModel?.layoutMode === 'aligned-grid',
+      draggable: true,
       priority: TARGET_PRIORITY.table,
       sourceIndex: sourceIndex++,
     });
@@ -446,7 +446,7 @@ function resolveKnownTarget(layoutModel, selection) {
       ...selection,
       id: String(selection.id),
       box,
-      draggable: selection.type !== 'table' || layoutModel?.layoutMode === 'aligned-grid',
+      draggable: true,
     };
   }
   return findFloorDesignPreviewTarget(layoutModel, selection?.type, selection?.id);
