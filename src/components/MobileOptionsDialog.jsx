@@ -75,6 +75,7 @@ export default function MobileOptionsDialog({ id, title, description, groups, on
             </section>
           ))}
         </div>
+        <div data-onboarding-coach-host />
       </div>
     </div>
   );

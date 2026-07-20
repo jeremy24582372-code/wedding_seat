@@ -15,6 +15,7 @@ const nodeGates = [
   ['Guest dashboard mobile', 'scripts/check-guest-dashboard-mobile.mjs'],
   ['Group manager mobile', 'scripts/check-group-manager-mobile.mjs'],
   ['Overview Safari mobile', 'scripts/check-overview-mobile.mjs'],
+  ['Onboarding Safari mobile', 'scripts/check-onboarding-mobile.mjs'],
   ['Donate Safari mobile', 'scripts/check-donate-mobile.mjs'],
   ['Phase 6 conflicts', 'scripts/check-phase6-conflicts.mjs'],
   ['Phase 8 Cloudflare Pages', 'scripts/check-phase8-cloudflare-pages.mjs'],

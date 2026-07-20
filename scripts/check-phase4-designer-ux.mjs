@@ -540,7 +540,7 @@ assertIncludes(`${appShellSource}\n${donateDialogSource}`, [
 assertIncludes(appShellSource, [
   'isOnboardingActive',
   '新手引導',
-  '跳過新手引導',
+  '結束引導',
   '尚未備份',
 ], 'AppShell must expose the onboarding control beside Donate and the compact backup status');
 assertIncludes(dashboardHomeSource, [

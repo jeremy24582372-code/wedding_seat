@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   buildFloorDesignSvgExport,
   createFloorDesignSvgBlob,
@@ -39,6 +39,7 @@ import {
 import './FloorDesignExportModal.css';
 import { useDialogFocusScope } from '../hooks/useDialogFocusScope';
 import { useFloorDesignPreviewGestures } from '../hooks/useFloorDesignPreviewGestures';
+import { claimOnboardingIntent, createOnboardingResult } from '../utils/onboardingCoordinator';
 
 const EXPORT_MODE = {
   pdf: {
@@ -63,10 +64,10 @@ const LAYOUT_MODE_ALIGNED_GRID = 'aligned-grid';
 const PREVIEW_ZOOM_MIN = 0.75;
 const PREVIEW_ZOOM_MAX = 2.5;
 const PREVIEW_ZOOM_STEP = 0.25;
-const SHORT_COARSE_LANDSCAPE_QUERY = '(max-height: 500px) and (pointer: coarse)';
+const SHORT_COARSE_LANDSCAPE_QUERY = '(min-width: 761px) and (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse)';
 const DOWNLOAD_URL_REVOKE_DELAY_MS = 60_000;
 
-export default function FloorDesignExportModal({
+const FloorDesignExportModal = forwardRef(function FloorDesignExportModal({
   state,
   mode = 'pdf',
   settings = DEFAULT_FLOOR_DESIGN_EXPORT_SETTINGS,
@@ -76,7 +77,8 @@ export default function FloorDesignExportModal({
   mobileWorkspace = false,
   onSettingsChange = () => { },
   onClose,
-}) {
+  onOnboardingResult,
+}, ref) {
   const dialogRef = useRef(null);
   const closeButtonRef = useRef(null);
   const settingsStepButtonRef = useRef(null);
@@ -89,6 +91,7 @@ export default function FloorDesignExportModal({
   const resetMenuRef = useRef(null);
   const resetMenuTriggerRef = useRef(null);
   const boundaryFeedbackTimerRef = useRef(null);
+  const handledOnboardingCommandsRef = useRef(new Set());
   const [draftSettings, setDraftSettings] = useState(() => normalizeFloorDesignExportSettings(settings));
   const [preview, setPreview] = useState(null);
   const [labelOverrides, setLabelOverrides] = useState({});
@@ -402,26 +405,29 @@ export default function FloorDesignExportModal({
       setLabelOverrides(storedLabelOverrides);
       setVenueOverrides(storedVenueOverrides);
       setTableOverrides(storedTableOverrides);
-      setPreview({
+      const nextPreview = {
         artifact,
         date,
         settings: { ...draftSettings },
         storageKeys,
-      });
+      };
+      setPreview(nextPreview);
       setPreviewZoom(1);
       goToMobileStep('preview', { allowPendingPreview: true });
+      return { status: 'success', preview: nextPreview };
     } catch (err) {
       console.error('[FloorDesignExportModal] preview failed:', err);
       setExportError('桌次圖預覽產生失敗，請重試。');
+      return { status: 'error', error: err };
     }
   };
 
   const handleSettingsContinue = () => {
     if (!preview || isStale) {
-      handleGeneratePreview();
-      return;
+      return handleGeneratePreview();
     }
     goToMobileStep('preview');
+    return { status: 'success', preview };
   };
 
   const handleSettingChange = (setting, value) => {
@@ -466,16 +472,18 @@ export default function FloorDesignExportModal({
         triggerBlobDownload(blob, preview.artifact.fileNames.svg);
       }
       setExportFeedback('檔案已交由瀏覽器處理，請至下載項目確認。');
+      return { status: 'success' };
     } catch (err) {
       console.error('[FloorDesignExportModal] export failed:', err);
       setExportError(`${exportConfig.actionLabel}失敗，請重試。`);
+      return { status: 'error', error: err };
     } finally {
       setIsExporting(false);
     }
   };
 
   const handleExport = () => {
-    if (!canExport) return;
+    if (!canExport) return { status: 'error', error: new Error('預覽尚未完成') };
 
     setResetMenuOpen(false);
     cancelPreviewGesture({ restoreZoom: false });
@@ -508,7 +516,7 @@ export default function FloorDesignExportModal({
       return;
     }
 
-    void handleDownloadExport();
+    return handleDownloadExport();
   };
 
   const handleReturnToAdjust = () => {
@@ -722,6 +730,74 @@ export default function FloorDesignExportModal({
     '--floor-preview-zoom': previewZoom,
   };
 
+  useImperativeHandle(ref, () => ({
+    handleOnboardingIntent(intent) {
+      if (!claimOnboardingIntent(intent, handledOnboardingCommandsRef.current)) return null;
+      const report = (status, error) => {
+        const result = createOnboardingResult(intent, status, {
+          ...(error ? { error: error.message ?? String(error) } : {}),
+        });
+        onOnboardingResult?.(result);
+        return result;
+      };
+
+      if (intent.kind === 'cancel') {
+        setResetMenuOpen(false);
+        onClose?.();
+        return report('cancelled');
+      }
+
+      if (intent.kind === 'reverse') {
+        if (intent.stepId === 'floor-preview-generate') {
+          onClose?.();
+        } else if (intent.stepId === 'floor-preview-download') {
+          goToMobileStep('settings');
+        } else if (intent.stepId === 'floor-preview-close') {
+          goToMobileStep('preview');
+        }
+        return report('success');
+      }
+
+      if (intent.stepId === 'floor-preview-generate') {
+        if (intent.kind === 'prepare') {
+          goToMobileStep('settings');
+          return report('ready');
+        }
+        const outcome = handleSettingsContinue();
+        void Promise.resolve(outcome).then(value => {
+          report(value?.status === 'success' ? 'success' : 'error', value?.error);
+        });
+        return null;
+      }
+
+      if (intent.stepId === 'floor-preview-download') {
+        if (intent.kind === 'prepare') {
+          if (preview && !isStale) goToMobileStep('preview');
+          return report(
+            preview && !isStale ? 'ready' : 'error',
+            preview && !isStale ? null : new Error('請先完成預覽')
+          );
+        }
+        const outcome = handleExport();
+        void Promise.resolve(outcome).then(value => {
+          report(value?.status === 'success' ? 'success' : 'error', value?.error);
+        });
+        return null;
+      }
+
+      if (intent.stepId === 'floor-preview-close') {
+        if (intent.kind === 'prepare') {
+          if (compactFlow) goToMobileStep('preview');
+          return report('ready');
+        }
+        handleRequestClose();
+        return report('success');
+      }
+
+      return report('error', new Error('不支援的桌次圖引導操作'));
+    },
+  }));
+
   return (
     <div
       className={`floor-export-modal${compactFlow ? ' floor-export-modal--mobile-flow' : ''}`}
@@ -861,7 +937,7 @@ export default function FloorDesignExportModal({
                 </label>
 
                 <label className="floor-export-modal__field" htmlFor="floor-preview-center-aisle-gap">
-                  <span>中間特別間隔</span>
+                  <span>中間特別間隔(增加走道區域)</span>
                   <strong>{draftSettings.centerAisleGap} mm</strong>
                   <input
                     id="floor-preview-center-aisle-gap"
@@ -894,7 +970,7 @@ export default function FloorDesignExportModal({
             </label>
 
             <label className="floor-export-modal__field" htmlFor="floor-preview-content-offset-y">
-              <span>桌子垂直偏移</span>
+              <span>桌子垂直偏移(整體往下移動)</span>
               <strong>{draftSettings.contentOffsetY} mm</strong>
               <input
                 id="floor-preview-content-offset-y"
@@ -926,15 +1002,16 @@ export default function FloorDesignExportModal({
               </p>
             )}
 
-            <button
-              className="btn btn-secondary"
-              type="button"
-              onClick={handleGeneratePreview}
-              data-tour="floor-preview-generate"
-              hidden={compactFlow}
-            >
-              產生預覽
-            </button>
+            {!compactFlow ? (
+              <button
+                className="btn btn-secondary"
+                type="button"
+                onClick={handleGeneratePreview}
+                data-tour="floor-preview-generate"
+              >
+                產生預覽
+              </button>
+            ) : null}
 
             {!compactFlow && preview && (
               <div className="floor-export-modal__manual-adjust" aria-label="版面位置微調">
@@ -1021,12 +1098,12 @@ export default function FloorDesignExportModal({
                   <strong>{preview.settings.showTableOccupancy ? '顯示' : '隱藏'}</strong>
                 </span>
                 <span>
-                  <small>桌子垂直偏移</small>
+                  <small>桌子垂直偏移(整體往下移動)</small>
                   <strong>{model?.effectiveContentOffsetY ?? preview.settings.contentOffsetY} mm</strong>
                 </span>
                 {preview.settings.layoutMode === LAYOUT_MODE_ALIGNED_GRID && (
                   <span>
-                    <small>中間特別間隔</small>
+                    <small>中間特別間隔(增加走道區域)</small>
                     <strong>{preview.settings.centerAisleGap} mm</strong>
                   </span>
                 )}
@@ -1255,10 +1332,13 @@ export default function FloorDesignExportModal({
             </>
           )}
         </footer>
+        <div data-onboarding-coach-host />
       </div>
     </div>
   );
-}
+});
+
+export default FloorDesignExportModal;
 
 function getManualAdjustmentFrame(layoutModel) {
   return layoutModel?.manualAdjustmentFrame ?? layoutModel?.contentFrame;

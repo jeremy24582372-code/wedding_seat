@@ -58,12 +58,12 @@ export function useExport(state, options = {}) {
   }, [state]);
 
   const exportPortableSnapshot = useCallback(async () => {
-    if (!state) return;
+    if (!state) return { status: 'error', error: new Error('目前沒有可匯出的活動資料') };
 
     const exportChoice = typeof requestConfirm === 'function'
       ? await requestConfirm(buildPortableSnapshotExportConfirmConfig())
       : 'secondary';
-    if (!exportChoice) return;
+    if (!exportChoice) return { status: 'cancelled' };
 
     try {
       const snapshot = buildPortableSnapshot(state, workspaceSettings, undefined, { activity: currentEvent });
@@ -71,16 +71,18 @@ export function useExport(state, options = {}) {
         downloadPortableSnapshot(snapshot);
         onPortableSnapshotExported?.(snapshot.exportedAt);
         toast?.success?.('完整快照已匯出');
-        return;
+        return { status: 'success', exportedAt: snapshot.exportedAt, encrypted: false };
       }
 
       const exported = await downloadEncryptedPortableSnapshot(snapshot, toast);
-      if (!exported) return;
+      if (!exported) return { status: 'cancelled' };
       onPortableSnapshotExported?.(snapshot.exportedAt);
       toast?.success?.('加密完整快照已匯出');
+      return { status: 'success', exportedAt: snapshot.exportedAt, encrypted: true };
     } catch (error) {
       console.error('[useExport] Portable snapshot export failed:', error);
       toast?.error?.(error.message ?? '完整快照匯出失敗');
+      return { status: 'error', error };
     }
   }, [currentEvent, onPortableSnapshotExported, requestConfirm, state, toast, workspaceSettings]);
 
@@ -294,5 +296,3 @@ function triggerDownload(url, filename) {
   a.click();
   document.body.removeChild(a);
 }
-
-

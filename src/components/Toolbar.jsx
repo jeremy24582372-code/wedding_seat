@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import './Toolbar.css';
 import { VENUE_ELEMENT_TYPES } from '../utils/constants';
+import { claimOnboardingIntent, createOnboardingResult } from '../utils/onboardingCoordinator';
 
-export default function Toolbar({
+const Toolbar = forwardRef(function Toolbar({
   onImport,
   onUseExample,
   onAddTable,
@@ -27,10 +28,12 @@ export default function Toolbar({
   onOpenMobileImportDialog,
   onOpenMobileExportDialog,
   onCloseMobileSheet,
-}) {
+  onOnboardingResult,
+}, ref) {
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [objectOpen, setObjectOpen] = useState(false);
+  const handledOnboardingCommandsRef = useRef(new Set());
 
   const closeMenus = () => {
     setImportOpen(false);
@@ -60,7 +63,7 @@ export default function Toolbar({
     setImportOpen(value => !value);
   };
 
-  const handleExportToggle = () => {
+  const openExport = () => {
     setImportOpen(false);
     setObjectOpen(false);
     if (mobileWorkspace) {
@@ -68,12 +71,20 @@ export default function Toolbar({
       onOpenMobileExportDialog?.();
       return;
     }
-    setExportOpen(value => !value);
+    setExportOpen(true);
+  };
+
+  const handleExportToggle = () => {
+    if (mobileWorkspace || !exportOpen) {
+      openExport();
+      return;
+    }
+    setExportOpen(false);
   };
 
   const handleUseExample = () => {
     closeMenus();
-    onUseExample?.();
+    return onUseExample?.();
   };
 
   const handleCreateVenueElement = (type) => {
@@ -99,6 +110,36 @@ export default function Toolbar({
   };
 
   const addTableTooltip = addTableDisabled ? addTableDisabledReason : undefined;
+
+  useImperativeHandle(ref, () => ({
+    closeMenus,
+    openExport,
+    handleOnboardingIntent(intent) {
+      if (!claimOnboardingIntent(intent, handledOnboardingCommandsRef.current)) return null;
+      const report = (status, error) => {
+        const result = createOnboardingResult(intent, status, {
+          ...(error ? { error: error.message ?? String(error) } : {}),
+        });
+        onOnboardingResult?.(result);
+        return result;
+      };
+
+      if (intent.kind === 'cancel' || intent.kind === 'reverse' || intent.kind === 'prepare') {
+        closeMenus();
+        return report(intent.kind === 'prepare' ? 'ready' : 'success');
+      }
+
+      if (
+        intent.kind === 'execute'
+        && (intent.stepId === 'export-menu-png' || intent.stepId === 'export-menu-backup')
+      ) {
+        openExport();
+        return report('success');
+      }
+
+      return report('error', new Error('不支援的匯出引導操作'));
+    },
+  }));
 
   return (
     <header className="toolbar" aria-label="座位圖操作列">
@@ -247,7 +288,9 @@ export default function Toolbar({
       </div>
     </header>
   );
-}
+});
+
+export default Toolbar;
 
 function ToolbarGroup({ label, children }) {
   return (

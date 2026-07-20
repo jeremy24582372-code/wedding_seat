@@ -95,7 +95,7 @@ assertIncludes(appSource, [
 
 // Compact preview keeps the two visible steps, canvas, zoom, one-line help, and a disclosed reset group.
 assertIncludes(dialogSource, [
-  "'(max-height: 500px) and (pointer: coarse)'",
+  "'(min-width: 761px) and (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse)'",
   'mobileWorkspace || shortCoarseLandscape',
   '設定匯出版面',
   '預覽與匯出',

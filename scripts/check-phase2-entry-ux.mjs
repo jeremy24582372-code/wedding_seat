@@ -29,7 +29,10 @@ const onboardingSource = read('src/components/OnboardingOverlay.jsx');
 const onboardingCss = read('src/components/OnboardingOverlay.css');
 const dashboardCss = read('src/components/DashboardHome.css');
 
-const stepIds = [...onboardingSource.matchAll(/id: '([^']+)'/g)].map(match => match[1]);
+const stepsStart = onboardingSource.indexOf('const TOUR_STEPS = [');
+const stepsEnd = onboardingSource.indexOf('\n];', stepsStart);
+const stepsSource = onboardingSource.slice(stepsStart, stepsEnd);
+const stepIds = [...stepsSource.matchAll(/^\s+id: '([^']+)'/gm)].map(match => match[1]);
 assert.deepEqual(stepIds, [
   'newlywed-setting',
   'activity-management',
@@ -53,16 +56,17 @@ assertIncludes(onboardingSource, [
   '先設定新人名稱',
   '新郎名稱',
   '新娘名稱',
-  '跳過新手引導',
-  '下一步',
+  '結束引導',
   'getBoundingClientRect',
   'scrollIntoView',
   'ResizeObserver',
-  "MEASURE_EVENTS = ['resize', 'scroll']",
-  'TARGET_MISSING_SKIP_MS',
-  'findTourElement',
-  'closest?.(`[data-tour="${activeStep.target}"]`)',
-], 'OnboardingOverlay must implement first-step required form, localStorage key, spotlight measurement, and safe missing-target handling');
+  'MutationObserver',
+  'TARGET_READY_TIMEOUT_MS = 5_000',
+  'resolveVisibleTourElement',
+  'querySelectorAll',
+  '這個步驟目前無法顯示',
+  '>重試</button>',
+], 'OnboardingOverlay must implement the required first-step form, visible target resolver, and explicit retry recovery');
 
 assert.equal(
   /Wedding Seating 本機版|開啟空白活動|onImportBackup|onboarding-overlay__entry-actions|onboarding-overlay__entry-btn/.test(onboardingSource),
@@ -81,8 +85,9 @@ assertIncludes(onboardingCss, [
   '.onboarding-overlay__dialog-backdrop',
   '.onboarding-overlay__spotlight',
   '.onboarding-overlay__tour-card',
-  '.onboarding-overlay__step-mark',
-], 'Onboarding CSS must style the first-step dialog, modal backdrop, highlight-only spotlight frame, floating card, and step marker');
+  '.onboarding-overlay__chapter',
+  '.onboarding-overlay__progress',
+], 'Onboarding CSS must style the first-step sheet, highlight-only spotlight, chapter header, and linear progress');
 assertExcludes(`${onboardingSource}\n${onboardingCss}`, [
   'maskStyles(',
   '.onboarding-overlay__mask',
@@ -95,24 +100,30 @@ assertIncludes(appSource, [
   'finishOnboarding',
   'startOnboarding',
   'skipConfirm',
-  'onGoToTab={setActiveTab}',
+  'prepareOnboardingStep',
+  'executeOnboardingStep',
+  'reverseOnboardingStep',
+  'reportOnboardingResult',
+  'onPrepareStep={prepareOnboardingStep}',
   'onFinish={finishOnboarding}',
-], 'App must wire manual/automatic onboarding state, completion persistence, and no-confirm example import while touring');
+], 'App must wire manual/automatic onboarding state through its single intent coordinator');
 
 assertIncludes(appShellSource, [
   'isOnboardingActive',
   'onStartOnboarding',
   'onSkipOnboarding',
   '新手引導',
-  '跳過新手引導',
+  '結束引導',
+  'event.currentTarget',
   '尚未備份',
   '上次備份',
-], 'AppShell must expose the tour button beside Donate and the compact backup status');
+], 'AppShell must expose permanent tour exit, focus restoration trigger, and compact backup status');
 
 assertIncludes(`${eventManagerSource}\n${plannerTabsSource}\n${toolbarSource}\n${floorModalSource}\n${dashboardSource}`, [
   'data-tour="activity-management"',
   'data-tour="activity-management-create"',
-  'data-tour="activity-management-dialog"',
+  'data-tour="activity-management-dialog-name"',
+  'data-tour-action="activity-management-dialog-submit"',
   'data-tour="activity-management-dialog-submit"',
   'data-tour="main-menu"',
   "data-tour={tab.id === 'seating' ? 'seat-map' : undefined}",

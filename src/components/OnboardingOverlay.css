@@ -1,111 +1,281 @@
 .onboarding-overlay {
   position: fixed;
-  inset: 0;
   z-index: var(--z-tour-overlay);
+  top: var(--onboarding-viewport-top, 0px);
+  left: var(--onboarding-viewport-left, 0px);
+  width: var(--onboarding-viewport-width, 100vw);
+  height: var(--onboarding-viewport-height, 100dvh);
+  overflow: visible;
   pointer-events: none;
   font: inherit;
 }
 
 .onboarding-overlay--dialog {
-  display: grid;
-  place-items: center;
-  padding: var(--space-6);
   pointer-events: auto;
 }
 
-.onboarding-overlay__dialog-backdrop {
-  position: fixed;
-  background: oklch(18% 0.012 82 / 0.58);
-  backdrop-filter: blur(3px);
+.onboarding-overlay__dialog-surface {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding:
+    max(16px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  overflow: hidden;
 }
 
 .onboarding-overlay__dialog-backdrop {
+  position: absolute;
   inset: 0;
+  background: transparent;
 }
 
 .onboarding-overlay__dialog-card,
 .onboarding-overlay__tour-card {
-  position: relative;
-  display: grid;
-  gap: var(--space-4);
+  box-sizing: border-box;
+  min-width: 0;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: var(--color-bg-surface);
-  box-shadow: var(--shadow-card-hover), 0 26px 70px oklch(24% 0.02 82 / 0.34);
-  /* GSAP animates opacity, transform, scale */
-  will-change: transform, opacity;
+  background: var(--color-bg-card);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-card-hover), 0 22px 54px oklch(30% 0.025 70 / 0.22);
+  animation: onboarding-coach-enter 180ms ease-out both;
 }
 
 .onboarding-overlay__dialog-card {
-  width: min(620px, calc(100vw - 48px));
-  padding: var(--space-8);
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(620px, 100%);
+  max-height: min(720px, 100%);
+  overflow: hidden;
 }
 
 .onboarding-overlay__tour-card {
-  position: fixed;
+  position: absolute;
   z-index: var(--z-tour-card);
-  padding: var(--space-6);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-width: 560px;
+  max-height: min(var(--onboarding-coach-max-height, 360px), calc(100% - 32px));
+  overflow: hidden;
   pointer-events: auto;
 }
 
-.onboarding-overlay__copy {
-  display: grid;
-  gap: var(--space-3);
+.onboarding-overlay__tour-card--docked {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  max-width: none;
+  max-height: var(--onboarding-coach-max-height, 360px);
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  border-radius: 0;
+  box-shadow: 0 -10px 28px oklch(30% 0.025 70 / 0.15);
 }
 
-.onboarding-overlay__step-mark {
-  display: inline-flex;
-  width: max-content;
+.onboarding-overlay__header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid color-mix(in oklch, var(--color-border), transparent 34%);
+  background: var(--color-bg-card);
+}
+
+.onboarding-overlay__progress-copy {
+  display: flex;
+  min-width: 0;
   align-items: center;
-  justify-content: center;
-  min-height: 30px;
-  padding: 0 var(--space-3);
-  border: 1px solid color-mix(in oklch, var(--color-accent), transparent 75%);
-  border-radius: var(--radius-sm);
-  background: var(--color-accent-dim);
+  gap: 10px;
+}
+
+.onboarding-overlay__chapter {
+  min-width: 0;
+  overflow: hidden;
   color: var(--color-accent);
   font-size: var(--text-xs);
   font-weight: 800;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.onboarding-overlay__count {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
-  line-height: 1;
+  font-weight: 700;
+}
+
+.onboarding-overlay__exit {
+  min-width: 88px;
+  min-height: 44px;
+  margin: -8px -6px -4px 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.onboarding-overlay__exit:hover {
+  background: var(--color-bg-card-hover);
+  color: var(--color-text-primary);
+}
+
+.onboarding-overlay__exit:focus-visible,
+.onboarding-overlay__title:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.onboarding-overlay__progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 4px;
+  border: 0;
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  background: var(--color-bg-card-hover);
+  accent-color: var(--color-accent);
+}
+
+.onboarding-overlay__progress::-webkit-progress-bar {
+  border-radius: inherit;
+  background: var(--color-bg-card-hover);
+}
+
+.onboarding-overlay__progress::-webkit-progress-value {
+  border-radius: inherit;
+  background: var(--color-accent);
+}
+
+.onboarding-overlay__scroll-body {
+  min-width: 0;
+  min-height: 0;
+  padding: 14px 16px 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-bottom: calc(var(--onboarding-coach-height, 0px) + 12px);
+  -webkit-overflow-scrolling: touch;
 }
 
 .onboarding-overlay__title {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: var(--text-3xl);
+  font-size: clamp(1.15rem, 3vw, 1.45rem);
   font-weight: 800;
-  line-height: 1.2;
-  letter-spacing: -0.015em;
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+  overflow-wrap: anywhere;
 }
 
 .onboarding-overlay__body {
-  margin: 0;
+  margin: 7px 0 0;
   color: var(--color-text-secondary);
-  font-size: var(--text-base);
-  line-height: 1.7;
+  font-size: var(--text-sm);
+  line-height: 1.58;
+  overflow-wrap: anywhere;
+}
+
+.onboarding-overlay__status,
+.onboarding-overlay__error,
+.onboarding-overlay__missing {
+  margin: 10px 0 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.onboarding-overlay__status {
+  color: var(--color-text-muted);
+}
+
+.onboarding-overlay__error {
+  color: var(--color-danger);
+  font-weight: 700;
+}
+
+.onboarding-overlay__missing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-card-hover);
+  color: var(--color-text-secondary);
+}
+
+.onboarding-overlay__missing p {
+  margin: 0;
+}
+
+.onboarding-overlay__missing .btn {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
+.onboarding-overlay__tour-actions,
+.onboarding-overlay__dialog-actions {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px max(12px, env(safe-area-inset-bottom));
+  border-top: 1px solid color-mix(in oklch, var(--color-border), transparent 34%);
+  background: var(--color-bg-card);
+}
+
+.onboarding-overlay__dialog-actions {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.onboarding-overlay__dialog-actions .btn,
+.onboarding-overlay__tour-actions .btn {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  justify-content: center;
+  touch-action: manipulation;
 }
 
 .onboarding-overlay__form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-5);
-  padding-top: var(--space-4);
+  gap: 14px;
+  margin-top: 18px;
 }
 
 .onboarding-overlay__field {
-  display: grid;
-  gap: var(--space-2);
   position: relative;
+  display: grid;
+  min-width: 0;
+  gap: 7px;
 }
 
 .onboarding-overlay__field span {
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
   font-weight: 700;
-  letter-spacing: 0.02em;
-  padding-left: 2px;
-  transition: color var(--transition-fast);
 }
 
 .onboarding-overlay__field:focus-within span {
@@ -113,158 +283,248 @@
 }
 
 .onboarding-overlay__field input {
+  box-sizing: border-box;
   width: 100%;
   min-height: 48px;
+  padding: 0 14px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-bg-card);
   color: var(--color-text-primary);
-  padding: 0 var(--space-4);
   font: inherit;
-  font-size: var(--text-base);
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast), transform var(--transition-fast);
-}
-
-.onboarding-overlay__field input:hover {
-  border-color: color-mix(in oklch, var(--color-border), var(--color-accent) 40%);
-  background: var(--color-bg-surface);
+  font-size: 16px;
+  touch-action: manipulation;
 }
 
 .onboarding-overlay__field input:focus {
   border-color: var(--color-accent);
-  box-shadow: var(--focus-ring), 0 4px 16px var(--color-accent-glow);
   outline: none;
-  background: var(--color-bg-surface);
-  transform: translateY(-1px);
+  box-shadow: var(--focus-ring);
 }
-
-.onboarding-overlay__dialog-actions {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding-top: var(--space-6);
-  margin-top: var(--space-2);
-  border-top: 1px solid color-mix(in oklch, var(--color-border), transparent 40%);
-}
-
-.onboarding-overlay__dialog-actions .btn,
-.onboarding-overlay__tour-actions .btn {
-  min-width: 128px;
-  justify-content: center;
-}
-
-.onboarding-overlay__tour-actions {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding-top: var(--space-5);
-  margin-top: var(--space-2);
-  border-top: 1px solid color-mix(in oklch, var(--color-border), transparent 40%);
-}
-
 
 .onboarding-overlay__spotlight {
-  position: fixed;
+  position: absolute;
   z-index: var(--z-tour-spotlight);
+  box-sizing: border-box;
   border: 3px solid var(--color-accent);
   border-radius: var(--radius-md);
-  outline: 2px solid color-mix(in oklch, var(--color-bg-surface), transparent 18%);
-  outline-offset: 3px;
-  box-shadow: 0 0 0 6px color-mix(in oklch, var(--color-accent), transparent 82%), 0 0 24px var(--color-accent-glow), inset 0 0 10px var(--color-accent-glow);
+  outline: 2px solid var(--color-bg-card);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px color-mix(in oklch, var(--color-accent), transparent 82%);
   pointer-events: none;
-  animation: spotlight-pulse 2s infinite;
-  /* GSAP animates position (left/top/width/height) and opacity */
-  will-change: left, top, width, height, opacity;
+  transition: opacity 180ms ease-out, transform 180ms ease-out;
 }
 
-@keyframes spotlight-pulse {
-  0% { box-shadow: 0 0 0 6px color-mix(in oklch, var(--color-accent), transparent 82%), 0 0 24px var(--color-accent-glow), inset 0 0 10px var(--color-accent-glow); }
-  50% { box-shadow: 0 0 0 8px color-mix(in oklch, var(--color-accent), transparent 76%), 0 0 32px var(--color-accent), inset 0 0 12px var(--color-accent); }
-  100% { box-shadow: 0 0 0 6px color-mix(in oklch, var(--color-accent), transparent 82%), 0 0 24px var(--color-accent-glow), inset 0 0 10px var(--color-accent-glow); }
+[data-onboarding-coach-host]:empty {
+  display: none;
 }
 
-.onboarding-overlay__missing {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  line-height: 1.5;
+[data-onboarding-coach-host]:not(:empty) {
+  display: block;
+  min-width: 0;
+  flex: 0 0 auto;
 }
 
-@media (width <= 760px), (760px < width <= 1024px) and (height <= 500px) and (pointer: coarse) {
-  .onboarding-overlay {
-    inset: auto;
-    top: var(--mobile-visual-viewport-offset-top, 0px);
-    left: var(--mobile-visual-viewport-offset-left, 0px);
-    width: var(--mobile-visual-viewport-width, 100vw);
-    height: var(--mobile-visual-viewport-height, 100dvh);
+[data-onboarding-coach-host] .onboarding-overlay__tour-card {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  max-width: none;
+}
+
+@media (width > 760px) {
+  .event-manager__dialog-panel:has(> [data-onboarding-coach-host]:not(:empty)) {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    max-height: calc(var(--mobile-visual-viewport-height, 100dvh) - 48px);
+    overflow: hidden;
   }
 
-  .onboarding-overlay--dialog {
+  .event-manager__dialog-panel:has(> [data-onboarding-coach-host]:not(:empty)) .event-manager__dialog-form {
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes onboarding-coach-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (width <= 760px),
+  (760px < width <= 1024px) and (height <= 500px) and (orientation: landscape) and (pointer: coarse) {
+  .onboarding-overlay__tour-card:not(.onboarding-overlay__tour-card--docked) {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: max(12px, env(safe-area-inset-left));
+    width: auto;
+    max-width: 560px;
+    max-height: var(--onboarding-coach-max-height, min(42%, 360px));
+    margin-inline: auto;
+  }
+
+  html .onboarding-overlay .onboarding-overlay__dialog-surface[data-mobile-modal="true"] {
+    position: absolute;
+    inset: 0;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    align-items: flex-end;
+    justify-content: center;
     padding:
-      max(var(--space-4), env(safe-area-inset-top))
-      max(var(--space-4), env(safe-area-inset-right))
-      max(var(--space-4), env(safe-area-inset-bottom))
-      max(var(--space-4), env(safe-area-inset-left));
+      max(12px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left));
   }
 
   .onboarding-overlay__dialog-card {
-    width: min(620px, 100%);
-    height: fit-content;
-    align-content: start;
-    max-height: 100%;
-    max-height: calc(var(--mobile-visual-viewport-height, 100dvh) - var(--space-8));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .onboarding-overlay__tour-card {
-    max-height: calc(var(--mobile-visual-viewport-height, 100dvh) - var(--space-8));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .onboarding-overlay__field input {
-    font-size: 16px;
-  }
-
-  .onboarding-overlay__dialog-actions .btn,
-  .onboarding-overlay__tour-actions .btn {
-    min-height: 44px;
-  }
-}
-
-@media (max-width: 720px) {
-  .onboarding-overlay--dialog {
-    padding: var(--space-4);
-  }
-
-  .onboarding-overlay__dialog-card {
-    width: min(520px, calc(100vw - 32px));
-    padding: var(--space-6);
+    width: min(560px, 100%);
+    max-height: min(72%, calc(var(--onboarding-viewport-height, 100dvh) - max(24px, env(safe-area-inset-top))));
   }
 
   .onboarding-overlay__form-grid {
     grid-template-columns: 1fr;
-    gap: var(--space-4);
+    gap: 12px;
   }
 
-  .onboarding-overlay__dialog-actions,
+  .onboarding-overlay__spotlight {
+    transition: opacity 180ms ease-out, transform 180ms ease-out;
+  }
+}
+
+@media (760px < width <= 1024px) and (height <= 500px) and (orientation: landscape) and (pointer: coarse) {
+  .onboarding-overlay__tour-card:not(.onboarding-overlay__tour-card--docked) {
+    max-height: var(--onboarding-coach-max-height, min(46%, 240px));
+  }
+
+  .onboarding-overlay__header {
+    padding-block: 8px 6px;
+  }
+
+  .onboarding-overlay__scroll-body {
+    padding-block: 9px;
+  }
+
   .onboarding-overlay__tour-actions {
-    align-items: stretch;
-    flex-direction: column-reverse;
-    padding-top: var(--space-5);
-  }
-
-  .onboarding-overlay__dialog-actions .btn,
-  .onboarding-overlay__tour-actions .btn {
-    width: 100%;
+    padding-block: 7px max(8px, env(safe-area-inset-bottom));
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .onboarding-overlay__spotlight {
+  .onboarding-overlay__dialog-card,
+  .onboarding-overlay__tour-card {
     animation: none;
+  }
+
+  .onboarding-overlay__spotlight {
+    transition: none;
+  }
+}
+
+@media (width <= 760px),
+  (760px < width <= 1024px) and (height <= 500px) and (orientation: landscape) and (pointer: coarse) {
+  .seating-workspace--onboarding {
+    --mobile-bottom-occupied:
+      calc(
+        var(--onboarding-coach-height, 0px)
+        + max(12px, env(safe-area-inset-bottom))
+        + var(--space-2)
+      );
+    padding-bottom: var(--mobile-bottom-occupied);
+  }
+
+  .seating-workspace--onboarding :is(
+    .seating-workspace__toolbar-surface,
+    .seating-workspace__objects-surface,
+    .app-sidebar
+  ) {
+    bottom: var(--mobile-bottom-occupied);
+    scroll-padding-bottom: calc(var(--onboarding-coach-height, 0px) + 12px);
+  }
+
+  .seating-workspace--onboarding :is(
+    .toolbar,
+    .unassigned-pool,
+    .seating-workspace__objects-surface,
+    .app-main
+  ) {
+    scroll-padding-bottom: calc(var(--onboarding-coach-height, 0px) + 12px);
+  }
+
+  html[data-mobile-keyboard-open='true'] .seating-workspace--onboarding {
+    padding-bottom: var(--mobile-bottom-occupied);
+  }
+
+  html[data-mobile-keyboard-open='true'] .seating-workspace--onboarding :is(
+    .seating-workspace__toolbar-surface,
+    .seating-workspace__objects-surface,
+    .app-sidebar
+  ) {
+    bottom: var(--mobile-bottom-occupied);
+  }
+
+  .mobile-workspace__nav[hidden],
+  .mobile-workspace__backdrop[hidden] {
+    display: none;
+  }
+
+  .event-manager__dialog-panel {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .event-manager__dialog-header {
+    flex: 0 0 auto;
+  }
+
+  .event-manager__dialog-form {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-bottom: calc(var(--onboarding-coach-height, 0px) + 12px);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .mobile-options-dialog__header {
+    flex: 0 0 auto;
+  }
+
+  .mobile-options-dialog__body {
+    flex: 1 1 auto;
+  }
+
+  .floor-export-modal--mobile-flow .floor-export-modal__panel {
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  }
+
+  [data-onboarding-coach-host]:not(:empty) {
+    flex: 0 0 auto;
   }
 }

@@ -83,14 +83,14 @@ export default function AppShell({
     setLegalDialog(dialogName);
   };
 
-  const handleTourButtonClick = () => {
+  const handleTourButtonClick = (event) => {
     if (isOnboardingActive) {
       onSkipOnboarding?.();
       return;
     }
     setDonateOpen(false);
     setLegalDialog(null);
-    onStartOnboarding?.();
+    onStartOnboarding?.(event.currentTarget);
   };
 
   useEffect(() => {
@@ -150,7 +150,7 @@ export default function AppShell({
               type="button"
               onClick={handleTourButtonClick}
             >
-              {isOnboardingActive ? '跳過新手引導' : '新手引導'}
+              {isOnboardingActive ? '結束引導' : '新手引導'}
             </button>
             <div className="app-shell__donate-menu">
               <button

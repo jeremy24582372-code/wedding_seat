@@ -55,6 +55,11 @@ import {
   getBuiltInExampleMetrics,
   installBuiltInExampleLocalStorage,
 } from './utils/builtInExampleActivity';
+import {
+  claimOnboardingIntent,
+  createOnboardingIntent,
+  createOnboardingResult,
+} from './utils/onboardingCoordinator';
 
 const LAST_BACKUP_EXPORTED_STORAGE_KEY = 'wedding-seating-last-backup-exported-at:v1';
 const BACKUP_CHANGE_COUNT_STORAGE_KEY = 'wedding-seating-backup-change-count:v1';
@@ -158,6 +163,54 @@ export default function App() {
     }
   });
 
+  const eventManagerRef = useRef(null);
+  const toolbarRef = useRef(null);
+  const floorExportRef = useRef(null);
+  const onboardingTriggerRef = useRef(null);
+  const onboardingPendingBackupRef = useRef(null);
+  const onboardingCurrentStepRef = useRef(null);
+  const onboardingCommandIdRef = useRef(0);
+  const onboardingHandledCommandIdsRef = useRef(new Set());
+  const onboardingTerminalResultIdsRef = useRef(new Set());
+  const [onboardingRunId, setOnboardingRunId] = useState(0);
+  const onboardingRunIdRef = useRef(0);
+  const [onboardingStepId, setOnboardingStepId] = useState(null);
+  const [onboardingResult, setOnboardingResult] = useState(null);
+  const [onboardingActive, setOnboardingActive] = useState(() => {
+    try {
+      return localStorage.getItem(ONBOARDING_STORAGE_KEY) !== 'true';
+    } catch {
+      return false;
+    }
+  });
+  const onboardingActiveRef = useRef(onboardingActive);
+
+  const reportOnboardingResult = useCallback((result) => {
+    if (
+      !result
+      || !onboardingActiveRef.current
+      || result.runId !== onboardingRunIdRef.current
+    ) {
+      return false;
+    }
+
+    queueMicrotask(() => {
+      if (
+        !onboardingActiveRef.current
+        || result.runId !== onboardingRunIdRef.current
+      ) {
+        return;
+      }
+      const resultId = `${result.runId}:${result.commandId}`;
+      if (result.status !== 'ready') {
+        if (onboardingTerminalResultIdsRef.current.has(resultId)) return;
+        onboardingTerminalResultIdsRef.current.add(resultId);
+      }
+      setOnboardingResult(result);
+    });
+    return true;
+  }, []);
+
   const handlePortableSnapshotExported = useCallback((exportedAt) => {
     const nextExportedAt = exportedAt || new Date().toISOString();
     setLastBackupExportedAt(nextExportedAt);
@@ -168,7 +221,13 @@ export default function App() {
       // Backup reminder state is convenience-only; export itself already completed.
     }
     setBackupChangeCount(0);
-  }, []);
+
+    const pendingIntent = onboardingPendingBackupRef.current;
+    if (pendingIntent) {
+      onboardingPendingBackupRef.current = null;
+      reportOnboardingResult(createOnboardingResult(pendingIntent, 'success'));
+    }
+  }, [reportOnboardingResult]);
 
   const restoreHistorySnapshot = useCallback((snapshot) => {
     if (!snapshot?.appState) return false;
@@ -256,14 +315,6 @@ export default function App() {
   const [showCanvasSettings, setShowCanvasSettings] = useState(false);
   const [tableLockVersion, setTableLockVersion] = useState(0);
   const [poolCollapsed, setPoolCollapsed] = useState(false);
-  const [onboardingRunId, setOnboardingRunId] = useState(0);
-  const [onboardingActive, setOnboardingActive] = useState(() => {
-    try {
-      return localStorage.getItem(ONBOARDING_STORAGE_KEY) !== 'true';
-    } catch {
-      return false;
-    }
-  });
   const previousTablesLockedRef = useRef(workspaceSettings.floorPlan.tablesLocked);
   const tablesLocked = workspaceSettings.floorPlan.tablesLocked;
 
@@ -291,7 +342,7 @@ export default function App() {
   }, [handleCreateEvent]);
 
   const handleUseExample = useCallback(async (options = {}) => {
-    const { skipConfirm = false } = options;
+    const { skipConfirm = false, preserveCoupleNames = false } = options;
     if (!skipConfirm) {
       const confirmed = await requestConfirm(buildUseExampleConfirmConfig());
       if (!confirmed) return null;
@@ -300,12 +351,18 @@ export default function App() {
     try {
       const eventInput = buildBuiltInExampleEventInput();
       const exampleWorkspaceSettings = buildBuiltInExampleWorkspaceSettings();
+      const nextWorkspaceSettings = preserveCoupleNames
+        ? {
+            ...exampleWorkspaceSettings,
+            coupleNames: { ...workspaceSettings.coupleNames },
+          }
+        : exampleWorkspaceSettings;
       const result = await createEvent(eventInput);
 
-      replaceWorkspaceSettings(exampleWorkspaceSettings);
+      replaceWorkspaceSettings(nextWorkspaceSettings);
       installBuiltInExampleLocalStorage({
         appState: eventInput.appState,
-        workspaceSettings: exampleWorkspaceSettings,
+        workspaceSettings: nextWorkspaceSettings,
       });
       clearHistory();
       setLastBackupExportedAt(null);
@@ -324,7 +381,7 @@ export default function App() {
       toast.error(error.message ?? '建立匯入範例失敗');
       return null;
     }
-  }, [clearHistory, createEvent, replaceWorkspaceSettings, requestConfirm, toast]);
+  }, [clearHistory, createEvent, replaceWorkspaceSettings, requestConfirm, toast, workspaceSettings.coupleNames]);
 
   const handleUpdateEvent = useCallback(async (eventId, eventInput) => {
     try {
@@ -445,25 +502,302 @@ export default function App() {
     toast,
   });
   const handleOpenImportGuests = useCallback(() => setShowImportGuests(true), []);
+  const createIntent = useCallback((stepId, kind, targetStepId) => {
+    const intent = createOnboardingIntent(
+      onboardingRunIdRef.current,
+      ++onboardingCommandIdRef.current,
+      stepId,
+      kind,
+      targetStepId
+    );
+    if (!claimOnboardingIntent(intent, onboardingHandledCommandIdsRef.current)) return null;
+    return intent;
+  }, []);
+
+  const reportIntent = useCallback((intent, status, error) => {
+    if (!intent) return false;
+    return reportOnboardingResult(createOnboardingResult(intent, status, {
+      ...(error ? { error: error.message ?? String(error) } : {}),
+    }));
+  }, [reportOnboardingResult]);
+
+  const prepareOnboardingStep = useCallback((stepId) => {
+    const intent = createIntent(stepId, 'prepare');
+    if (!intent) return null;
+    onboardingCurrentStepRef.current = stepId;
+    setOnboardingStepId(stepId);
+
+    setShowAddGuest(false);
+    setShowImportGuests(false);
+    setEditingGuest(null);
+    setShowCanvasSettings(false);
+    setMobileImportDialogOpen(false);
+
+    if (
+      stepId === 'newlywed-setting'
+      || stepId === 'activity-management'
+      || stepId === 'activity-management-create'
+      || stepId === 'activity-management-dialog'
+      || stepId === 'main-menu'
+      || stepId === 'seat-map'
+      || stepId === 'backup-warning'
+    ) {
+      setActiveTab('overview');
+      setMobilePanel('canvas');
+      setMobileExportDialogOpen(false);
+      setFloorExportMode(null);
+    } else {
+      setActiveTab('seating');
+    }
+
+    if (
+      stepId === 'activity-management'
+      || stepId === 'activity-management-create'
+      || stepId === 'activity-management-dialog'
+    ) {
+      eventManagerRef.current?.handleOnboardingIntent(intent);
+    } else if (stepId === 'import-example') {
+      setMobilePanel('more');
+      setMobileExportDialogOpen(false);
+      toolbarRef.current?.closeMenus?.();
+    } else if (stepId === 'export-menu-png' || stepId === 'export-menu-backup') {
+      setMobilePanel('more');
+      setMobileExportDialogOpen(false);
+      toolbarRef.current?.handleOnboardingIntent(intent);
+    } else if (stepId === 'floor-design-png' || stepId === 'portable-snapshot-export') {
+      setMobilePanel('more');
+      if (isMobileWorkspace) setMobileExportDialogOpen(true);
+      toolbarRef.current?.openExport?.();
+    } else if (
+      stepId === 'floor-preview-generate'
+      || stepId === 'floor-preview-download'
+      || stepId === 'floor-preview-close'
+    ) {
+      if (stepId === 'floor-preview-generate') setFloorExportMode('png');
+      floorExportRef.current?.handleOnboardingIntent(intent);
+    }
+
+    return intent;
+  }, [createIntent, isMobileWorkspace]);
+
+  const executeOnboardingStep = useCallback((stepId) => {
+    const intent = createIntent(stepId, 'execute');
+    if (!intent) return null;
+
+    const componentForStep = (
+      stepId === 'activity-management'
+      || stepId === 'activity-management-create'
+      || stepId === 'activity-management-dialog'
+    )
+      ? eventManagerRef.current
+      : (stepId === 'export-menu-png' || stepId === 'export-menu-backup')
+        ? toolbarRef.current
+        : (
+            stepId === 'floor-preview-generate'
+            || stepId === 'floor-preview-download'
+            || stepId === 'floor-preview-close'
+          )
+          ? floorExportRef.current
+          : null;
+
+    if (componentForStep) {
+      componentForStep.handleOnboardingIntent(intent);
+      return intent;
+    }
+
+    if (stepId === 'newlywed-setting' || stepId === 'main-menu' || stepId === 'backup-warning') {
+      reportIntent(intent, 'success');
+      return intent;
+    }
+
+    if (stepId === 'seat-map') {
+      setActiveTab('seating');
+      setMobilePanel('canvas');
+      reportIntent(intent, 'success');
+      return intent;
+    }
+
+    if (stepId === 'import-example') {
+      void handleUseExample({
+        skipConfirm: true,
+        preserveCoupleNames: true,
+      }).then(result => {
+        if (result?.event?.id) reportIntent(intent, 'success');
+        else reportIntent(intent, 'error', new Error('範例活動建立失敗，請重試'));
+      });
+      return intent;
+    }
+
+    if (stepId === 'floor-design-png') {
+      toolbarRef.current?.closeMenus?.();
+      setMobileExportDialogOpen(false);
+      setFloorExportMode('png');
+      reportIntent(intent, 'success');
+      return intent;
+    }
+
+    if (stepId === 'portable-snapshot-export') {
+      toolbarRef.current?.closeMenus?.();
+      setMobileExportDialogOpen(false);
+      onboardingPendingBackupRef.current = intent;
+
+      const reopenExportOptions = () => {
+        setMobilePanel('more');
+        if (isMobileWorkspace) setMobileExportDialogOpen(true);
+        else toolbarRef.current?.openExport?.();
+      };
+
+      let exportOutcome;
+      try {
+        exportOutcome = exportPortableSnapshot();
+      } catch (error) {
+        onboardingPendingBackupRef.current = null;
+        reportIntent(intent, 'error', error);
+        reopenExportOptions();
+        return intent;
+      }
+
+      void Promise.resolve(exportOutcome).then(outcome => {
+        if (onboardingPendingBackupRef.current?.commandId !== intent.commandId) return;
+        onboardingPendingBackupRef.current = null;
+        if (outcome?.status === 'error') {
+          reportIntent(intent, 'error', outcome.error ?? new Error('備份匯出失敗'));
+        } else {
+          reportIntent(intent, 'cancelled', new Error('備份尚未匯出，你可以重新嘗試。'));
+        }
+        reopenExportOptions();
+      }).catch(error => {
+        if (onboardingPendingBackupRef.current?.commandId !== intent.commandId) return;
+        onboardingPendingBackupRef.current = null;
+        reportIntent(intent, 'error', error);
+        reopenExportOptions();
+      });
+      return intent;
+    }
+
+    reportIntent(intent, 'error', new Error('目前無法執行這個引導步驟'));
+    return intent;
+  }, [
+    createIntent,
+    exportPortableSnapshot,
+    handleUseExample,
+    isMobileWorkspace,
+    reportIntent,
+  ]);
+
+  const reverseOnboardingStep = useCallback((stepId, targetStepId) => {
+    const intent = createIntent(stepId, 'reverse', targetStepId);
+    if (!intent) return null;
+
+    if (
+      stepId === 'activity-management-create'
+      || stepId === 'activity-management-dialog'
+    ) {
+      eventManagerRef.current?.handleOnboardingIntent(intent);
+    } else if (
+      stepId === 'floor-preview-generate'
+      || stepId === 'floor-preview-download'
+      || stepId === 'floor-preview-close'
+    ) {
+      floorExportRef.current?.handleOnboardingIntent(intent);
+    }
+
+    if (targetStepId === 'main-menu' || targetStepId === 'seat-map') {
+      setActiveTab('overview');
+      setMobilePanel('canvas');
+      setMobileExportDialogOpen(false);
+      setFloorExportMode(null);
+    } else if (targetStepId === 'export-menu-png' || targetStepId === 'export-menu-backup') {
+      setActiveTab('seating');
+      setMobilePanel('more');
+      setMobileExportDialogOpen(false);
+      setFloorExportMode(null);
+      toolbarRef.current?.closeMenus?.();
+    } else if (targetStepId === 'floor-design-png' || targetStepId === 'portable-snapshot-export') {
+      setActiveTab('seating');
+      setMobilePanel('more');
+      setFloorExportMode(null);
+      if (isMobileWorkspace) setMobileExportDialogOpen(true);
+      else toolbarRef.current?.openExport?.();
+    }
+
+    return intent;
+  }, [createIntent, isMobileWorkspace]);
+
   const finishOnboarding = useCallback(() => {
+    onboardingActiveRef.current = false;
+    const stepId = onboardingCurrentStepRef.current ?? 'newlywed-setting';
+    const cancelIntent = createIntent(stepId, 'cancel');
+    eventManagerRef.current?.handleOnboardingIntent(cancelIntent);
+    toolbarRef.current?.handleOnboardingIntent(cancelIntent);
+    floorExportRef.current?.handleOnboardingIntent(cancelIntent);
+    onboardingPendingBackupRef.current = null;
+    onboardingCurrentStepRef.current = null;
+    setOnboardingStepId(null);
+    setOnboardingResult(null);
+
+    if (confirmConfig) resolveConfirm(false);
+    setShowAddGuest(false);
+    setShowImportGuests(false);
+    setEditingGuest(null);
+    setFloorExportMode(null);
+    setShowCanvasSettings(false);
+    setMobilePanel('canvas');
+    setMobileImportDialogOpen(false);
+    setMobileExportDialogOpen(false);
     try {
       localStorage.setItem(ONBOARDING_STORAGE_KEY, 'true');
     } catch {
       // Onboarding completion is a local preference only.
     }
     setOnboardingActive(false);
-  }, []);
 
-  const startOnboarding = useCallback(() => {
+    const returnTarget = onboardingTriggerRef.current;
+    window.requestAnimationFrame(() => {
+      if (
+        returnTarget instanceof HTMLElement
+        && returnTarget.isConnected
+        && returnTarget.getClientRects().length > 0
+      ) {
+        returnTarget.focus({ preventScroll: true });
+        return;
+      }
+      const fallback = document.querySelector(
+        '.app-shell__title, .app-shell__main h2, main, [role="main"]'
+      );
+      if (fallback instanceof HTMLElement) {
+        if (!fallback.matches('button, a[href], input, select, textarea, [tabindex]')) {
+          fallback.tabIndex = -1;
+        }
+        fallback.focus({ preventScroll: true });
+      }
+    });
+  }, [confirmConfig, createIntent, resolveConfirm]);
+
+  const startOnboarding = useCallback((triggerElement) => {
+    if (confirmConfig) resolveConfirm(false);
+    onboardingTriggerRef.current = triggerElement instanceof HTMLElement ? triggerElement : null;
+    onboardingActiveRef.current = true;
+    onboardingRunIdRef.current += 1;
+    onboardingCommandIdRef.current = 0;
+    onboardingHandledCommandIdsRef.current.clear();
+    onboardingTerminalResultIdsRef.current.clear();
+    onboardingPendingBackupRef.current = null;
+    onboardingCurrentStepRef.current = null;
+    setOnboardingRunId(onboardingRunIdRef.current);
+    setOnboardingStepId(null);
+    setOnboardingResult(null);
     setShowAddGuest(false);
     setShowImportGuests(false);
     setEditingGuest(null);
     setFloorExportMode(null);
     setShowCanvasSettings(false);
+    setMobilePanel('canvas');
+    setMobileImportDialogOpen(false);
+    setMobileExportDialogOpen(false);
     setActiveTab('overview');
-    setOnboardingRunId(id => id + 1);
     setOnboardingActive(true);
-  }, []);
+  }, [confirmConfig, resolveConfirm]);
 
   const {
     showAutoSeatRules,
@@ -719,6 +1053,7 @@ export default function App() {
 
       {floorExportMode && (
         <FloorDesignExportModal
+          ref={floorExportRef}
           state={state}
           mode={floorExportMode}
           settings={workspaceSettings.floorDesignExport}
@@ -728,6 +1063,7 @@ export default function App() {
           mobileWorkspace={isMobileWorkspace}
           onSettingsChange={updateFloorDesignExportSettings}
           onClose={() => setFloorExportMode(null)}
+          onOnboardingResult={reportOnboardingResult}
         />
       )}
 
@@ -800,6 +1136,7 @@ export default function App() {
         >
           {activeTab === 'overview' && (
             <EventManager
+              ref={eventManagerRef}
               events={events}
               currentEvent={currentEvent}
               onCreateEvent={handleCreateEvent}
@@ -807,6 +1144,7 @@ export default function App() {
               onSwitchEvent={handleSwitchEvent}
               onDuplicateEvent={handleDuplicateEvent}
               onDeleteEvent={handleDeleteEvent}
+              onOnboardingResult={reportOnboardingResult}
             />
           )}
 
@@ -862,8 +1200,9 @@ export default function App() {
             />
           ) : (
             <div
-              className={`planner-workspace seating-workspace${activeGuest ? ' seating-workspace--dragging' : ''}`}
+              className={`planner-workspace seating-workspace${activeGuest ? ' seating-workspace--dragging' : ''}${onboardingActive ? ' seating-workspace--onboarding' : ''}`}
               data-mobile-panel={isMobileWorkspace ? mobilePanel : 'canvas'}
+              data-onboarding-step={onboardingStepId ?? undefined}
             >
               {/* Toolbar */}
               <div
@@ -876,9 +1215,10 @@ export default function App() {
               >
                 <MobileSheetHeader id="mobile-more-sheet-title" title="更多工具" onClose={closeMobileWorkspace} />
                 <Toolbar
+                  ref={toolbarRef}
                   key={isMobileWorkspace ? 'mobile-toolbar' : 'desktop-toolbar'}
                   onImport={handleOpenImportGuests}
-                  onUseExample={() => handleUseExample({ skipConfirm: onboardingActive })}
+                  onUseExample={() => handleUseExample({ skipConfirm: onboardingActive, preserveCoupleNames: onboardingActive })}
                   onAddTable={addTable}
                   addTableDisabled={tablesLocked}
                   addTableDisabledReason="桌子已鎖定"
@@ -901,6 +1241,7 @@ export default function App() {
                   onOpenMobileImportDialog={openMobileImportDialog}
                   onOpenMobileExportDialog={openMobileExportDialog}
                   onCloseMobileSheet={closeMobileWorkspace}
+                  onOnboardingResult={reportOnboardingResult}
                 />
               </div>
 
@@ -1026,6 +1367,7 @@ export default function App() {
 
               <MobileWorkspace
                 activePanel={isMobileWorkspace ? mobilePanel : 'canvas'}
+                suppressed={onboardingActive && activeTab === 'seating'}
                 onPanelChange={setMobilePanel}
                 unassignedCount={stats.unassignedSeats}
                 selectionLabel={buildMobileSelectionLabel(mobileSelection, state)}
@@ -1051,10 +1393,14 @@ export default function App() {
       <OnboardingOverlay
         key={onboardingRunId}
         active={onboardingActive}
+        runId={onboardingRunId}
         coupleNames={workspaceSettings.coupleNames}
         onCoupleNamesChange={updateCoupleNames}
-        onGoToTab={setActiveTab}
+        onPrepareStep={prepareOnboardingStep}
+        onExecuteStep={executeOnboardingStep}
+        onReverseStep={reverseOnboardingStep}
         onFinish={finishOnboarding}
+        result={onboardingResult}
       />
     </>
   );
@@ -1309,6 +1655,7 @@ function buildEventDeleteConfirmConfig(event, eventCount) {
     confirmTone: 'warning',
   };
 }
+
 function formatSnapshotDate(iso) {
   if (!iso) return '未知';
   const date = new Date(iso);
@@ -1321,6 +1668,3 @@ function formatSnapshotDate(iso) {
     minute: '2-digit',
   });
 }
-
-
-

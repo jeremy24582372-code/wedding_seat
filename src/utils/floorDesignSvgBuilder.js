@@ -53,10 +53,11 @@ function textLines(label) {
 }
 
 function renderTextLines(lines, center, fontSizePt, lineHeight = 0.34) {
-  const yOffset = -((lines.length - 1) * fontSizePt * lineHeight) / 2;
+  const lineSpacingMm = fontSizePt * lineHeight;
+  const yOffset = -((lines.length - 1) * lineSpacingMm) / 2;
 
   return lines.map((line, index) => `
-    <tspan x="${formatNumber(center.x)}" y="${formatNumber(center.y + yOffset + index * fontSizePt * lineHeight)}">${attr(line)}</tspan>`).join('');
+    <tspan x="${formatNumber(center.x)}" y="${formatNumber(center.y + yOffset + index * lineSpacingMm)}" dominant-baseline="central">${attr(line)}</tspan>`).join('');
 }
 
 const BACKGROUND_IMAGE_ASSET_DIR = 'floor-design-background';

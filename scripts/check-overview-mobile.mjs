@@ -93,16 +93,19 @@ assertIncludes(onboardingSource, [
   'window.visualViewport',
   'getVisibleViewportBounds',
   "target: 'backup-warning'",
-  "tab: 'overview'",
+  'createPortal',
   'data-mobile-modal="true"',
-], 'Onboarding must retain its 15-step flow while using a visible backup target and Visual Viewport geometry');
+], 'Onboarding must retain its 15-step flow while using a visible backup target, modal host, and Visual Viewport geometry');
 
 assertIncludes(onboardingCss, [
-  '--mobile-visual-viewport-height',
-  'max-height: 100%',
+  '--onboarding-viewport-height',
+  '--onboarding-coach-height',
+  '--onboarding-coach-max-height',
+  'env(safe-area-inset-bottom)',
   'overflow-y: auto',
   'min-height: 44px',
-], 'Onboarding cards and actions must stay reachable inside the visible Safari viewport');
+  'background: var(--color-bg-card)',
+], 'Onboarding cards and actions must stay opaque and reachable inside the visible Safari viewport');
 
 assertIncludes(`${eventManagerSource}\n${eventManagerCss}`, [
   'data-mobile-modal="true"',

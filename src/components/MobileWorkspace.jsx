@@ -14,6 +14,7 @@ export default function MobileWorkspace({
   onPanelChange = () => {},
   unassignedCount = 0,
   selectionLabel = '未選取',
+  suppressed = false,
 }) {
   const triggerRef = useRef(null);
   const previousPanelRef = useRef('canvas');
@@ -23,6 +24,7 @@ export default function MobileWorkspace({
   }, [onPanelChange]);
 
   useLayoutEffect(() => {
+    if (suppressed) return;
     const previousPanel = previousPanelRef.current;
     previousPanelRef.current = activePanel;
 
@@ -35,10 +37,10 @@ export default function MobileWorkspace({
 
     const panel = document.getElementById(`mobile-${activePanel}-sheet`);
     panel?.querySelector('[data-mobile-sheet-close]')?.focus({ preventScroll: true });
-  }, [activePanel]);
+  }, [activePanel, suppressed]);
 
   useEffect(() => {
-    if (activePanel === 'canvas') return undefined;
+    if (suppressed || activePanel === 'canvas') return undefined;
 
     const panel = document.getElementById(`mobile-${activePanel}-sheet`);
     const handleKeyDown = (event) => {
@@ -52,11 +54,11 @@ export default function MobileWorkspace({
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [activePanel, closePanel]);
+  }, [activePanel, closePanel, suppressed]);
 
   return (
     <>
-      {activePanel !== 'canvas' ? (
+      {!suppressed && activePanel !== 'canvas' ? (
         <div
           className="mobile-workspace__backdrop"
           onClick={closePanel}
@@ -67,6 +69,10 @@ export default function MobileWorkspace({
       <nav
         className="mobile-workspace__nav"
         aria-label="手機座位圖導覽"
+        aria-hidden={suppressed ? 'true' : undefined}
+        hidden={suppressed}
+        inert={suppressed}
+        data-onboarding-suppressed={suppressed ? 'true' : undefined}
       >
         {MOBILE_NAV_ITEMS.map(item => {
           const isActive = activePanel === item.id;

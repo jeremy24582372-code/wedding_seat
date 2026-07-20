@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { DEFAULT_TABLE_CAPACITY, DEFAULT_TABLE_COUNT, TABLE_TYPES } from '../utils/constants';
+import { claimOnboardingIntent, createOnboardingResult } from '../utils/onboardingCoordinator';
 import './EventManager.css';
 
-export default function EventManager({
+const EventManager = forwardRef(function EventManager({
   events = [],
   currentEvent,
   onCreateEvent,
@@ -10,7 +11,8 @@ export default function EventManager({
   onSwitchEvent,
   onDuplicateEvent,
   onDeleteEvent,
-}) {
+  onOnboardingResult,
+}, ref) {
   const [draftName, setDraftName] = useState('');
   const [draftDate, setDraftDate] = useState('');
   const [draftVenue, setDraftVenue] = useState('');
@@ -23,6 +25,7 @@ export default function EventManager({
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [busyAction, setBusyAction] = useState(null);
+  const handledOnboardingCommandsRef = useRef(new Set());
   const canUseActions = !busyAction;
   const eventOptions = useMemo(() => events, [events]);
   const currentMeta = formatEventMeta(currentEvent);
@@ -68,12 +71,14 @@ export default function EventManager({
   };
 
   const handleCreate = async ({ name: inputName, eventDate, venueName, eventType, estimatedGuestCount, tableCount, defaultTableCapacity, defaultTableType }) => {
-    if (!onCreateEvent || !canUseActions) return;
+    if (!onCreateEvent || !canUseActions) {
+      return { status: 'error', error: new Error('目前無法建立活動') };
+    }
 
     const name = inputName.trim() || nextEventName;
     setBusyAction('create');
     try {
-      await onCreateEvent({
+      const result = await onCreateEvent({
         name,
         eventDate,
         venueName: venueName.trim(),
@@ -92,8 +97,10 @@ export default function EventManager({
       setDraftDefaultTableCapacity(String(DEFAULT_TABLE_CAPACITY));
       setDraftDefaultTableType('round');
       setCreateDialogOpen(false);
+      return { status: 'success', event: result?.event ?? null };
     } catch (error) {
       console.error('[EventManager] Create event failed:', error);
+      return { status: 'error', error };
     } finally {
       setBusyAction(null);
     }
@@ -161,6 +168,98 @@ export default function EventManager({
       setBusyAction(null);
     }
   };
+
+  const reportOnboardingResult = (intent, status, error) => {
+    const result = createOnboardingResult(intent, status, {
+      ...(error ? { error: error.message ?? String(error) } : {}),
+    });
+    onOnboardingResult?.(result);
+    return result;
+  };
+
+  useImperativeHandle(ref, () => ({
+    handleOnboardingIntent(intent) {
+      if (!claimOnboardingIntent(intent, handledOnboardingCommandsRef.current)) return null;
+
+      if (intent.kind === 'cancel') {
+        setCreateDialogOpen(false);
+        setEditDialogOpen(false);
+        setIsExpanded(false);
+        return reportOnboardingResult(intent, 'cancelled');
+      }
+
+      if (intent.kind === 'reverse') {
+        if (intent.stepId === 'activity-management-dialog') {
+          setCreateDialogOpen(false);
+          setEditDialogOpen(false);
+          setIsExpanded(true);
+        } else if (intent.stepId === 'activity-management-create') {
+          setCreateDialogOpen(false);
+          setEditDialogOpen(false);
+          setIsExpanded(false);
+        }
+        return reportOnboardingResult(intent, 'success');
+      }
+
+      if (intent.stepId === 'activity-management') {
+        setCreateDialogOpen(false);
+        setEditDialogOpen(false);
+        setIsExpanded(intent.kind === 'execute');
+        return reportOnboardingResult(intent, intent.kind === 'execute' ? 'success' : 'ready');
+      }
+
+      if (intent.stepId === 'activity-management-create') {
+        setCreateDialogOpen(false);
+        setEditDialogOpen(false);
+        setIsExpanded(true);
+        if (intent.kind === 'execute') {
+          if (!onCreateEvent || busyAction) {
+            return reportOnboardingResult(intent, 'error', new Error('目前無法開啟建立活動表單'));
+          }
+          handleOpenCreateDialog();
+          return reportOnboardingResult(intent, 'success');
+        }
+        return reportOnboardingResult(intent, 'ready');
+      }
+
+      if (intent.stepId === 'activity-management-dialog') {
+        setIsExpanded(true);
+        if (intent.kind === 'prepare') {
+          if (!createDialogOpen) handleOpenCreateDialog();
+          return reportOnboardingResult(intent, 'ready');
+        }
+        if (intent.kind === 'execute') {
+          if (!createDialogOpen) {
+            return reportOnboardingResult(intent, 'error', new Error('活動表單已關閉，請重新開啟後再試'));
+          }
+          const createPromise = handleCreate({
+            name: draftName,
+            eventDate: draftDate,
+            venueName: draftVenue,
+            eventType: draftEventType,
+            estimatedGuestCount: draftEstimatedGuestCount,
+            tableCount: draftTableCount,
+            defaultTableCapacity: draftDefaultTableCapacity,
+            defaultTableType: draftDefaultTableType,
+          });
+          void Promise.resolve(createPromise).then(outcome => {
+            if (outcome?.status === 'success') {
+              reportOnboardingResult(intent, 'success');
+            } else {
+              reportOnboardingResult(
+                intent,
+                'error',
+                outcome?.error ?? new Error('建立活動失敗，請檢查資料後重試')
+              );
+            }
+          });
+          return null;
+        }
+      }
+
+      return reportOnboardingResult(intent, 'error', new Error('不支援的引導操作'));
+    },
+  }));
 
   return (
     <section className={['event-manager', isExpanded ? 'event-manager--expanded' : 'event-manager--collapsed'].join(' ')} aria-label="活動管理" data-tour="activity-management">
@@ -283,7 +382,9 @@ export default function EventManager({
       ) : null}
     </section>
   );
-}
+});
+
+export default EventManager;
 
 function ActivityDetailsDialog({
   mode,
@@ -387,7 +488,6 @@ function ActivityDetailsDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descId}
-        data-tour="activity-management-dialog"
       >
         <header className="event-manager__dialog-header">
           <div>
@@ -407,8 +507,16 @@ function ActivityDetailsDialog({
           </button>
         </header>
 
-        <form className="event-manager__dialog-form" onSubmit={handleSubmit}>
-          <label className="event-manager__field" htmlFor="event-details-name">
+        <form
+          className="event-manager__dialog-form"
+          onSubmit={handleSubmit}
+          data-tour-action="activity-management-dialog-submit"
+        >
+          <label
+            className="event-manager__field"
+            htmlFor="event-details-name"
+            data-tour="activity-management-dialog-name"
+          >
             <span>活動名稱</span>
             <input
               ref={nameInputRef}
@@ -504,6 +612,7 @@ function ActivityDetailsDialog({
             </button>
           </footer>
         </form>
+        <div data-onboarding-coach-host />
       </div>
     </div>
   );
