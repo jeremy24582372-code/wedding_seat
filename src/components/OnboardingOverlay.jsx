@@ -150,11 +150,12 @@ const TOUR_STEPS = [
   {
     id: 'portable-snapshot-export',
     target: 'portable-snapshot-export',
+    type: 'information',
     chapter: 4,
     chapterTitle: '保護資料',
     title: '匯出完整備份',
-    body: '完成下載後，本次引導就會結束。若取消確認，仍可停在這一步重試。',
-    actionLabel: '匯出備份並完成',
+    body: '隨時可從匯出選單中「匯出備份」，下載完整快照以備不時之需。',
+    actionLabel: '完成引導',
   },
 ];
 
@@ -332,7 +333,16 @@ export default function OnboardingOverlay({
     const measure = () => {
       const nextViewport = getVisibleViewportBounds();
       setViewport(nextViewport);
-      const element = resolveVisibleTourElement(activeStep.target, nextViewport);
+      let element = resolveVisibleTourElement(activeStep.target, nextViewport);
+      if (!element && !scrolledForStep) {
+        const clipped = document.querySelector(`[data-tour="${activeStep.target}"]`);
+        if (clipped && clipped.isConnected) {
+          scrolledForStep = true;
+          clipped.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+          scheduleMeasure();
+          return;
+        }
+      }
       if (!element) {
         const targetWasResolved = Boolean(resolvedElement);
         resolvedElement = null;

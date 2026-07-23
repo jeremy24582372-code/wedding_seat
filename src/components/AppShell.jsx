@@ -190,7 +190,7 @@ export default function AppShell({
             ) : (
               <span className="app-shell__saved app-shell__saved--last">尚未儲存</span>
             )}
-            <span className="app-shell__saved app-shell__saved--backup">
+            <span className="app-shell__saved app-shell__saved--backup" data-tour="backup-warning">
               {lastBackupExportedAt ? `上次備份 ${formatSaved(lastBackupExportedAt)}` : '尚未備份'}
             </span>
           </div>

@@ -73,7 +73,7 @@ export default function DashboardHome({
 
       <MetricRail metrics={dashboard.metrics} label="排座統計" />
 
-      <section className="dashboard-home__local-notice" aria-label="本機資料提醒" data-tour="backup-warning">
+      <section className="dashboard-home__local-notice" aria-label="本機資料提醒">
         <div className="dashboard-home__local-notice-copy">
           <h2>資料只保存在此瀏覽器</h2>
           <p>目前活動只存在此裝置的瀏覽器。請定期備份；清除瀏覽器資料或改用其他裝置時，可能看不到這份排座資料。</p>

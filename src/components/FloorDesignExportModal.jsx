@@ -1332,7 +1332,7 @@ const FloorDesignExportModal = forwardRef(function FloorDesignExportModal({
             </>
           )}
         </footer>
-        <div data-onboarding-coach-host />
+        {compactFlow && <div data-onboarding-coach-host />}
       </div>
     </div>
   );

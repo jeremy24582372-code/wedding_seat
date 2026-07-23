@@ -605,7 +605,7 @@ export default function App() {
       return intent;
     }
 
-    if (stepId === 'newlywed-setting' || stepId === 'main-menu' || stepId === 'backup-warning') {
+    if (stepId === 'newlywed-setting' || stepId === 'main-menu' || stepId === 'backup-warning' || stepId === 'portable-snapshot-export') {
       reportIntent(intent, 'success');
       return intent;
     }
@@ -660,6 +660,10 @@ export default function App() {
       void Promise.resolve(exportOutcome).then(outcome => {
         if (onboardingPendingBackupRef.current?.commandId !== intent.commandId) return;
         onboardingPendingBackupRef.current = null;
+        if (outcome?.status === 'success') {
+          reportIntent(intent, 'success');
+          return;
+        }
         if (outcome?.status === 'error') {
           reportIntent(intent, 'error', outcome.error ?? new Error('備份匯出失敗'));
         } else {
