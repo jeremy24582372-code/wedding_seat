@@ -368,12 +368,12 @@
   box-shadow:
     0 10px 20px oklch(40% 0.04 75 / 0.16),
     0 0 0 1px color-mix(in oklch, var(--color-gold), white 54%);
-  z-index: 60;
+  z-index: 100;
 }
 
 .table-zone__seat:focus-visible,
 .table-zone__seat:focus-within {
-  z-index: 60;
+  z-index: 100;
 }
 
 .table-zone__seat:active {
