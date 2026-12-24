@@ -106,4 +106,10 @@ assert.match(
   'Venue drag must commit the final position once on pointer up'
 );
 
+assert.match(
+  appSource,
+  /e\.key\?\.toLowerCase\(\) === 'z'/,
+  'Holding Shift reports "Z", so the redo shortcut must ignore letter case'
+);
+
 console.log('Canvas undo/redo smoke passed.');

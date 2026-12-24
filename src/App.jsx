@@ -268,7 +268,7 @@ export default function App() {
   // Keyboard shortcut: Ctrl+Z / Ctrl+Shift+Z
   useEffect(() => {
     const handler = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+      if ((e.ctrlKey || e.metaKey) && e.key?.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) {
           handleRedo();
