@@ -6,6 +6,7 @@ export const DEFAULT_EVENT_ID = 'default-event';
 export const CURRENT_SNAPSHOT_ID = 'current';
 export const LOCAL_FIRST_SCHEMA_VERSION = 1;
 export const CURRENT_EVENT_SETTING_ID = 'current-event-id';
+const WRITERS_KEPT = 20;
 
 export const LOCAL_FIRST_STORE_NAMES = {
   events: 'events',
@@ -13,11 +14,30 @@ export const LOCAL_FIRST_STORE_NAMES = {
   settings: 'settings',
 };
 
+export const SAVE_CONFLICT_CODE = 'SAVE_CONFLICT';
+export const isSaveConflict = error => error?.code === SAVE_CONFLICT_CODE;
+
+/** Another tab changed or deleted the activity since this tab last read it. */
+export class SaveConflictError extends Error {
+  constructor(reason, eventId) {
+    super(reason === 'deleted'
+      ? '這個活動已在其他分頁刪除，請先處理上方提示'
+      : '這個活動已在其他分頁更新，請先處理上方提示');
+    this.name = 'SaveConflictError';
+    this.code = SAVE_CONFLICT_CODE;
+    this.reason = reason;
+    this.eventId = eventId;
+  }
+}
+
 export function createIndexedDbPersistenceAdapter({
   driver = createIndexedDbDriver(),
   eventId = DEFAULT_EVENT_ID,
 } = {}) {
   let currentEventId = eventId;
+  // Revision of the stored data behind what this tab shows, per activity. Entries are
+  // kept after a delete on purpose, so a late save cannot bring the activity back.
+  const knownRevisions = new Map();
 
   async function loadCurrentEvent() {
     const settingEventId = await driver.getSetting?.(CURRENT_EVENT_SETTING_ID);
@@ -28,9 +48,10 @@ export function createIndexedDbPersistenceAdapter({
       ?? null;
 
     if (selectedEvent) {
+      const snapshot = await driver.loadSnapshot(selectedEvent.id);
       currentEventId = selectedEvent.id;
       await driver.setSetting?.(CURRENT_EVENT_SETTING_ID, currentEventId);
-      const snapshot = await driver.loadSnapshot(currentEventId);
+      knownRevisions.set(currentEventId, revisionOf(snapshot));
       return {
         event: selectedEvent,
         events,
@@ -42,7 +63,13 @@ export function createIndexedDbPersistenceAdapter({
     const now = new Date().toISOString();
     const defaultEvent = buildEventRecord({ id: currentEventId, name: '預設婚禮排座' }, now);
 
-    await saveEventSnapshot(defaultEvent, legacySnapshot?.appState ?? null, now);
+    try {
+      await saveEventSnapshot(defaultEvent, legacySnapshot?.appState ?? null, now, null);
+    } catch (error) {
+      // Another tab created it between our read and write: show theirs.
+      if (!isSaveConflict(error)) throw error;
+      return loadCurrentEvent();
+    }
     await driver.setSetting?.(CURRENT_EVENT_SETTING_ID, defaultEvent.id);
 
     return {
@@ -52,7 +79,7 @@ export function createIndexedDbPersistenceAdapter({
     };
   }
 
-  async function saveEventSnapshot(event, appState, timestamp = new Date().toISOString()) {
+  async function saveEventSnapshot(event, appState, timestamp, expectedRevision, { writer, editsOnly } = {}) {
     const nextEvent = {
       ...event,
       updatedAt: timestamp,
@@ -65,23 +92,36 @@ export function createIndexedDbPersistenceAdapter({
       appState,
     };
 
-    await driver.saveSnapshot({ event: nextEvent, snapshot });
-    return { event: nextEvent, snapshot };
+    const written = await driver.saveSnapshot({
+      event: nextEvent,
+      snapshot,
+      expectedRevision,
+      writer,
+      editsOnly,
+    });
+    // A skipped write may sit under newer data this tab has never shown.
+    if (!written.skipped) knownRevisions.set(nextEvent.id, written.revision);
+    return { event: written.event, snapshot };
   }
 
   async function createEvent(input = {}) {
     const now = new Date().toISOString();
     const event = buildEventRecord(input, now);
     const appState = input.appState ?? null;
-    await saveEventSnapshot(event, appState, now);
+    await saveEventSnapshot(event, appState, now, null);
     currentEventId = event.id;
     await driver.setSetting?.(CURRENT_EVENT_SETTING_ID, currentEventId);
     return { event, events: await driver.listEvents(), appState };
   }
 
-  async function updateEvent(eventId, input = {}) {
+  async function updateEvent(eventId, input = {}, { writer } = {}) {
     const existing = normalizeEventRecord(await driver.loadEvent(eventId));
-    if (!existing) throw new Error('找不到要編輯的活動');
+    if (!existing) {
+      if (eventId === currentEventId && knownRevisions.has(eventId)) {
+        throw new SaveConflictError('deleted', eventId);
+      }
+      throw new Error('找不到要編輯的活動');
+    }
 
     const snapshot = await driver.loadSnapshot(existing.id);
     const now = new Date().toISOString();
@@ -94,7 +134,10 @@ export function createIndexedDbPersistenceAdapter({
       lastExportedAt: input.lastExportedAt !== undefined ? input.lastExportedAt : existing.lastExportedAt,
     }, now);
 
-    await saveEventSnapshot(event, snapshot?.appState ?? null, now);
+    // For the open activity, the stored data must still be what is on screen.
+    const expectedRevision = (existing.id === currentEventId ? knownRevisions.get(existing.id) : undefined)
+      ?? revisionOf(snapshot);
+    await saveEventSnapshot(event, snapshot?.appState ?? null, now, expectedRevision, { writer });
     if (currentEventId === existing.id) {
       currentEventId = event.id;
       await driver.setSetting?.(CURRENT_EVENT_SETTING_ID, currentEventId);
@@ -116,13 +159,25 @@ export function createIndexedDbPersistenceAdapter({
       const result = await loadCurrentEvent();
       return result.appState;
     },
-    async saveState(appState) {
+    /**
+     * `writer` is `{ tab, seq }` of the edit being saved. `expectedRevision` defaults to
+     * what this adapter last read; a recovered edit passes the revision it was based on.
+     */
+    async saveState(appState, {
+      eventId: targetEventId = currentEventId,
+      expectedRevision = knownRevisions.get(targetEventId) ?? null,
+      writer,
+    } = {}) {
       const now = new Date().toISOString();
-      const existing = normalizeEventRecord(await driver.loadEvent(currentEventId), now);
-      const event = existing ?? buildEventRecord({ id: currentEventId, name: '預設婚禮排座' }, now);
-      const saved = await saveEventSnapshot(event, appState, now);
-      currentEventId = event.id;
-      await driver.setSetting?.(CURRENT_EVENT_SETTING_ID, currentEventId);
+      // Used only when the activity has never been stored; otherwise its details are kept.
+      const fallback = buildEventRecord({ id: targetEventId, name: '預設婚禮排座' }, now);
+      const saved = await saveEventSnapshot(fallback, appState, now, expectedRevision, {
+        writer,
+        editsOnly: true,
+      });
+      if (saved.event.id === currentEventId) {
+        await driver.setSetting?.(CURRENT_EVENT_SETTING_ID, currentEventId);
+      }
       return {
         success: true,
         updatedAt: now,
@@ -138,14 +193,12 @@ export function createIndexedDbPersistenceAdapter({
     async switchEvent(nextEventId) {
       const event = normalizeEventRecord(await driver.loadEvent(nextEventId));
       if (!event) throw new Error('找不到指定活動');
+      const snapshot = await driver.loadSnapshot(event.id);
       currentEventId = event.id;
       await driver.setSetting?.(CURRENT_EVENT_SETTING_ID, currentEventId);
-      const snapshot = await driver.loadSnapshot(currentEventId);
-      return {
-        event,
-        events: await driver.listEvents(),
-        appState: snapshot?.appState ?? null,
-      };
+      const events = await driver.listEvents();
+      knownRevisions.set(event.id, revisionOf(snapshot));
+      return { event, events, appState: snapshot?.appState ?? null };
     },
     async duplicateEvent(sourceEventId, input = {}) {
       const sourceEvent = normalizeEventRecord(await driver.loadEvent(sourceEventId));
@@ -160,9 +213,15 @@ export function createIndexedDbPersistenceAdapter({
         lastExportedAt: null,
       });
     },
-    async deleteEvent(deletedEventId) {
+    async deleteEvent(deletedEventId, { writer } = {}) {
       const previousCurrentEventId = currentEventId;
-      await driver.deleteEvent(deletedEventId);
+      // Deleting the open activity must not destroy newer data this tab never showed.
+      await driver.deleteEvent(deletedEventId, {
+        expectedRevision: deletedEventId === previousCurrentEventId
+          ? knownRevisions.get(deletedEventId)
+          : undefined,
+        writer,
+      });
       const events = await driver.listEvents();
 
       if (events.length === 0) {
@@ -176,9 +235,13 @@ export function createIndexedDbPersistenceAdapter({
       const nextEvent = deletedEventId === previousCurrentEventId
         ? events[0]
         : events.find(event => event.id === previousCurrentEventId) ?? events[0];
+      const snapshot = await driver.loadSnapshot(nextEvent.id);
       currentEventId = nextEvent.id;
       await driver.setSetting?.(CURRENT_EVENT_SETTING_ID, currentEventId);
-      const snapshot = await driver.loadSnapshot(currentEventId);
+      // Staying on the same activity leaves the screen, and so its revision, unchanged.
+      if (nextEvent.id !== previousCurrentEventId) {
+        knownRevisions.set(nextEvent.id, revisionOf(snapshot));
+      }
       return { event: nextEvent, events, appState: snapshot?.appState ?? null };
     },
     async clearAllLocalData() {
@@ -190,6 +253,17 @@ export function createIndexedDbPersistenceAdapter({
         name: '預設婚禮排座',
         appState: null,
       });
+    },
+    async checkEventVersion(checkedEventId, { tab } = {}) {
+      if (!await driver.loadEvent(checkedEventId)) return 'deleted';
+      if (!knownRevisions.has(checkedEventId)) return 'current';
+      const snapshot = await driver.loadSnapshot(checkedEventId);
+      // Another tab may have stored this tab's own unload edits for it.
+      if (tab && snapshot?.lastWriter === tab) return 'current';
+      return revisionOf(snapshot) === knownRevisions.get(checkedEventId) ? 'current' : 'stale';
+    },
+    getKnownRevision(knownEventId) {
+      return knownRevisions.get(knownEventId);
     },
     subscribe() {
       return () => {};
@@ -211,7 +285,7 @@ export function createIndexedDbDriver({
 
     if (dbPromise) return dbPromise;
 
-    dbPromise = new Promise((resolve, reject) => {
+    const attempt = new Promise((resolve, reject) => {
       const request = indexedDBFactory.open(dbName, version);
 
       request.onupgradeneeded = () => {
@@ -221,14 +295,30 @@ export function createIndexedDbDriver({
         ensureObjectStore(db, LOCAL_FIRST_STORE_NAMES.settings);
       };
 
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        const db = request.result;
+        // Let other tabs upgrade or delete the database; the next call reopens it.
+        db.onversionchange = () => {
+          db.close();
+          forget(attempt);
+        };
+        db.onclose = () => forget(attempt);
+        resolve(db);
+      };
       request.onerror = () => reject(request.error ?? new Error('IndexedDB 開啟失敗'));
       request.onblocked = () => {
         console.warn('[indexedDbPersistence] IndexedDB upgrade is blocked by another tab.');
       };
     });
 
-    return dbPromise;
+    dbPromise = attempt;
+    // A failed open must not be cached, or every retry would fail until reload.
+    attempt.catch(() => forget(attempt));
+    return attempt;
+  }
+
+  function forget(attempt) {
+    if (dbPromise === attempt) dbPromise = null;
   }
 
   return {
@@ -259,38 +349,68 @@ export function createIndexedDbDriver({
         store => store.get(snapshotId)
       );
     },
-    async saveSnapshot({ event, snapshot }) {
-      const db = await openDatabase();
-      return new Promise((resolve, reject) => {
-        const transaction = db.transaction(
-          [
-            LOCAL_FIRST_STORE_NAMES.events,
-            LOCAL_FIRST_STORE_NAMES.eventSnapshots,
-            LOCAL_FIRST_STORE_NAMES.settings,
-          ],
-          'readwrite'
-        );
-
-        transaction.objectStore(LOCAL_FIRST_STORE_NAMES.events).put(event);
-        transaction.objectStore(LOCAL_FIRST_STORE_NAMES.eventSnapshots).put(snapshot);
-
-        transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB 儲存失敗'));
-        transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB 儲存已取消'));
-      });
-    },
-    async deleteEvent(eventId) {
+    async saveSnapshot({ event, snapshot, expectedRevision, writer, editsOnly }) {
       const db = await openDatabase();
       return new Promise((resolve, reject) => {
         const transaction = db.transaction(
           [LOCAL_FIRST_STORE_NAMES.events, LOCAL_FIRST_STORE_NAMES.eventSnapshots],
           'readwrite'
         );
+        const events = transaction.objectStore(LOCAL_FIRST_STORE_NAMES.events);
+        const snapshots = transaction.objectStore(LOCAL_FIRST_STORE_NAMES.eventSnapshots);
+        const storedEvent = events.get(event.id);
+        const storedSnapshot = snapshots.get(snapshot.id);
+        let outcome;
+        let written;
+        let writeError;
 
-        transaction.objectStore(LOCAL_FIRST_STORE_NAMES.events).delete(eventId);
-        transaction.objectStore(LOCAL_FIRST_STORE_NAMES.eventSnapshots).delete(eventId);
+        // Requests finish in order, so both reads are done here. Comparing and writing
+        // in one readwrite transaction keeps another tab from slipping in between.
+        storedSnapshot.onsuccess = () => {
+          outcome = planWrite(storedEvent.result, storedSnapshot.result, { expectedRevision, writer, editsOnly });
+          written = eventToStore(storedEvent.result, event, editsOnly);
+          if (outcome.conflict || outcome.skipped) return;
+          try {
+            events.put(written);
+            snapshots.put(stampSnapshot(snapshot, storedSnapshot.result, writer, outcome.revision));
+            // Nothing else to read, so commit without waiting for another callback.
+            transaction.commit?.();
+          } catch (error) {
+            // Keep the real reason, and never leave one record written without the other.
+            writeError = error;
+            transaction.abort();
+          }
+        };
 
-        transaction.oncomplete = () => resolve();
+        transaction.oncomplete = () => (outcome.conflict
+          ? reject(new SaveConflictError(outcome.conflict, event.id))
+          : resolve({ revision: outcome.revision, skipped: outcome.skipped, event: written }));
+        transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB 儲存失敗'));
+        transaction.onabort = () => reject(writeError ?? transaction.error ?? new Error('IndexedDB 儲存已取消'));
+      });
+    },
+    async deleteEvent(eventId, { expectedRevision, writer } = {}) {
+      const db = await openDatabase();
+      return new Promise((resolve, reject) => {
+        const transaction = db.transaction(
+          [LOCAL_FIRST_STORE_NAMES.events, LOCAL_FIRST_STORE_NAMES.eventSnapshots],
+          'readwrite'
+        );
+        const events = transaction.objectStore(LOCAL_FIRST_STORE_NAMES.events);
+        const snapshots = transaction.objectStore(LOCAL_FIRST_STORE_NAMES.eventSnapshots);
+        const stored = snapshots.get(eventId);
+        let stale = false;
+
+        stored.onsuccess = () => {
+          stale = isStaleDelete(stored.result, expectedRevision, writer);
+          if (stale) return;
+          events.delete(eventId);
+          snapshots.delete(eventId);
+        };
+
+        transaction.oncomplete = () => (stale
+          ? reject(new SaveConflictError('stale', eventId))
+          : resolve());
         transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB 刪除活動失敗'));
         transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB 刪除活動已取消'));
       });
@@ -352,11 +472,26 @@ export function createMemoryPersistenceDriver() {
     async loadSnapshot(snapshotId = CURRENT_SNAPSHOT_ID) {
       return stores.eventSnapshots.get(snapshotId) ?? null;
     },
-    async saveSnapshot({ event, snapshot }) {
-      stores.events.set(event.id, event);
-      stores.eventSnapshots.set(snapshot.id, snapshot);
+    async saveSnapshot({ event, snapshot, expectedRevision, writer, editsOnly }) {
+      const storedEvent = stores.events.get(event.id);
+      const storedSnapshot = stores.eventSnapshots.get(snapshot.id);
+      const { conflict, skipped, revision } = planWrite(storedEvent, storedSnapshot, {
+        expectedRevision,
+        writer,
+        editsOnly,
+      });
+      if (conflict) throw new SaveConflictError(conflict, event.id);
+      const written = eventToStore(storedEvent, event, editsOnly);
+      if (!skipped) {
+        stores.events.set(event.id, written);
+        stores.eventSnapshots.set(snapshot.id, stampSnapshot(snapshot, storedSnapshot, writer, revision));
+      }
+      return { revision, skipped, event: written };
     },
-    async deleteEvent(eventId) {
+    async deleteEvent(eventId, { expectedRevision, writer } = {}) {
+      if (isStaleDelete(stores.eventSnapshots.get(eventId), expectedRevision, writer)) {
+        throw new SaveConflictError('stale', eventId);
+      }
       stores.events.delete(eventId);
       stores.eventSnapshots.delete(eventId);
     },
@@ -372,6 +507,67 @@ export function createMemoryPersistenceDriver() {
       stores.settings.set(settingId, { id: settingId, value });
     },
   };
+}
+
+function revisionOf(snapshot) {
+  return Number.isInteger(snapshot?.revision) ? snapshot.revision : 0;
+}
+
+/**
+ * Decides one write against what is stored. It runs inside the write transaction.
+ *
+ * `expectedRevision == null` means "create": the activity must not exist yet.
+ * New records start from the clock so a reused id (clearing data recreates the
+ * default activity) never repeats a revision another tab still remembers.
+ * `writer` is `{ tab, seq }`: a tab's own last write never counts against it, and
+ * edits that are already stored are not written (or reported as a conflict) again.
+ */
+function planWrite(storedEvent, storedSnapshot, { expectedRevision, writer, editsOnly }) {
+  if (!storedEvent) {
+    return expectedRevision == null ? { revision: Date.now() } : { conflict: 'deleted' };
+  }
+  const revision = revisionOf(storedSnapshot);
+  if (editsOnly && writer && storedSnapshot?.writers?.[writer.tab] >= writer.seq) {
+    return { skipped: true, revision };
+  }
+  if (expectedRevision == null) return { conflict: 'stale' };
+  if (revision !== expectedRevision && !wroteLast(storedSnapshot, writer)) return { conflict: 'stale' };
+  return { revision: revision + 1 };
+}
+
+function wroteLast(storedSnapshot, writer) {
+  return Boolean(writer) && storedSnapshot?.lastWriter === writer.tab;
+}
+
+/** Saving edits keeps the stored activity details; other writes replace them. */
+function eventToStore(storedEvent, event, editsOnly) {
+  return editsOnly && storedEvent
+    ? { ...normalizeEventRecord(storedEvent), updatedAt: event.updatedAt }
+    : event;
+}
+
+/** Records who wrote what, keeping the most recent tabs only. */
+function stampSnapshot(snapshot, storedSnapshot, writer, revision) {
+  const writers = { ...storedSnapshot?.writers };
+  if (writer) {
+    const seq = Math.max(writer.seq, writers[writer.tab] ?? 0);
+    delete writers[writer.tab];
+    writers[writer.tab] = seq;
+  }
+  return {
+    ...snapshot,
+    revision,
+    lastWriter: writer?.tab ?? null,
+    writers: Object.fromEntries(Object.entries(writers).slice(-WRITERS_KEPT)),
+  };
+}
+
+/** Deleting something already gone is fine; deleting a newer version is not. */
+function isStaleDelete(storedSnapshot, expectedRevision, writer) {
+  return expectedRevision != null
+    && Boolean(storedSnapshot)
+    && revisionOf(storedSnapshot) !== expectedRevision
+    && !wroteLast(storedSnapshot, writer);
 }
 
 function buildEventRecord(input = {}, timestamp = new Date().toISOString()) {

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 
 const HEADCOUNT_ISSUE_LABELS = {
   missing: '缺少人數',
@@ -34,9 +34,34 @@ function formatHeadcountIssueCounts(counts) {
     .join('，');
 }
 
-export function useGuestImportFlow({ fetchGuests, importGuests, toast }) {
-  const [lastImportSummary, setLastImportSummary] = useState(null);
+const NOTICE_NAME_LIMIT = 5;
 
+function formatNoticeList(items, unit) {
+  const shown = items.slice(0, NOTICE_NAME_LIMIT).join('、');
+  return items.length > NOTICE_NAME_LIMIT ? `${shown} 等 ${items.length} ${unit}` : shown;
+}
+
+const NOTICE_SPECS = [
+  { key: 'duplicates', label: '同名列只匯入第一筆', unit: '位', format: item => item.name },
+  { key: 'companionNameConflicts', label: '與現有同行者同名，未匯入', unit: '位', format: item => item.name },
+  { key: 'removedCompanions', label: '人數調降，已移除同行', unit: '位', format: item => item.name },
+  { key: 'protectedCompanionsKept', label: '已改名或鎖定，保留同行', unit: '位', format: item => item.name },
+  { key: 'lockedPartiesNotMoved', label: '有鎖定賓客，整組未換桌', unit: '組', format: item => `${item.sourceName}（${item.tableLabel}）` },
+  { key: 'fullTablePartiesNotMoved', label: '指定桌次座位不足，未完整安排', unit: '組', format: item => `${item.sourceName}（${item.tableLabel}）` },
+];
+
+// Names behind each thing the last import did not do as the source asked.
+export function buildImportNotices(summary) {
+  return NOTICE_SPECS
+    .filter(spec => summary?.[spec.key]?.length > 0)
+    .map(spec => ({
+      id: spec.key,
+      label: spec.label,
+      detail: formatNoticeList(summary[spec.key].map(spec.format), spec.unit),
+    }));
+}
+
+export function useGuestImportFlow({ fetchGuests, importGuests, onImported, toast }) {
   const handleImportRows = useCallback((guests, options = {}) => {
     try {
       if (!guests) return false;
@@ -56,9 +81,15 @@ export function useGuestImportFlow({ fetchGuests, importGuests, toast }) {
         assigned = 0,
         createdTables = 0,
         unassignedDueToFullTables = 0,
+        duplicates = [],
+        companionNameConflicts = [],
+        removedCompanions = [],
+        protectedCompanionsKept = [],
+        lockedPartiesNotMoved = [],
+        fullTablePartiesNotMoved = [],
       } = importGuests(guests, { sourceType: options.sourceType ?? 'google-sheets' });
 
-      setLastImportSummary({
+      const summary = {
         added,
         updated,
         skipped: sourceDuplicateRows,
@@ -73,9 +104,16 @@ export function useGuestImportFlow({ fetchGuests, importGuests, toast }) {
         truncatedHeadcountRows: headcountIssues.counts.truncated ?? 0,
         headcountIssueCounts: headcountIssues.counts,
         headcountDiagnostics: headcountIssues.diagnostics,
+        duplicates,
+        companionNameConflicts,
+        removedCompanions,
+        protectedCompanionsKept,
+        lockedPartiesNotMoved,
+        fullTablePartiesNotMoved,
         sourceType: options.sourceType ?? 'google-sheets',
         importedAt: new Date().toISOString(),
-      });
+      };
+      onImported(summary);
 
       const details = [];
       if (assigned > 0) details.push(`依桌次安排 ${assigned} 位`);
@@ -101,7 +139,10 @@ export function useGuestImportFlow({ fetchGuests, importGuests, toast }) {
 
       if (headcountIssues.diagnostics.length > 0) {
         const issueSummary = formatHeadcountIssueCounts(headcountIssues.counts);
-        toast.warn(`匯入人數需確認：${issueSummary}；已用安全值處理，請檢查來源資料的人數欄位。`);
+        toast.warn(`匯入人數需確認：${issueSummary}；新賓客以安全值處理，既有賓客缺少或無效的人數維持原狀。`);
+      }
+      if (buildImportNotices(summary).length > 0) {
+        toast.warn('部分資料未照名單變更，姓名清單請到「賓客」分頁查看。');
       }
 
       return true;
@@ -109,7 +150,7 @@ export function useGuestImportFlow({ fetchGuests, importGuests, toast }) {
       toast.error(`匯入失敗：${err?.message ?? '未知錯誤'}`);
       return false;
     }
-  }, [importGuests, toast]);
+  }, [importGuests, onImported, toast]);
 
   const handleImport = useCallback(async (options = {}) => {
     try {
@@ -125,7 +166,6 @@ export function useGuestImportFlow({ fetchGuests, importGuests, toast }) {
   }, [fetchGuests, handleImportRows, toast]);
 
   return {
-    lastImportSummary,
     handleImport,
     handleImportRows,
   };

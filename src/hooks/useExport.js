@@ -3,8 +3,8 @@ import * as XLSX from 'xlsx';
 import { buildCsvExportRows } from '../utils/csvExportBuilder';
 import {
   buildFloorDesignSvgExport,
-  createFloorDesignSvgBlob,
-  renderFloorDesignPngBlob,
+  createFloorDesignDownloadBlob,
+  downloadFloorDesignBlob,
 } from '../utils/floorDesignImageExport';
 import { buildWeddingFloorPrintHTML } from '../utils/floorPrintHTMLBuilder';
 import { buildJsonBackup } from '../utils/jsonExportBuilder';
@@ -148,13 +148,11 @@ export function useExport(state, options = {}) {
       });
       if (!await confirmFloorDesignWarnings(artifact.layoutModel, '座位圖 SVG', requestConfirm)) return;
 
-      const blob = createFloorDesignSvgBlob(artifact.svg);
-      const url = URL.createObjectURL(blob);
-      triggerDownload(url, artifact.fileNames.svg);
-      URL.revokeObjectURL(url);
+      const blob = await createFloorDesignDownloadBlob(artifact, 'svg');
+      downloadFloorDesignBlob(blob, artifact.fileNames.svg);
     } catch (err) {
       console.error('[useExport] Floor design SVG export failed:', err);
-      alert('座位圖 SVG 匯出失敗，請稍後再試');
+      alert(err.userMessage ?? '座位圖 SVG 匯出失敗，請稍後再試');
     }
   }, [state, floorDesignOptions, coupleNames, requestConfirm]);
 
@@ -168,13 +166,11 @@ export function useExport(state, options = {}) {
       });
       if (!await confirmFloorDesignWarnings(artifact.layoutModel, '座位圖 PNG', requestConfirm)) return;
 
-      const blob = await renderFloorDesignPngBlob(artifact.svg, { size: artifact.rasterSize });
-      const url = URL.createObjectURL(blob);
-      triggerDownload(url, artifact.fileNames.png);
-      URL.revokeObjectURL(url);
+      const blob = await createFloorDesignDownloadBlob(artifact, 'png');
+      downloadFloorDesignBlob(blob, artifact.fileNames.png);
     } catch (err) {
       console.error('[useExport] Floor design PNG export failed:', err);
-      alert('座位圖 PNG 匯出失敗，請稍後再試');
+      alert(err.userMessage ?? '座位圖 PNG 匯出失敗，請稍後再試');
     }
   }, [state, floorDesignOptions, coupleNames, requestConfirm]);
 

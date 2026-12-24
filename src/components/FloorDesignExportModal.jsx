@@ -1,8 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   buildFloorDesignSvgExport,
-  createFloorDesignSvgBlob,
-  renderFloorDesignPngBlob,
+  createFloorDesignDownloadBlob,
+  downloadFloorDesignBlob,
 } from '../utils/floorDesignImageExport';
 import {
   buildFloorDesignLabelOverrideStorageKey,
@@ -22,6 +22,10 @@ import {
   persistFloorDesignTableOverrides,
   readFloorDesignTableOverrides,
 } from '../utils/floorDesignTableOverrides';
+import {
+  getManualAdjustmentFrame,
+  toStoredOverridePoint,
+} from '../utils/floorDesignLayoutModel';
 import { buildWeddingFloorPrintHTML } from '../utils/floorPrintHTMLBuilder';
 import { openPrintDocument } from '../utils/printWindow';
 import {
@@ -65,7 +69,6 @@ const PREVIEW_ZOOM_MIN = 0.75;
 const PREVIEW_ZOOM_MAX = 2.5;
 const PREVIEW_ZOOM_STEP = 0.25;
 const SHORT_COARSE_LANDSCAPE_QUERY = '(min-width: 761px) and (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse)';
-const DOWNLOAD_URL_REVOKE_DELAY_MS = 60_000;
 
 const FloorDesignExportModal = forwardRef(function FloorDesignExportModal({
   state,
@@ -109,7 +112,7 @@ const FloorDesignExportModal = forwardRef(function FloorDesignExportModal({
   const [exportError, setExportError] = useState('');
   const shortCoarseLandscape = useShortCoarseLandscape();
   const compactFlow = mobileWorkspace || shortCoarseLandscape;
-  const exportLocked = mode === 'png' && isExporting;
+  const exportLocked = mode !== 'pdf' && isExporting;
 
   const handleRequestClose = () => {
     if (exportLocked) return;
@@ -260,20 +263,21 @@ const FloorDesignExportModal = forwardRef(function FloorDesignExportModal({
   };
 
   const handleMobileGestureCommit = ({ type, id, overridePoint }) => {
+    const storedPoint = toStoredOverridePoint(model, type, id, overridePoint);
     if (type === 'label') {
       applyLabelOverrides({
         ...labelOverrides,
-        [id]: overridePoint,
+        [id]: storedPoint,
       });
     } else if (type === 'venue') {
       applyVenueOverrides({
         ...venueOverrides,
-        [id]: overridePoint,
+        [id]: storedPoint,
       });
     } else if (type === 'table') {
       applyTableOverrides({
         ...tableOverrides,
-        [id]: overridePoint,
+        [id]: storedPoint,
       });
     }
   };
@@ -464,18 +468,13 @@ const FloorDesignExportModal = forwardRef(function FloorDesignExportModal({
   const handleDownloadExport = async () => {
     setIsExporting(true);
     try {
-      if (mode === 'png') {
-        const blob = await renderFloorDesignPngBlob(preview.artifact.svg, { size: preview.artifact.rasterSize });
-        triggerBlobDownload(blob, preview.artifact.fileNames.png);
-      } else {
-        const blob = createFloorDesignSvgBlob(preview.artifact.svg);
-        triggerBlobDownload(blob, preview.artifact.fileNames.svg);
-      }
+      const blob = await createFloorDesignDownloadBlob(preview.artifact, mode);
+      downloadFloorDesignBlob(blob, preview.artifact.fileNames[mode]);
       setExportFeedback('檔案已交由瀏覽器處理，請至下載項目確認。');
       return { status: 'success' };
     } catch (err) {
       console.error('[FloorDesignExportModal] export failed:', err);
-      setExportError(`${exportConfig.actionLabel}失敗，請重試。`);
+      setExportError(err.userMessage ?? `${exportConfig.actionLabel}失敗，請重試。`);
       return { status: 'error', error: err };
     } finally {
       setIsExporting(false);
@@ -614,7 +613,7 @@ const FloorDesignExportModal = forwardRef(function FloorDesignExportModal({
       );
       applyLabelOverrides({
         ...labelOverrides,
-        [activeDrag.id]: nextPoint,
+        [activeDrag.id]: toStoredOverridePoint(preview.artifact.layoutModel, 'label', activeDrag.id, nextPoint),
       });
     } else if (activeDrag.type === 'venue') {
       const venueBox = findVenueElementBox(preview.artifact.layoutModel, activeDrag.id);
@@ -628,7 +627,7 @@ const FloorDesignExportModal = forwardRef(function FloorDesignExportModal({
       );
       applyVenueOverrides({
         ...venueOverrides,
-        [activeDrag.id]: nextPoint,
+        [activeDrag.id]: toStoredOverridePoint(preview.artifact.layoutModel, 'venue', activeDrag.id, nextPoint),
       });
     } else if (activeDrag.type === 'table') {
       const tableBox = findTableBox(preview.artifact.layoutModel, activeDrag.id);
@@ -651,7 +650,7 @@ const FloorDesignExportModal = forwardRef(function FloorDesignExportModal({
 
       applyTableOverrides({
         ...tableOverrides,
-        [activeDrag.id]: resolution.overridePoint,
+        [activeDrag.id]: toStoredOverridePoint(preview.artifact.layoutModel, 'table', activeDrag.id, resolution.overridePoint),
       });
     }
   };
@@ -1340,10 +1339,6 @@ const FloorDesignExportModal = forwardRef(function FloorDesignExportModal({
 
 export default FloorDesignExportModal;
 
-function getManualAdjustmentFrame(layoutModel) {
-  return layoutModel?.manualAdjustmentFrame ?? layoutModel?.contentFrame;
-}
-
 function findSeatLabel(layoutModel, guestId) {
   if (!guestId) return null;
 
@@ -1456,31 +1451,6 @@ function formatLayoutMode(layoutMode) {
 
 function formatMm(value) {
   return Number.isFinite(value) ? `${Math.round(value * 10) / 10} mm` : '-';
-}
-
-function triggerDownload(url, filename) {
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  try {
-    document.body.appendChild(anchor);
-    anchor.click();
-  } finally {
-    anchor.remove();
-  }
-}
-
-function triggerBlobDownload(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  try {
-    triggerDownload(url, filename);
-  } finally {
-    scheduleObjectUrlRevoke(url);
-  }
-}
-
-function scheduleObjectUrlRevoke(url) {
-  window.setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_REVOKE_DELAY_MS);
 }
 
 function useShortCoarseLandscape() {

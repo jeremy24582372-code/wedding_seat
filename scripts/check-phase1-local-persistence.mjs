@@ -7,6 +7,7 @@ import {
   createMemoryPersistenceDriver,
   LOCAL_FIRST_STORE_NAMES,
 } from '../src/utils/indexedDbPersistence.js';
+import { createLocalSaveCoordinator } from '../src/utils/localSaveCoordinator.js';
 
 const projectRoot = process.cwd();
 
@@ -69,10 +70,15 @@ assertExcludes(persistedStoreSource, [
   'fbReady',
 ], 'Public persisted store must not import or expose Firebase runtime details');
 
+assertExcludes(read('src/utils/localSaveCoordinator.js'), [
+  "../firebase",
+  'legacyFirebasePersistence',
+  'Firebase',
+], 'Local save coordinator must not import or expose Firebase runtime details');
+
 assertIncludes(persistedStoreSource, [
   'localFirstPersistenceAdapter',
-  'adapter.loadState()',
-  'adapter.saveState(next)',
+  'createLocalSaveCoordinator',
   'storageReady',
   'storageStatus',
   'retryFailedSave',
@@ -142,5 +148,18 @@ const restoredState = await adapter.loadState();
 assert.deepEqual(restoredState, mutatedState, 'Local-first persistence adapter must round-trip the complete AppState');
 assert.equal(memoryDriver.stores.events.size, 1, 'Adapter must create an event wrapper record for the AppState');
 assert.equal(memoryDriver.stores.eventSnapshots.size, 1, 'Adapter must create the current event snapshot record');
+
+// The persisted store's coordinator loads and saves through that same adapter boundary.
+const coordinator = createLocalSaveCoordinator({ adapter, createChannel: () => null });
+const loadedOnce = new Promise(resolveLoaded => {
+  coordinator.subscribe(snapshot => { if (snapshot.storageReady) resolveLoaded(snapshot); });
+});
+coordinator.start();
+assert.deepEqual((await loadedOnce).state.guests, mutatedState.guests, 'Coordinator must load through the adapter');
+coordinator.setState(previous => ({ ...previous, lastSaved: '2026-06-23T00:00:00.000Z' }));
+await coordinator.saveNow();
+assert.equal((await adapter.loadState()).lastSaved, '2026-06-23T00:00:00.000Z', 'Coordinator must save through the adapter');
+assert.equal(coordinator.getSnapshot().storageStatus, 'saved');
+coordinator.stop();
 
 console.log('Phase 1 Local-first persistence smoke passed.');

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { normalizeSeatingState } from '../utils/seatingIntegrity.js';
 
 /**
  * useUndoRedo — Generic undo/redo hook for seating state.
@@ -26,6 +27,13 @@ export function useUndoRedo({ maxHistory = 30 } = {}) {
     pointerRef.current = pointer;
   }, [pointer]);
 
+  // An import summary rides on the snapshot its import produced and is handed
+  // down to later ones, so it follows undo, redo and clearHistory by itself.
+  const pendingImportSummaryRef = useRef(null);
+  const recordImportSummary = useCallback((summary) => {
+    pendingImportSummaryRef.current = summary;
+  }, []);
+
   const canUndo = pointer > 0;
   const canRedo = pointer < history.length - 1;
 
@@ -37,18 +45,27 @@ export function useUndoRedo({ maxHistory = 30 } = {}) {
   const capture = useCallback((state, options = {}) => {
     const snapshot = createUndoSnapshot(state, options);
     if (!snapshot) return;
+    // Taken outside the updater, which React may run twice.
+    const recorded = pendingImportSummaryRef.current;
+    pendingImportSummaryRef.current = null;
 
     setHistory((prev) => {
       const current = pointerRef.current;
+      const importSummary = recorded ?? prev[current]?.importSummary ?? null;
 
       // Don't push duplicates — compare JSON of the last snapshot
       if (current >= 0 && current < prev.length) {
-        if (snapshotsEqual(prev[current], snapshot)) return prev;
+        if (snapshotsEqual(prev[current], snapshot)) {
+          // An import that changed nothing still has its summary to show.
+          return recorded
+            ? prev.map((item, index) => (index === current ? { ...item, importSummary } : item))
+            : prev;
+        }
       }
 
       // Trim redo future
       const base = prev.slice(0, current + 1);
-      const next = [...base, snapshot];
+      const next = [...base, { ...snapshot, importSummary }];
 
       // Enforce max history depth
       if (next.length > maxHistory) {
@@ -67,6 +84,7 @@ export function useUndoRedo({ maxHistory = 30 } = {}) {
    * restoreState, where undo would not make conceptual sense.
    */
   const clearHistory = useCallback(() => {
+    pendingImportSummaryRef.current = null;
     setHistory([]);
     setPointer(-1);
   }, []);
@@ -102,6 +120,8 @@ export function useUndoRedo({ maxHistory = 30 } = {}) {
     redo,
     canUndo,
     canRedo,
+    importSummary: history[pointer]?.importSummary ?? null,
+    recordImportSummary,
   };
 }
 
@@ -129,9 +149,13 @@ export function createUndoSnapshot(state, { floorPlanSettings = null } = {}) {
 function snapshotsEqual(a, b) {
   if (a === b) return true;
   if (!a || !b) return false;
-  // Shallow comparison by JSON — snapshots are small enough for this
+  // Compare by JSON — snapshots are small enough for this. Undo and redo restore
+  // through normalizeSeatingState, so compare that form; otherwise the restored
+  // state looks like a new edit and throws the redo stack away.
+  const comparable = ({ appState, floorPlanSettings }) =>
+    JSON.stringify([normalizeSeatingState(appState), floorPlanSettings]);
   try {
-    return JSON.stringify(a) === JSON.stringify(b);
+    return comparable(a) === comparable(b);
   } catch {
     return false;
   }

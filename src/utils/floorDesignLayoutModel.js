@@ -57,6 +57,20 @@ const MANUAL_ADJUSTMENT_META_CLEARANCE_MM = 2;
 const LAYOUT_MODE_SOURCE_POSITION = 'source-position';
 const LAYOUT_MODE_ALIGNED_GRID = 'aligned-grid';
 
+// Header drawn by floor-design-background/OUTPUT.png (1055x1491), which is stretched
+// over the whole page: the heart under the title ends on row 421.
+const ARTWORK_HEADER_BOTTOM_RATIO = 421 / 1491;
+// The couple's names flank that heart: 77.5mm on the 297mm reference page.
+const COUPLE_NAME_CENTER_RATIO = 77.5 / FLOOR_DESIGN_PAGE.height;
+// Mirrors the SVG name style: 8.5mm font, Chinese part 0.5mm lower, ~0.6em below centre.
+const COUPLE_NAME_REACH_MM = 0.5 + 8.5 * 0.6;
+const HEADER_CLEARANCE_MM = 1;
+// How close header avoidance may bring two things: the label collision padding (0.6mm)
+// plus room for positions being rounded to 0.001mm.
+const MIN_HEADER_FIT_CLEARANCE_MM = 0.61;
+const MAX_HEADER_FIT_CLEARANCE_MM = 60;
+const HEADER_SPACE_MESSAGE = '上方標題區的空間不足，部分桌次或姓名仍會蓋住標題或新人姓名。可在互動畫布開啟「畫布大小設定」加大畫布（橫式畫布請優先加高）後重新產生預覽，或直接在預覽中拖動桌子與姓名避開標題。';
+
 function round(value, precision = 3) {
   return Number(value.toFixed(precision));
 }
@@ -140,9 +154,18 @@ export function resolveFloorDesignHeaderMetrics(page = FLOOR_DESIGN_PAGE, conten
   const titleY = Math.max(ruleY + 8.2 * scale, headerBottom * 0.64);
   const metaY = Math.min(headerBottom - 4.2 * scale, Math.max(titleY + 7.2 * scale, headerBottom * 0.79));
   const metaTextBottomY = metaY + HEADER_META_FONT_SIZE_MM * scale * HEADER_META_DESCENT_RATIO;
+  const pageHeight = normalizePositiveNumber(page.height, FLOOR_DESIGN_PAGE.height);
+  const coupleNameY = pageHeight * COUPLE_NAME_CENTER_RATIO;
+  // Automatic placement stays below this line; manual adjustments may still cross it.
+  const safeBottomY = Math.max(
+    pageHeight * ARTWORK_HEADER_BOTTOM_RATIO,
+    coupleNameY + COUPLE_NAME_REACH_MM * clamp(scale, 0.58, 1.08)
+  ) + HEADER_CLEARANCE_MM;
 
   return {
     scale: round(scale, 6),
+    coupleNameY: round(coupleNameY),
+    safeBottomY: round(safeBottomY),
     coupleY: round(coupleY),
     ruleY: round(ruleY),
     titleY: round(titleY),
@@ -1558,6 +1581,200 @@ function buildSeatDots(table, printCenter, transform, tableGeometry, sourceGeome
   });
 }
 
+/**
+ * What a table occupies on the page: its seats and top (`solid`), its own names, and the
+ * wider surface that only other tables' names have to stay out of.
+ */
+function measureTableBoxes({ printPosition, printGeometry, seatDots, seatLabels }, hasExplicitMainTable, label) {
+  const { centerX, centerY, radius, seatOrbitRadius } = printPosition;
+  // The main-table medallion has a minimum size of its own (see the SVG builder).
+  const medallion = isMainTableLabel(label, hasExplicitMainTable)
+    ? Math.max(6, radius * 0.42) + 3
+    : 0;
+  const reach = Math.max(seatOrbitRadius, medallion);
+  const dotReach = dot => Math.max(0.9, dot.dotRadius);
+  const around = (x, y, size, kind) => ({ x1: x - size, y1: y - size, x2: x + size, y2: y + size, kind });
+
+  return [
+    {
+      x1: Math.min(centerX - reach, printGeometry.bounds.left, ...seatDots.map(dot => dot.printPoint.x - dotReach(dot))),
+      y1: Math.min(centerY - reach, printGeometry.bounds.top, ...seatDots.map(dot => dot.printPoint.y - dotReach(dot))),
+      x2: Math.max(centerX + reach, printGeometry.bounds.right, ...seatDots.map(dot => dot.printPoint.x + dotReach(dot))),
+      y2: Math.max(centerY + reach, printGeometry.bounds.bottom, ...seatDots.map(dot => dot.printPoint.y + dotReach(dot))),
+      kind: 'solid',
+    },
+    around(centerX, centerY, radius + 0.8, 'surface'),
+    ...seatLabels.map(({ labelBox }) => ({
+      x1: labelBox.x,
+      y1: labelBox.y,
+      x2: labelBox.x + labelBox.width,
+      y2: labelBox.y + labelBox.height,
+      kind: 'name',
+    })),
+  ];
+}
+
+/** `limits[a][b]`: how much further row `a` may move down than row `b` without covering more. */
+function measureRowLimits(rows) {
+  const unlimited = () => rows.map(() => rows.map(() => Number.POSITIVE_INFINITY));
+  const gaps = unlimited();
+  const order = unlimited();
+  const padding = MIN_HEADER_FIT_CLEARANCE_MM;
+
+  rows.forEach((row, rowIndex) => {
+    rows.forEach((other, otherIndex) => {
+      if (otherIndex === rowIndex) return;
+      // Rows never pass each other, which also keeps a dragged position reversible.
+      const distance = other.y - row.y;
+      if (distance > -0.001) order[rowIndex][otherIndex] = Math.max(0, distance) * 0.9;
+      if (otherIndex < rowIndex) return;
+
+      row.boxes.forEach(first => {
+        other.boxes.forEach(second => {
+          const surfaceOnly = first.kind === 'surface' || second.kind === 'surface';
+          if (surfaceOnly && first.kind !== 'name' && second.kind !== 'name') return;
+          if (first.x1 >= second.x2 + padding || second.x1 >= first.x2 + padding) return;
+
+          const firstIsUpper = first.y1 + first.y2 <= second.y1 + second.y2;
+          const [upper, lower] = firstIsUpper ? [first, second] : [second, first];
+          const from = firstIsUpper ? rowIndex : otherIndex;
+          const to = firstIsUpper ? otherIndex : rowIndex;
+          gaps[from][to] = Math.min(gaps[from][to], Math.max(0, lower.y1 - upper.y2));
+        });
+      });
+    });
+  });
+
+  return clearance => gaps.map((row, rowIndex) => row.map((gap, otherIndex) => (
+    Math.min(order[rowIndex][otherIndex], Math.max(0, gap - clearance))
+  )));
+}
+
+/**
+ * Header avoidance may only use spare room. Rows move straight down: all by the same
+ * distance when there is room for that, which keeps the arrangement as it is, otherwise
+ * each as little as the header or the row above requires. Nothing is resized, and
+ * nothing is brought close enough to cover something it did not already cover.
+ */
+function resolveRowShifts(rows, headerBottom, frameBottom) {
+  const visible = row => row.boxes.filter(box => box.kind !== 'surface');
+  const needs = rows.map(row => (
+    row.isTable ? Math.max(0, headerBottom - Math.min(...visible(row).map(box => box.y1))) : 0
+  ));
+  const maxNeed = Math.max(0, ...needs);
+  if (maxNeed <= 0.001) return { shifts: rows.map(() => 0), cleared: true };
+
+  const rooms = rows.map(row => (
+    row.fixed ? 0 : Math.max(0, frameBottom - Math.max(...visible(row).map(box => box.y2)))
+  ));
+  const limitsAt = measureRowLimits(rows);
+  const together = rows.map(row => (row.fixed ? 0 : maxNeed));
+  const fitsTogether = together.every((shift, index) => shift <= rooms[index] + 1e-6)
+    && limitsAt(MIN_HEADER_FIT_CLEARANCE_MM).every((row, from) => (
+      row.every((limit, to) => together[from] - together[to] <= limit + 1e-6)
+    ));
+  if (fitsTogether) return { shifts: together, cleared: true };
+
+  const solve = clearance => {
+    const limits = limitsAt(clearance);
+    const relax = apply => {
+      let changed = true;
+      while (changed) {
+        changed = false;
+        limits.forEach((row, from) => row.forEach((limit, to) => {
+          changed = apply(from, to, limit) || changed;
+        }));
+      }
+    };
+    // The furthest each row could go, then the least it has to.
+    const most = rooms.map(room => Math.min(room, maxNeed));
+    relax((from, to, limit) => {
+      if (most[from] <= most[to] + limit + 1e-6) return false;
+      most[from] = most[to] + limit;
+      return true;
+    });
+    const shifts = needs.map((need, index) => Math.min(need, most[index]));
+    relax((from, to, limit) => {
+      if (shifts[to] >= shifts[from] - limit - 1e-6) return false;
+      shifts[to] = shifts[from] - limit;
+      return true;
+    });
+
+    return { shifts, cleared: needs.every((need, index) => shifts[index] >= need - 0.001) };
+  };
+
+  // Share the squeeze evenly: keep the widest clearance that still clears the header.
+  let best = solve(MIN_HEADER_FIT_CLEARANCE_MM);
+  if (!best.cleared) return best;
+  let low = MIN_HEADER_FIT_CLEARANCE_MM;
+  let high = MAX_HEADER_FIT_CLEARANCE_MM;
+  for (let step = 0; step < 16; step += 1) {
+    const middle = (low + high) / 2;
+    const candidate = solve(middle);
+    if (candidate.cleared) {
+      best = candidate;
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+
+  return best;
+}
+
+/** Linear between `[x, value]` points sorted by x, constant beyond both ends. */
+function interpolate(points, x) {
+  if (points.length === 0) return 0;
+  const next = points.findIndex(([pointX]) => pointX >= x);
+  if (next === 0) return points[0][1];
+  if (next < 0) return points[points.length - 1][1];
+  const [x0, value0] = points[next - 1];
+  const [x1, value1] = points[next];
+  return x1 - x0 < 1e-6 ? value1 : value0 + (value1 - value0) * (x - x0) / (x1 - x0);
+}
+
+/** The position before header avoidance that is now shown at `shiftedY`. */
+function removeHeaderShift(anchors, shiftedY) {
+  return shiftedY - interpolate(anchors.map(([y, shift]) => [y + shift, shift]), shiftedY);
+}
+
+/** Where names and venue objects can be dropped on screen: the frame follows the vertical offset. */
+export function getManualAdjustmentFrame(layoutModel) {
+  const frame = layoutModel?.manualAdjustmentFrame ?? layoutModel?.contentFrame;
+  return frame && { ...frame, y: round(frame.y + (layoutModel.effectiveContentOffsetY ?? 0)) };
+}
+
+/**
+ * Overrides are stored as positions in the layout before header avoidance, so that
+ * old and new drags mean the same thing. Converts a point the preview is about to
+ * commit (the point shown on screen) into that stored form.
+ */
+export function toStoredOverridePoint(layoutModel, type, id, point) {
+  const { anchors = [], venuesFollow = false } = layoutModel?.headerShift ?? {};
+
+  if (type === 'label') {
+    const table = layoutModel?.tables?.find(item => item.seatLabels.some(label => label.guestId === id));
+    return { x: point.x, y: round(point.y - (table?.headerShiftMm ?? 0)) };
+  }
+  if (type === 'table') {
+    const table = layoutModel?.tables?.find(item => item.id === id);
+    if (!table) return { ...point };
+    // A table override is the top-left before the vertical offset slider is applied.
+    const toCenter = table.printPosition.seatOrbitRadius + layoutModel.effectiveContentOffsetY;
+    return { x: point.x, y: round(removeHeaderShift(anchors, point.y + toCenter) - toCenter) };
+  }
+  if (type === 'venue' && venuesFollow) {
+    const element = layoutModel?.venueElements?.find(item => item.id === id);
+    if (!element) return { ...point };
+    const toCenter = element.printBox.height / 2;
+    return { x: point.x, y: round(removeHeaderShift(anchors, point.y + toCenter) - toCenter) };
+  }
+
+  return { ...point };
+}
+
+const shiftDown = (box, distance) => ({ ...box, y: round(box.y + distance) });
+
 function buildRelativePositionSignature(sourceCenter, printCenter, sourceCentroid, printCentroid) {
   const sourceDx = sourceCenter.x - sourceCentroid.x;
   const sourceDy = sourceCenter.y - sourceCentroid.y;
@@ -1716,6 +1933,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
       minVerticalTableGapMm
     );
   const printCenters = spacingSolution.centers;
+  const sourceGeometries = tableEntries.map(table => buildSourceTableGeometry(table, tableGeometry));
   const hasExplicitMainTable = tableEntries.some(table => isExplicitMainTableLabel(table.label));
   const baseResolvedPrintCenters = tableEntries.map((table, index) => {
     const override = tableOverrides[table.id];
@@ -1755,27 +1973,28 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
       height: manualAdjustmentFrame.height,
     }
     : manualAdjustmentFrame;
-  const venueElements = buildVenueElementLayouts(venueEntries, transform, venueElementOverrides, shiftedManualAdjustmentFrame);
-  const printCentroid = buildCentroid(resolvedPrintCenters);
+  // The layout before header avoidance: what stored overrides and storage keys describe.
+  const unshiftedVenueElements = buildVenueElementLayouts(venueEntries, transform, venueElementOverrides, shiftedManualAdjustmentFrame);
+  const unshiftedCentroid = buildCentroid(resolvedPrintCenters);
 
-  const tables = tableEntries.map((table, index) => {
-    const printCenterPoint = resolvedPrintCenters[index];
+  /** One table drawn `shift` mm below the given centre; its names keep their places around it. */
+  const buildTable = (table, index, centerPoint, shift, overrides) => {
     const printCenter = {
-      x: round(printCenterPoint.x),
-      y: round(printCenterPoint.y),
+      x: round(centerPoint.x),
+      y: round(centerPoint.y + shift),
     };
     const printRadius = round(printTableRadius);
-    const sourceGeometry = buildSourceTableGeometry(table, tableGeometry);
+    const sourceGeometry = sourceGeometries[index];
     const printGeometry = buildPrintTableGeometry(sourceGeometry, printCenter, transform);
     const seatDots = buildSeatDots(table, printCenter, transform, tableGeometry, sourceGeometry);
     const seatLabels = buildCompactAwareSeatLabels(
       table,
       seatDots,
-      contentFrame,
+      shiftDown(contentFrame, shift),
       hasExplicitMainTable,
       guestNameFontScale,
-      labelOverrides,
-      shiftedManualAdjustmentFrame
+      Object.fromEntries(Object.entries(overrides).map(([guestId, point]) => [guestId, shiftDown(point, shift)])),
+      { ...shiftedManualAdjustmentFrame, height: shiftedManualAdjustmentFrame.height + shift }
     );
 
     return {
@@ -1807,15 +2026,106 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
         table.sourceCenter,
         printCenter,
         sourceCentroid,
-        printCentroid
+        unshiftedCentroid
       ),
       seats: table.seats,
       seatDots,
       seatLabels,
       occupancy: table.occupancy,
       capacity: table.capacity,
+      headerShiftMm: shift,
+    };
+  };
+
+  // Header avoidance is measured on the automatic placement only, so that dragging
+  // one thing never moves the others. `avoidHeader: false` is used to compare.
+  const avoidHeader = options.avoidHeader !== false;
+  const automaticCenters = printCenters.map(c => ({ x: c.x, y: c.y + effectiveContentOffsetY }));
+  const tableLanes = avoidHeader ? groupAxisLanes(automaticCenters.map(c => c.y)) : [];
+  const tableRows = tableLanes.map(lane => ({
+    y: lane.value,
+    isTable: true,
+    indexes: lane.indexes,
+    boxes: lane.indexes.flatMap(index => {
+      const table = tableEntries[index];
+      return measureTableBoxes(
+        buildTable(table, index, automaticCenters[index], 0, {}),
+        hasExplicitMainTable,
+        table.label
+      );
+    }),
+  }));
+  const venueRows = avoidHeader
+    ? buildVenueElementLayouts(venueEntries, transform, {}, shiftedManualAdjustmentFrame).map(({ id, printBox }) => ({
+      y: printBox.centerY,
+      id,
+      // The aligned grid rearranges tables only; venue objects stay where they are.
+      fixed: autoSpacing,
+      boxes: [{ x1: printBox.x, y1: printBox.y, x2: printBox.x + printBox.width, y2: printBox.y + printBox.height, kind: 'solid' }],
+    }))
+    : [];
+  const rows = [...tableRows, ...venueRows];
+  const rowShifts = resolveRowShifts(rows, headerMetrics.safeBottomY, contentFrame.y + contentFrame.height);
+  const tableShifts = tableEntries.map(() => 0);
+  const venueShifts = new Map();
+  rows.forEach((row, rowIndex) => {
+    const shift = round(rowShifts.shifts[rowIndex]);
+    if (row.isTable) row.indexes.forEach(index => { tableShifts[index] = shift; });
+    else venueShifts.set(row.id, shift);
+  });
+  const shiftAnchors = rows
+    .map((row, rowIndex) => [row.y, round(rowShifts.shifts[rowIndex])])
+    .filter((_, rowIndex) => rows[rowIndex].isTable || !autoSpacing)
+    .sort((first, second) => first[0] - second[0]);
+
+  // A dragged table moves like the part of the floor it was dropped on. Its stored
+  // position can be above the content frame once the shift is taken off, so the
+  // top edge of the frame applies to where the table is shown.
+  const draggedTableShift = (override, unshiftedY) => {
+    const bottom = contentFrame.y + contentFrame.height;
+    const droppedY = Math.min(override.y + printSpacingRadius, bottom - printSpacingRadius) + effectiveContentOffsetY;
+    const shownY = Math.max(
+      droppedY + interpolate(shiftAnchors, droppedY),
+      contentFrame.y + printSpacingRadius + effectiveContentOffsetY
+    );
+    return round(shownY - unshiftedY);
+  };
+  const tables = tableEntries.map((table, index) => buildTable(
+    table,
+    index,
+    resolvedPrintCenters[index],
+    tableOverrides[table.id]
+      ? draggedTableShift(tableOverrides[table.id], resolvedPrintCenters[index].y)
+      : tableShifts[index],
+    labelOverrides
+  ));
+
+  const venueOverrideShift = (element) => {
+    if (autoSpacing) return 0;
+    const override = venueElementOverrides[element.id];
+    if (!override) return venueShifts.get(element.id) ?? 0;
+    return round(interpolate(shiftAnchors, override.y + element.height * transform.scalePxToMm / 2));
+  };
+  const maxShift = Math.max(0, ...shiftAnchors.map(([, shift]) => shift));
+  const venueElements = buildVenueElementLayouts(
+    venueEntries,
+    transform,
+    Object.fromEntries(venueEntries
+      .filter(element => venueElementOverrides[element.id])
+      .map(element => [element.id, shiftDown(venueElementOverrides[element.id], venueOverrideShift(element))])),
+    { ...shiftedManualAdjustmentFrame, height: shiftedManualAdjustmentFrame.height + maxShift }
+  ).map((element, index) => {
+    if (venueElementOverrides[element.id]) return element;
+    const shift = venueOverrideShift(venueEntries[index]);
+    return {
+      ...element,
+      printBox: { ...shiftDown(element.printBox, shift), centerY: round(element.printBox.centerY + shift) },
     };
   });
+  const printCentroid = buildCentroid(tables.map(table => ({
+    x: table.printPosition.centerX,
+    y: table.printPosition.centerY,
+  })));
 
   const resolvedAxisSpacing = {
     horizontal: measureAxisLaneSpacing(
@@ -1873,6 +2183,7 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
       x: round(printCentroid.x),
       y: round(printCentroid.y),
     },
+    headerShift: { anchors: shiftAnchors, venuesFollow: !autoSpacing },
     tables,
     venueElements,
     warnings: [],
@@ -1909,11 +2220,28 @@ export function buildFloorDesignLayoutModel(state, options = {}) {
       },
     }]
     : [];
+  if (!rowShifts.cleared) {
+    model.warnings.unshift({
+      code: 'floor-design-header-space',
+      message: HEADER_SPACE_MESSAGE,
+      details: { unsatisfiedConstraints: ['header-space'] },
+    });
+  }
 
   return {
     ...model,
+    // Identifies the inputs for stored overrides, so it describes the placement before
+    // header avoidance. Deriving it from `model` would orphan saved manual positions.
     baseLayoutSignature: buildLayoutSignature({
       ...model,
+      venueElements: unshiftedVenueElements,
+      tables: tables.map((table, index) => ({
+        ...table,
+        printPosition: {
+          centerX: round(resolvedPrintCenters[index].x),
+          centerY: round(resolvedPrintCenters[index].y),
+        },
+      })),
       labelOverrideSignature: 'none',
       venueOverrideSignature: 'none',
       tableOverrideSignature: 'none',

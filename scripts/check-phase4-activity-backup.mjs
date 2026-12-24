@@ -8,6 +8,10 @@ import {
   buildPortableSnapshot,
   normalizePortableSnapshot,
 } from '../src/utils/portableSnapshot.js';
+import {
+  createIndexedDbPersistenceAdapter,
+  createMemoryPersistenceDriver,
+} from '../src/utils/indexedDbPersistence.js';
 
 const projectRoot = process.cwd();
 const IMPORTED_AT = '2026-06-22T08:00:00.000Z';
@@ -111,6 +115,16 @@ const legacy = normalizePortableSnapshot(state, { importedAt: IMPORTED_AT });
 assert.equal(legacy.source, 'legacy-json');
 assert.equal(legacy.activity, null);
 assert.equal(legacy.appState.lastSaved, IMPORTED_AT);
+
+// The stored record's revision is local bookkeeping and never travels in a backup.
+const memoryDriver = createMemoryPersistenceDriver();
+const adapter = createIndexedDbPersistenceAdapter({ driver: memoryDriver });
+const stored = await adapter.createEvent({ name: activity.name, appState: makeState() });
+await adapter.saveState(makeState());
+assert.ok(Number.isInteger(memoryDriver.stores.eventSnapshots.get(stored.event.id).revision));
+const reloaded = await adapter.loadCurrentEvent();
+const backupFromStore = buildPortableSnapshot(reloaded.appState, {}, undefined, { activity: reloaded.event });
+assert.equal(JSON.stringify(backupFromStore).includes('"revision"'), false, 'Portable backups must not contain revision');
 
 const appSource = read('src/App.jsx');
 const confirmDialogSource = read('src/components/ConfirmDialog.jsx');

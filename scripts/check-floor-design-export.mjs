@@ -833,13 +833,13 @@ function checkTableOverridesPropagateAcrossModesAndFormats() {
   );
   assert.match(
     modalSource,
-    /renderFloorDesignPngBlob\(preview\.artifact\.svg, \{ size: preview\.artifact\.rasterSize \}\)/,
-    'PNG must rasterize the adjusted preview SVG'
+    /createFloorDesignDownloadBlob\(preview\.artifact, mode\)/,
+    'PNG and SVG must download the adjusted preview artifact through the self-contained path'
   );
-  assert.match(
+  assert.doesNotMatch(
     modalSource,
-    /createFloorDesignSvgBlob\(preview\.artifact\.svg\)/,
-    'SVG must download the adjusted preview SVG'
+    /renderFloorDesignPngBlob|createFloorDesignSvgBlob/,
+    'The modal must not bypass asset embedding'
   );
   assert.match(
     modalSource,
@@ -898,10 +898,16 @@ function checkWarningGeometryParityAndExportGuard() {
     new URL('../src/hooks/useExport.js', import.meta.url),
     'utf8'
   );
-  assert.match(
+  for (const format of ['png', 'svg']) {
+    assert.ok(
+      useExportSource.includes(`createFloorDesignDownloadBlob(artifact, '${format}')`),
+      `useExport ${format} must download the artifact through the self-contained path`
+    );
+  }
+  assert.doesNotMatch(
     useExportSource,
-    /renderFloorDesignPngBlob\(artifact\.svg, \{ size: artifact\.rasterSize \}\)/,
-    'PNG must rasterize the same SVG artifact at the layout source-canvas pixel size'
+    /renderFloorDesignPngBlob|createFloorDesignSvgBlob/,
+    'useExport must not bypass asset embedding'
   );
 
   const visualExportNames = [

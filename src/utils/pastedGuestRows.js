@@ -5,7 +5,7 @@ export const PASTE_IMPORT_COLUMNS = [
     key: 'name',
     label: '姓名',
     required: true,
-    description: '賓客或家庭代表姓名；重複匯入時會用姓名更新同一筆來源。',
+    description: '賓客或家庭代表姓名；重複匯入時會用姓名更新同一筆來源，空白欄位保留原資料。',
   },
   {
     key: 'category',
@@ -23,7 +23,7 @@ export const PASTE_IMPORT_COLUMNS = [
     key: 'headcount',
     label: '人數',
     required: false,
-    description: '同行總人數；空白會暫以 1 位處理。',
+    description: '同行總人數；新賓客空白以 1 位處理，既有賓客空白則維持原人數。',
   },
 ];
 

@@ -2,6 +2,7 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import GuestTable from './GuestTable';
 import MetricRail from './MetricRail';
 import PageHeader from './PageHeader';
+import { buildImportNotices } from '../hooks/useGuestImportFlow';
 import { buildCategoryOptions, normalizeCategory } from '../utils/constants';
 import { buildGuestDashboardModel, summarizePartySourceLabel } from '../utils/guestDashboard';
 import './GuestDashboard.css';
@@ -30,6 +31,7 @@ export default function GuestDashboard({
     () => summarizePartySourceLabel(state.partyRows, importSummary?.sourceType),
     [state.partyRows, importSummary?.sourceType]
   );
+  const importNotices = useMemo(() => buildImportNotices(importSummary), [importSummary]);
   const categoryOptions = useMemo(() => buildCategoryOptions(state.guests), [state.guests]);
 
   const visibleRows = useMemo(() => {
@@ -53,6 +55,20 @@ export default function GuestDashboard({
           </button>
         )}
       />
+
+      {importNotices.length > 0 ? (
+        <section className="guest-dashboard__import-notice" aria-label="最近一次匯入結果">
+          <h2>最近一次匯入：需要確認</h2>
+          <dl>
+            {importNotices.map(notice => (
+              <div key={notice.id}>
+                <dt>{notice.label}</dt>
+                <dd>{notice.detail}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
 
       <MetricRail
         label="賓客統計"

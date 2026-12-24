@@ -40,28 +40,41 @@ export default function AppShell({
   saveFailure,
   onRetrySave,
   onDismissSaveFailure,
+  loadFailed = false,
+  conflict,
+  hasUnsavedChanges = false,
+  onLoadLatestVersion,
+  onSaveAsNewActivity,
+  onClearAllLocalData,
   isOnboardingActive = false,
   onStartOnboarding,
   onSkipOnboarding,
   children,
 }) {
   const [retrying, setRetrying] = useState(false);
+  const [resolving, setResolving] = useState(false);
   const [donateOpen, setDonateOpen] = useState(() => hasDonateReturnParams());
   const [legalDialog, setLegalDialog] = useState(null);
   const donateButtonRef = useRef(null);
   const donatePopoverRef = useRef(null);
   const isMobileDonate = useMobileWorkspaceMode();
   useMobileVisualViewport();
-  const storageTone = saveFailure
+  // A dismissed failure has no banner, but the data is still not saved.
+  const storageTone = saveFailure || conflict || storageStatus === 'error'
     ? 'error'
     : storageStatus === 'saving'
       ? 'saving'
       : 'saved';
-  const storageLabel = {
-    saved: '本機已啟用',
-    saving: '本機儲存中',
-    error: '本機儲存異常',
-  }[storageTone];
+  const showsUnsaved = storageTone === 'error' && hasUnsavedChanges;
+  const storageLabel = loadFailed
+    ? '本機讀取失敗'
+    : showsUnsaved
+      ? '變更未儲存'
+      : {
+          saved: '本機已啟用',
+          saving: '本機儲存中',
+          error: '本機儲存異常',
+        }[storageTone];
 
   const handleRetrySave = async () => {
     if (retrying || !onRetrySave) return;
@@ -70,6 +83,16 @@ export default function AppShell({
       await onRetrySave();
     } finally {
       setRetrying(false);
+    }
+  };
+
+  const handleResolveConflict = async (resolve) => {
+    if (resolving || !resolve) return;
+    setResolving(true);
+    try {
+      await resolve();
+    } finally {
+      setResolving(false);
     }
   };
 
@@ -185,7 +208,7 @@ export default function AppShell({
               <span className="app-shell__status-dot" aria-hidden="true" />
               {storageLabel}
             </span>
-            {lastSaved ? (
+            {lastSaved && !showsUnsaved ? (
               <span className="app-shell__saved app-shell__saved--last">最後儲存 {formatSaved(lastSaved)}</span>
             ) : (
               <span className="app-shell__saved app-shell__saved--last">尚未儲存</span>
@@ -201,19 +224,44 @@ export default function AppShell({
         <DonateDialog onClose={handleDonateClose} returnFocusRef={donateButtonRef} />
       ) : null}
 
-      {saveFailure ? (
-        <section className="app-shell__save-alert" role="alert" aria-label="本機儲存失敗">
+      {conflict ? (
+        <section className="app-shell__save-alert" role="alert" aria-label="分頁版本衝突">
+          <div className="app-shell__save-alert-copy">
+            <strong>{describeConflict(conflict).title}</strong>
+            <span>{describeConflict(conflict).message}</span>
+          </div>
+          <div className="app-shell__save-alert-actions">
+            {conflict.reason === 'deleted' && !conflict.recovered ? null : (
+              <button className="btn btn-secondary" type="button" onClick={() => handleResolveConflict(onLoadLatestVersion)} disabled={resolving}>
+                {conflict.reason === 'deleted' ? '捨棄這份內容' : '載入最新版'}
+              </button>
+            )}
+            <button className="btn btn-primary" type="button" onClick={() => handleResolveConflict(onSaveAsNewActivity)} disabled={resolving}>
+              另存為新活動
+            </button>
+          </div>
+        </section>
+      ) : saveFailure ? (
+        <section className="app-shell__save-alert" role="alert" aria-label={loadFailed ? '本機讀取失敗' : '本機儲存失敗'}>
           <div className="app-shell__save-alert-copy">
             <strong>{saveFailure.title ?? '最近變更尚未儲存在本機'}</strong>
             <span>{saveFailure.message ?? '請確認瀏覽器允許本機資料庫後重試。'}</span>
           </div>
           <div className="app-shell__save-alert-actions">
             <button className="btn btn-secondary" type="button" onClick={handleRetrySave} disabled={retrying || !onRetrySave}>
-              {retrying ? '儲存中' : '重試儲存'}
+              {loadFailed
+                ? (retrying ? '讀取中' : '重新讀取')
+                : (retrying ? '儲存中' : '重試儲存')}
             </button>
-            <button className="btn btn-ghost" type="button" onClick={onDismissSaveFailure} aria-label="暫時關閉儲存失敗提示">
-              暫時關閉
-            </button>
+            {loadFailed ? (
+              <button className="btn btn-ghost" type="button" onClick={onClearAllLocalData}>
+                清除所有本機資料
+              </button>
+            ) : (
+              <button className="btn btn-ghost" type="button" onClick={onDismissSaveFailure} aria-label="暫時關閉儲存失敗提示">
+                暫時關閉
+              </button>
+            )}
           </div>
         </section>
       ) : null}
@@ -221,7 +269,7 @@ export default function AppShell({
       <PlannerTabs tabs={tabs} activeTab={activeTab} onChange={onTabChange} />
 
       <div className="app-shell__main">
-        <div className="app-shell__content">
+        <div className="app-shell__content" inert={loadFailed}>
           {children}
         </div>
 
@@ -259,6 +307,29 @@ export default function AppShell({
       ) : null}
     </div>
   );
+}
+
+function describeConflict({ reason, recovered }) {
+  if (reason === 'deleted') {
+    return recovered
+      ? {
+          title: '上次未儲存的變更，所屬活動已刪除',
+          message: '畫面上是上次離開前尚未儲存的內容。需要保留請按「另存為新活動」，不需要請按「捨棄這份內容」。',
+        }
+      : {
+          title: '這個活動已在其他分頁刪除',
+          message: '這個分頁已停止自動儲存，也不會把刪除的活動加回去。畫面上的內容還在，需要保留請按「另存為新活動」。',
+        };
+  }
+  return recovered
+    ? {
+        title: '上次未儲存的變更與目前資料衝突',
+        message: '離開前有變更來不及儲存，之後這個活動又有較新的內容。畫面上是那份未儲存的變更：「載入最新版」會放棄它；「另存為新活動」會另外保存。',
+      }
+    : {
+        title: '其他分頁已更新這個活動',
+        message: '為了不蓋掉另一邊的資料，這個分頁已停止自動儲存，畫面上的內容還在。「載入最新版」會放棄這個分頁尚未儲存的變更；「另存為新活動」會把畫面上的內容另外保存。',
+      };
 }
 
 function LegalNoticeDialog({ notice, onClose }) {

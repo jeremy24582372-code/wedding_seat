@@ -158,8 +158,16 @@ assertIncludes(adapterSource, [
   'CURRENT_EVENT_SETTING_ID',
 ], 'IndexedDB adapter must expose the multi-activity contract');
 
-assertIncludes(persistedStoreSource, [
+assertIncludes(read('src/utils/localSaveCoordinator.js'), [
   'adapter.loadCurrentEvent',
+  'adapter.createEvent',
+  'adapter.switchEvent',
+  'adapter.updateEvent',
+  'adapter.duplicateEvent',
+  'adapter.deleteEvent',
+], 'Local save coordinator must reach activities only through the adapter boundary');
+
+assertIncludes(persistedStoreSource, [
   'createEvent',
   'switchEvent',
   'updateEvent',

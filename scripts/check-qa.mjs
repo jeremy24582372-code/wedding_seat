@@ -6,6 +6,7 @@ const viteCli = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import
 const nodeGates = [
   ['Phase 1 data integrity', 'scripts/check-phase1-data-integrity.mjs'],
   ['Phase 1 Local-first persistence', 'scripts/check-phase1-local-persistence.mjs'],
+  ['Local save safety', 'scripts/check-local-save-safety.mjs'],
   ['Phase 2 entry UX', 'scripts/check-phase2-entry-ux.mjs'],
   ['Phase 3 multi-activity events', 'scripts/check-phase3-events.mjs'],
   ['Phase 4 activity backup', 'scripts/check-phase4-activity-backup.mjs'],
@@ -32,9 +33,11 @@ const nodeGates = [
   ['Canvas undo/redo', 'scripts/check-canvas-undo-redo.mjs'],
   ['Canvas layer order', 'scripts/check-canvas-layer-order.mjs'],
   ['Phase 5 import concurrency', 'scripts/check-phase0-import-party.mjs'],
+  ['Import preserves seating', 'scripts/check-import-preserves-seating.mjs'],
   ['State JSON round-trip', 'scripts/check-phase0-state-json.mjs'],
   ['Floor design layout', 'scripts/check-floor-design-layout.mjs'],
   ['Floor design export', 'scripts/check-floor-design-export.mjs'],
+  ['Floor export self-contained', 'scripts/check-floor-export-self-contained.mjs'],
   ['Floor PDF layout', 'scripts/check-wedding-floor-pdf-layout.mjs'],
   ['Floor PDF renderer', 'scripts/check-wedding-floor-print-renderer.mjs'],
 ];

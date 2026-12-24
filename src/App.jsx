@@ -111,10 +111,16 @@ export default function App() {
     saveFailure,
     retryFailedSave,
     dismissSaveFailure,
+    loadFailed,
+    conflict,
+    hasUnsavedChanges,
+    loadLatestVersion,
+    saveAsNewActivity,
+    getEditBlockReason,
   } = useSeatingState();
 
   // ── Undo / Redo ───────────────────────────────────────────────
-  const { capture, clearHistory, undo, redo, canUndo, canRedo } = useUndoRedo();
+  const { capture, clearHistory, undo, redo, canUndo, canRedo, importSummary, recordImportSummary } = useUndoRedo();
   const {
     workspaceSettings,
     replaceWorkspaceSettings,
@@ -125,7 +131,7 @@ export default function App() {
 
   // Capture state snapshot after each mutation (debounced via state change)
   useEffect(() => {
-    if (storageReady) {
+    if (storageReady && !loadFailed) {
       capture(state, { floorPlanSettings: workspaceSettings.floorPlan });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -143,6 +149,7 @@ export default function App() {
     workspaceSettings.floorPlan,
     capture,
     storageReady,
+    loadFailed,
   ]);
 
   const { fetchGuests, loading: importLoading } = useGoogleSheets();
@@ -424,11 +431,17 @@ export default function App() {
     const confirmed = await requestConfirm(buildClearCurrentEventConfirmConfig(currentEvent, state));
     if (!confirmed) return;
 
+    const blockedReason = getEditBlockReason();
+    if (blockedReason) {
+      toast.error(blockedReason);
+      return;
+    }
+
     resetAll();
     clearHistory();
     setActiveTab('overview');
     toast.success('已清除目前活動資料');
-  }, [clearHistory, currentEvent, requestConfirm, resetAll, state, toast]);
+  }, [clearHistory, currentEvent, getEditBlockReason, requestConfirm, resetAll, state, toast]);
   const handleDeleteEvent = useCallback(async (eventId) => {
     const targetEvent = events.find(event => event.id === eventId) ?? currentEvent;
     const confirmed = await requestConfirm(buildEventDeleteConfirmConfig(targetEvent, events.length));
@@ -496,9 +509,10 @@ export default function App() {
   }, [addGuest, toast]);
   const handleOpenEdit = (guest) => setEditingGuest(guest);
   const handleCloseEdit = () => setEditingGuest(null);
-  const { lastImportSummary, handleImport, handleImportRows } = useGuestImportFlow({
+  const { handleImport, handleImportRows } = useGuestImportFlow({
     fetchGuests,
     importGuests,
+    onImported: recordImportSummary,
     toast,
   });
   const handleOpenImportGuests = useCallback(() => setShowImportGuests(true), []);
@@ -870,6 +884,11 @@ export default function App() {
       if (!importChoice) return;
 
       if (importChoice === 'secondary') {
+        const blockedReason = getEditBlockReason();
+        if (blockedReason) {
+          toast.error(blockedReason);
+          return;
+        }
         restoreState(portableSnapshot.appState);
         clearHistory();
         replaceWorkspaceSettings(portableSnapshot.workspaceSettings);
@@ -911,6 +930,7 @@ export default function App() {
     clearHistory,
     createEvent,
     currentEvent,
+    getEditBlockReason,
     replaceWorkspaceSettings,
     requestConfirm,
     restoreState,
@@ -918,7 +938,7 @@ export default function App() {
   ]);
 
   const handleClearAllLocalData = useCallback(async () => {
-    const confirmed = await requestConfirm(buildClearAllLocalDataConfirmConfig(events));
+    const confirmed = await requestConfirm(buildClearAllLocalDataConfirmConfig(events, loadFailed));
     if (!confirmed) return;
 
     try {
@@ -940,11 +960,18 @@ export default function App() {
       console.error('[App] Clear all local data failed:', error);
       toast.error(error.message ?? '清除所有本機資料失敗');
     }
-  }, [clearAllLocalData, clearHistory, events, replaceWorkspaceSettings, requestConfirm, toast]);
+  }, [clearAllLocalData, clearHistory, events, loadFailed, replaceWorkspaceSettings, requestConfirm, toast]);
   const handleRetrySaveFailure = async () => {
     const result = await retryFailedSave();
 
-    if (result.success) {
+    if (result.reloaded) {
+      if (result.success) {
+        clearHistory();
+        toast.success('已重新讀取本機資料');
+      } else {
+        toast.error(`重新讀取失敗：${result.error?.message ?? '未知錯誤'}`);
+      }
+    } else if (result.success) {
       dismissSaveFailure();
       toast.success('已重新儲存到此瀏覽器');
     } else if (result.error) {
@@ -952,6 +979,28 @@ export default function App() {
     }
 
     return result;
+  };
+
+  const handleLoadLatestVersion = async () => {
+    const result = await loadLatestVersion();
+
+    if (result.success) {
+      // Undo must not bring back the version that was just discarded.
+      clearHistory();
+      toast.success('已載入最新版');
+    } else if (result.error) {
+      toast.error(`載入最新版失敗：${result.error.message ?? '未知錯誤'}`);
+    }
+  };
+
+  const handleSaveAsNewActivity = async () => {
+    const result = await saveAsNewActivity();
+
+    if (result.success) {
+      toast.success(`已另存為新活動「${result.event.name}」`);
+    } else if (result.error) {
+      toast.error(`另存為新活動失敗：${result.error.message ?? '未知錯誤'}`);
+    }
   };
 
   // Show loading overlay until local storage has responded
@@ -1134,6 +1183,12 @@ export default function App() {
           saveFailure={saveFailure}
           onRetrySave={handleRetrySaveFailure}
           onDismissSaveFailure={dismissSaveFailure}
+          loadFailed={loadFailed}
+          conflict={conflict}
+          hasUnsavedChanges={hasUnsavedChanges}
+          onLoadLatestVersion={handleLoadLatestVersion}
+          onSaveAsNewActivity={handleSaveAsNewActivity}
+          onClearAllLocalData={handleClearAllLocalData}
           isOnboardingActive={onboardingActive}
           onStartOnboarding={startOnboarding}
           onSkipOnboarding={finishOnboarding}
@@ -1157,7 +1212,7 @@ export default function App() {
               state={state}
               currentEvent={currentEvent}
               stats={stats}
-              importSummary={lastImportSummary}
+              importSummary={importSummary}
               lastSaved={state.lastSaved}
               lastBackupExportedAt={lastBackupExportedAt}
               backupChangeCount={backupChangeCount}
@@ -1181,7 +1236,7 @@ export default function App() {
               state={state}
               currentEvent={currentEvent}
               stats={stats}
-              importSummary={lastImportSummary}
+              importSummary={importSummary}
               importLoading={importLoading}
               onImport={handleOpenImportGuests}
               onOpenAddGuest={() => setShowAddGuest(true)}
@@ -1396,7 +1451,8 @@ export default function App() {
       </DndContext>
       <OnboardingOverlay
         key={onboardingRunId}
-        active={onboardingActive}
+        // The tour asks for edits and its dialog would cover the re-read button.
+        active={onboardingActive && !loadFailed}
         runId={onboardingRunId}
         coupleNames={workspaceSettings.coupleNames}
         onCoupleNamesChange={updateCoupleNames}
@@ -1549,14 +1605,14 @@ async function decryptSnapshotFileText(fileText) {
   return decryptPortableSnapshot(JSON.parse(fileText), passphrase);
 }
 
-function buildClearAllLocalDataConfirmConfig(events) {
+function buildClearAllLocalDataConfirmConfig(events, loadFailed) {
   return {
     kicker: '清除所有本機資料',
     title: '確定要清除此瀏覽器內的所有排座資料嗎？',
     description: '此操作會移除所有活動、完整快照提醒狀態、畫布設定與桌次圖標籤覆寫，完成後會建立新的空白活動。',
     tone: 'warning',
     metrics: [
-      { label: '本機活動', value: String(events.length) },
+      { label: '本機活動', value: loadFailed ? '讀取失敗，數量未知' : String(events.length) },
     ],
     items: [
       '這只會清除此瀏覽器的 IndexedDB 與相關 localStorage 設定。',

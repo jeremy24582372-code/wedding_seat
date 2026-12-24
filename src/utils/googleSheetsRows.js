@@ -9,13 +9,15 @@ export function hasSheetHeadcountField(row) {
 }
 
 export function normalizeSheetGuestRow(row) {
+  const rawCategory = row.category ?? row['關係分類'] ?? row['關係'];
   const hasHeadcount = hasSheetHeadcountField(row);
   const rawHeadcount = row.headcount ?? row['人數'];
   const headcountDiagnostic = normalizeHeadcountWithDiagnostics(rawHeadcount, { hasField: hasHeadcount });
 
   return {
     name: String(row.name || row['姓名'] || '').trim(),
-    category: normalizeCategory(row.category ?? row['關係分類'] ?? row['關係']),
+    category: normalizeCategory(rawCategory),
+    _sourceMissingCategory: String(rawCategory ?? '').trim() === '',
     tableLabel: String(row.tableLabel ?? row.table ?? row['桌次'] ?? '').trim(),
     headcount: headcountDiagnostic.value,
     _sourceHeadcountRaw: headcountDiagnostic.rawValue,

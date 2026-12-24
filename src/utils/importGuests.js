@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { DEFAULT_TABLE_CAPACITY, normalizeCategory } from './constants.js';
 import {
   buildCompanionName,
-  normalizeHeadcount,
+  normalizeHeadcountWithDiagnostics,
   normalizeImportSourceType,
   normalizePartyRole,
   normalizePartyRows,
@@ -39,12 +39,29 @@ function tableMatchKey(label) {
   return normalizeImportedTableLabel(label).replace(/\s+/g, '').toLowerCase();
 }
 
-function getIncomingTableLabel(guest) {
-  return normalizeImportedTableLabel(guest?.tableLabel ?? guest?.table ?? guest?.['桌次']);
+function getRawTableLabel(guest) {
+  return String(guest?.tableLabel ?? guest?.table ?? guest?.['桌次'] ?? '').trim();
 }
 
+// A blank cell or missing column means "not supplied": existing values are kept.
+// Sheet and paste rows arrive with defaults already filled in, so they carry
+// _source* markers that say what the source really contained.
 function getIncomingHeadcount(guest) {
-  return normalizeHeadcount(guest?.headcount ?? guest?.['人數']);
+  const diagnostic = normalizeHeadcountWithDiagnostics(guest?.headcount ?? guest?.['人數']);
+  const status = guest?._sourceHeadcountStatus ?? diagnostic.status;
+  return {
+    value: diagnostic.value,
+    supplied: status === 'ok' || status === 'truncated',
+  };
+}
+
+function getSuppliedFields(guest) {
+  const category = guest?._sourceMissingCategory ? '' : String(guest?.category ?? '').trim();
+  const diet = String(guest?.diet ?? '').trim();
+  return {
+    ...(category ? { category: normalizeCategory(category) } : {}),
+    ...(diet ? { diet } : {}),
+  };
 }
 
 function ensureImportTable(tables, label, result) {
@@ -68,16 +85,111 @@ function ensureImportTable(tables, label, result) {
   return table;
 }
 
-function removeGuestFromTableSeats(tables, guestId) {
-  tables.forEach(table => {
-    table.guestIds = table.guestIds.map(id => (id === guestId ? null : id));
-  });
-}
-
 function removeGuestsFromTableSeats(tables, guestIds) {
   const ids = new Set(guestIds);
   tables.forEach(table => {
     table.guestIds = table.guestIds.map(id => (ids.has(id) ? null : id));
+  });
+}
+
+function isAutoCompanionName(name, sourceName) {
+  const prefix = `${sourceName} 同行`;
+  return name.startsWith(prefix) && /^\d+$/.test(name.slice(prefix.length));
+}
+
+function fillSeats(seats, guests) {
+  let placed = 0;
+  for (let index = 0; index < seats.length && placed < guests.length; index += 1) {
+    if (seats[index] !== null) continue;
+    seats[index] = guests[placed].id;
+    placed += 1;
+  }
+  return placed;
+}
+
+// Seats every requested party at once, so that parties can trade places and a
+// party that cannot move keeps its seats before anyone else is offered them.
+function seatImportedParties(tables, requests, lockedAssignments, result) {
+  const { tableIdByGuestId } = deriveGuestTableState([], tables);
+  const moves = [];
+
+  requests.forEach(({ partyId, sourceName, tableLabel, members }) => {
+    const key = tableMatchKey(tableLabel);
+    const requested = tables.find(t => tableMatchKey(t.label) === key);
+    const isElsewhere = guest => !requested || tableIdByGuestId.get(guest.id) !== requested.id;
+    const isPinned = members.some(guest => lockedAssignments[guest.id] === true)
+      && members.some(guest => (
+        (lockedAssignments[guest.id] === true || tableIdByGuestId.has(guest.id)) && isElsewhere(guest)
+      ));
+
+    if (isPinned) {
+      result.assigned += members.filter(guest => !isElsewhere(guest)).length;
+      result.lockedPartiesNotMoved.push({
+        partyId,
+        sourceName,
+        tableLabel,
+        names: members.filter(isElsewhere).map(guest => guest.name),
+      });
+      return;
+    }
+
+    const table = ensureImportTable(tables, tableLabel, result);
+    const movers = members.filter(guest => tableIdByGuestId.get(guest.id) !== table.id);
+    result.assigned += members.length - movers.length;
+    if (movers.length === 0) return;
+
+    moves.push({
+      partyId,
+      sourceName,
+      tableLabel,
+      table,
+      movers,
+      seated: movers.filter(guest => tableIdByGuestId.has(guest.id)),
+    });
+  });
+
+  // Parties that already hold seats move together or not at all.
+  let relocating = moves.filter(move => move.seated.length > 0);
+  let layout;
+  let blocked;
+  do {
+    const leaving = new Set(relocating.flatMap(move => move.movers.map(guest => guest.id)));
+    layout = new Map(tables.map(table => [
+      table.id,
+      table.guestIds.map(id => (leaving.has(id) ? null : id)),
+    ]));
+    blocked = relocating.find(move => {
+      const seats = layout.get(move.table.id);
+      if (seats.filter(id => id === null).length < move.movers.length) return true;
+      fillSeats(seats, move.movers);
+      return false;
+    });
+    if (blocked) relocating = relocating.filter(move => move !== blocked);
+  } while (blocked);
+
+  moves.forEach(move => {
+    if (relocating.includes(move)) {
+      result.assigned += move.movers.length;
+      return;
+    }
+
+    const placed = move.seated.length > 0 ? 0 : fillSeats(layout.get(move.table.id), move.movers);
+    result.assigned += placed;
+    const unassigned = move.movers.slice(placed).filter(guest => !tableIdByGuestId.has(guest.id));
+    if (move.seated.length === 0 && unassigned.length === 0) return;
+
+    result.unassignedDueToFullTables += unassigned.length;
+    result.fullTablePartiesNotMoved.push({
+      partyId: move.partyId,
+      sourceName: move.sourceName,
+      tableLabel: move.tableLabel,
+      keptSeatNames: move.seated.map(guest => guest.name),
+      unassignedNames: unassigned.map(guest => guest.name),
+    });
+  });
+
+  tables.forEach(table => {
+    table.guestIds = layout.get(table.id);
   });
 }
 
@@ -90,24 +202,35 @@ export function applyGuestImport(prev, guestList, options = {}) {
     assigned: 0,
     createdTables: 0,
     unassignedDueToFullTables: 0,
+    partyIds: [],
+    duplicates: [],
+    companionNameConflicts: [],
+    removedCompanions: [],
+    protectedCompanionsKept: [],
+    lockedPartiesNotMoved: [],
+    fullTablePartiesNotMoved: [],
   };
+  const lockedAssignmentsBefore = prev.lockedAssignments ?? {};
   const importSourceType = normalizeImportSourceType(options.sourceType);
   const incomingByName = new Map();
+  const duplicatesByName = new Map();
   (guestList ?? []).forEach(g => {
     const name = g.name?.trim();
     if (!name) return;
     if (incomingByName.has(name)) {
       result.skipped += 1;
       result.sourceDuplicateRows += 1;
+      duplicatesByName.set(name, (duplicatesByName.get(name) ?? 0) + 1);
       return;
     }
     incomingByName.set(name, { ...g, name });
   });
   const incomingGuests = Array.from(incomingByName.values());
+  result.duplicates = Array.from(duplicatesByName, ([name, extraRows]) => ({ name, extraRows }));
 
   const tables = (prev.tables ?? []).map(t => ({
     ...t,
-    guestIds: normalizeSeatArray(t.guestIds),
+    guestIds: normalizeSeatArray(t.guestIds, t.seats),
   }));
   let guests = (prev.guests ?? []).map(g => ({
     ...g,
@@ -135,6 +258,8 @@ export function applyGuestImport(prev, guestList, options = {}) {
       .filter(Boolean);
   };
 
+  const seatRequests = new Map();
+
   const patchGuest = (guestId, patch) => {
     guests = guests.map(g => (g.id === guestId ? { ...g, ...patch } : g));
   };
@@ -148,16 +273,29 @@ export function applyGuestImport(prev, guestList, options = {}) {
 
   incomingGuests.forEach(incoming => {
     const sourceName = incoming.name;
-    const category = normalizeCategory(incoming.category);
-    const diet = incoming.diet?.trim() || '';
+    const suppliedFields = getSuppliedFields(incoming);
+    const defaultFields = {
+      category: normalizeCategory(suppliedFields.category),
+      diet: suppliedFields.diet ?? '',
+    };
     const headcount = getIncomingHeadcount(incoming);
-    const tableLabel = getIncomingTableLabel(incoming);
+    const rawTableLabel = getRawTableLabel(incoming);
+    const tableLabel = normalizeImportedTableLabel(rawTableLabel);
 
     const existingParty = partyRows.find(row => row.sourceName === sourceName);
-    const existingPrimary = guests.find(g => g.name === sourceName);
+    // A companion that happens to carry this name is not the source of this row.
+    const existingPrimary = guests.find(g => g.name === sourceName && g.partyRole !== PARTY_ROLE_COMPANION);
+    const namesake = existingParty || existingPrimary ? null : guests.find(g => g.name === sourceName);
+    if (namesake) {
+      result.companionNameConflicts.push({ name: sourceName });
+      if (namesake.partyId) result.partyIds.push(namesake.partyId);
+      return;
+    }
+
     const partyId = existingParty?.id ?? existingPrimary?.partyId ?? uuidv4();
     const existingPartyGuests = getPartyGuests(partyId, existingParty?.guestIds);
     const isExistingSource = Boolean(existingParty || existingPrimary);
+    result.partyIds.push(partyId);
 
     let primaryGuest = existingPartyGuests.find(g => g.partyRole === PARTY_ROLE_PRIMARY)
       ?? existingPartyGuests.find(g => g.name === sourceName)
@@ -166,8 +304,7 @@ export function applyGuestImport(prev, guestList, options = {}) {
     if (primaryGuest) {
       patchGuest(primaryGuest.id, {
         name: sourceName,
-        category,
-        diet,
+        ...suppliedFields,
         source: 'import',
         sourceType: importSourceType,
         partyId,
@@ -177,8 +314,7 @@ export function applyGuestImport(prev, guestList, options = {}) {
       primaryGuest = {
         id: uuidv4(),
         name: sourceName,
-        category,
-        diet,
+        ...defaultFields,
         tableId: null,
         source: 'import',
         sourceType: importSourceType,
@@ -198,17 +334,40 @@ export function applyGuestImport(prev, guestList, options = {}) {
         return aIndex - bIndex;
       });
 
-    const desiredCompanionCount = headcount - 1;
-    const keptCompanions = companionGuests.slice(0, desiredCompanionCount);
-    const removedCompanions = companionGuests.slice(desiredCompanionCount);
-    deleteGuestIds(removedCompanions.map(g => g.id));
+    const desiredCompanionCount = headcount.supplied || !isExistingSource
+      ? headcount.value - 1
+      : companionGuests.length;
+    const isProtected = g => g.nameEdited === true || lockedAssignmentsBefore[g.id] === true;
+
+    // Trim from the end of the party, stepping over renamed or locked companions.
+    let surplus = companionGuests.length - desiredCompanionCount;
+    const removedIds = new Set();
+    for (let index = companionGuests.length - 1; index >= 0 && surplus > 0; index -= 1) {
+      if (isProtected(companionGuests[index])) continue;
+      removedIds.add(companionGuests[index].id);
+      surplus -= 1;
+    }
+    companionGuests
+      .filter(g => removedIds.has(g.id))
+      .forEach(g => result.removedCompanions.push({ guestId: g.id, name: g.name, sourceName }));
+    companionGuests
+      .slice(Math.max(0, desiredCompanionCount))
+      .filter(isProtected)
+      .forEach(g => result.protectedCompanionsKept.push({
+        guestId: g.id,
+        name: g.name,
+        sourceName,
+        reason: g.nameEdited === true ? 'renamed' : 'locked',
+      }));
+
+    const keptCompanions = companionGuests.filter(g => !removedIds.has(g.id));
+    deleteGuestIds(removedIds);
 
     for (let i = keptCompanions.length + 1; i <= desiredCompanionCount; i += 1) {
       const companion = {
         id: uuidv4(),
         name: buildCompanionName(sourceName, i),
-        category,
-        diet,
+        ...defaultFields,
         tableId: null,
         source: 'import',
         sourceType: importSourceType,
@@ -221,14 +380,22 @@ export function applyGuestImport(prev, guestList, options = {}) {
       result.added += 1;
     }
 
+    // Renamed companions, and locked ones still carrying their number, keep
+    // their names; the others are numbered around them.
+    const keepsName = g => g.nameEdited === true
+      || (lockedAssignmentsBefore[g.id] === true && isAutoCompanionName(g.name, sourceName));
+    const takenNames = new Set(keptCompanions.filter(keepsName).map(g => g.name));
+
     keptCompanions.forEach((companion, index) => {
-      // If the user has locked this companion's name (nameEdited === true),
-      // preserve their custom name and only update other fields.
-      const isNameLocked = companion.nameEdited === true;
+      let name = null;
+      if (!keepsName(companion)) {
+        name = buildCompanionName(sourceName, index + 1);
+        for (let i = 1; takenNames.has(name); i += 1) name = buildCompanionName(sourceName, i);
+        takenNames.add(name);
+      }
       patchGuest(companion.id, {
-        ...(isNameLocked ? {} : { name: buildCompanionName(sourceName, index + 1) }),
-        category,
-        diet,
+        ...(name ? { name } : {}),
+        ...suppliedFields,
         source: 'import',
         sourceType: importSourceType,
         partyId,
@@ -240,9 +407,9 @@ export function applyGuestImport(prev, guestList, options = {}) {
     const partyRow = {
       id: partyId,
       sourceName,
-      category,
-      tableLabel,
-      headcount,
+      category: suppliedFields.category ?? existingParty?.category ?? normalizeCategory(primaryGuest.category),
+      tableLabel: rawTableLabel ? tableLabel : existingParty?.tableLabel ?? '',
+      headcount: partyGuestIds.length,
       guestIds: partyGuestIds,
       source: 'import',
       sourceType: importSourceType,
@@ -254,24 +421,21 @@ export function applyGuestImport(prev, guestList, options = {}) {
 
     if (isExistingSource) result.updated += 1;
 
-    if (!tableLabel) return;
-
-    const table = ensureImportTable(tables, tableLabel, result);
-    if (!table) return;
-
-    partyGuestIds.forEach(guestId => removeGuestFromTableSeats(tables, guestId));
-
-    partyGuestIds.forEach(guestId => {
-      const seatIndex = table.guestIds.indexOf(null);
-      if (seatIndex === -1) {
-        result.unassignedDueToFullTables += 1;
-        return;
-      }
-
-      table.guestIds[seatIndex] = guestId;
-      result.assigned += 1;
-    });
+    if (tableLabel) {
+      seatRequests.set(partyId, { partyId, sourceName, tableLabel, memberIds: partyGuestIds });
+    }
   });
+
+  const guestById = new Map(guests.map(g => [g.id, g]));
+  seatImportedParties(
+    tables,
+    Array.from(seatRequests.values(), ({ memberIds, ...request }) => ({
+      ...request,
+      members: memberIds.map(id => guestById.get(id)).filter(Boolean),
+    })),
+    lockedAssignmentsBefore,
+    result
+  );
 
   const derived = deriveGuestTableState(guests, tables);
   const validGuestIds = new Set(derived.guests.map(g => g.id));

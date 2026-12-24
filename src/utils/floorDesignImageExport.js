@@ -1,4 +1,5 @@
 import { formatExportDate } from './exportShared.js';
+import { inlineFloorDesignSvgAssets } from './floorDesignExportAssets.js';
 import { buildFloorDesignLayoutModel } from './floorDesignLayoutModel.js';
 import { buildWeddingFloorDesignSvg } from './floorDesignSvgBuilder.js';
 import { buildWeddingFloorLayoutModel } from './weddingFloorPrintLayout.js';
@@ -7,6 +8,9 @@ export const FLOOR_DESIGN_PNG_SIZE = {
   width: 2480,
   height: 3508,
 };
+
+// Revoking right after click() can cancel the download before the browser reads the blob.
+const DOWNLOAD_URL_REVOKE_DELAY_MS = 60_000;
 
 export function buildFloorDesignRasterSize(layoutModel) {
   const width = Number(layoutModel?.sourceCanvas?.width);
@@ -59,6 +63,33 @@ export function createFloorDesignSvgBlob(svg) {
   return new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
 }
 
+/**
+ * The one path for downloadable files: embed external assets first, then serialize
+ * or rasterize. Rejects without producing a file when an asset cannot be loaded.
+ */
+export async function createFloorDesignDownloadBlob(artifact, format, options = {}) {
+  const svg = await inlineFloorDesignSvgAssets(artifact.svg, options);
+
+  return format === 'png'
+    ? renderFloorDesignPngBlob(svg, { size: artifact.rasterSize })
+    : createFloorDesignSvgBlob(svg);
+}
+
+export function downloadFloorDesignBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+
+  try {
+    document.body.appendChild(anchor);
+    anchor.click();
+  } finally {
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_REVOKE_DELAY_MS);
+  }
+}
+
 export function renderFloorDesignPngBlob(svg, options = {}) {
   const size = {
     ...FLOOR_DESIGN_PNG_SIZE,
@@ -79,8 +110,12 @@ export function renderFloorDesignPngBlob(svg, options = {}) {
     const url = URL.createObjectURL(svgBlob);
     const image = new Image();
 
-    image.onload = () => {
+    image.onload = async () => {
       try {
+        // Embedded images can still be decoding at load time (notably in WebKit).
+        // Some engines reject decode() for SVG images that did load, so draw anyway.
+        await image.decode?.().catch(() => {});
+
         const canvas = document.createElement('canvas');
         canvas.width = size.width;
         canvas.height = size.height;

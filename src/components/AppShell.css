@@ -570,6 +570,10 @@
     flex-wrap: wrap;
   }
 
+  .app-shell__save-alert-actions .btn {
+    min-height: 44px;
+  }
+
   .planner-tabs {
     padding:
       0

@@ -71,6 +71,12 @@ export function useSeatingState() {
     saveFailure,
     retryFailedSave,
     dismissSaveFailure,
+    loadFailed,
+    conflict,
+    hasUnsavedChanges,
+    loadLatestVersion,
+    saveAsNewActivity,
+    getEditBlockReason,
   } = usePersistedSeatingStore();
 
   // ─── Guest operations ───────────────────────────────────────────────────────
@@ -773,6 +779,12 @@ export function useSeatingState() {
     saveFailure,
     retryFailedSave,
     dismissSaveFailure,
+    loadFailed,
+    conflict,
+    hasUnsavedChanges,
+    loadLatestVersion,
+    saveAsNewActivity,
+    getEditBlockReason,
   };
 }
 

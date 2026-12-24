@@ -107,7 +107,7 @@ function renderHeader(_meta, model, coupleNames) {
 
   const pageWidth = Number(model?.page?.width ?? REFERENCE_PAGE.width);
   const centerX = pageWidth / 2;
-  const nameYEn = 77.5;
+  const nameYEn = model?.headerMetrics?.coupleNameY ?? 77.5;
   const heartGap = 7.0;
 
   function splitName(name) {
@@ -127,10 +127,10 @@ function renderHeader(_meta, model, coupleNames) {
   return `
     <text class="wfp-design-couple-name wfp-design-couple-name--groom"
       x="${formatNumber(centerX - heartGap)}"
-      y="${formatNumber(nameYEn)}">${attr(groom.en)}${groom.zh ? `<tspan dy="0.5"> ${attr(groom.zh)}</tspan>` : ''}</text>
+      y="${formatNumber(nameYEn)}">${attr(groom.en)}${groom.zh ? `<tspan dy="0.5" dominant-baseline="central"> ${attr(groom.zh)}</tspan>` : ''}</text>
     <text class="wfp-design-couple-name wfp-design-couple-name--bride"
       x="${formatNumber(centerX + heartGap)}"
-      y="${formatNumber(nameYEn)}">${attr(bride.en)}${bride.zh ? `<tspan dy="0.5"> ${attr(bride.zh)}</tspan>` : ''}</text>`;
+      y="${formatNumber(nameYEn)}">${attr(bride.en)}${bride.zh ? `<tspan dy="0.5" dominant-baseline="central"> ${attr(bride.zh)}</tspan>` : ''}</text>`;
 }
 
 
