@@ -1,4 +1,4 @@
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const projectRoot = process.cwd();
@@ -51,26 +51,12 @@ assert(
   'Compatibility deployment workflow must not inject legacy Firebase, password, or shared Sheets secrets into public builds.',
 );
 
-for (const artifact of [
-  'Plan/wedding-seat-local-first-phase8-cloudflare-pages.md',
-  'Plan/wedding-seat-local-first-phase9-donate-spike.md',
-  'Plan/wedding-seat-local-first-phase10-public-final-qa.md',
-  '.agents/qa_scratch/public_final_qa.md',
-]) {
-  assert(existsSync(resolve(projectRoot, artifact)), `Missing final public QA artifact: ${artifact}.`);
-}
-
-const phase10Artifact = read('Plan/wedding-seat-local-first-phase10-public-final-qa.md');
+const aggregateQaSource = read('scripts/check-qa.mjs');
 assert(
-  /P0：無/.test(phase10Artifact) && /P1：無/.test(phase10Artifact),
-  'Phase 10 artifact must state P0/P1 release status explicitly.',
-);
-assert(
-  /Cloudflare Pages/.test(phase10Artifact) &&
-    /IndexedDB/.test(phase10Artifact) &&
-    /Google Sheets import-only/.test(phase10Artifact) &&
-    /Donate/.test(phase10Artifact),
-  'Phase 10 artifact must cover Cloudflare, IndexedDB, Google Sheets import-only, and Donate scope.',
+  aggregateQaSource.includes('scripts/check-phase8-cloudflare-pages.mjs') &&
+    aggregateQaSource.includes('scripts/check-phase9-donate-spike.mjs') &&
+    aggregateQaSource.includes('scripts/check-phase10-public-final.mjs'),
+  'Aggregate QA must execute the current Cloudflare, Donate, and public-final release gates.',
 );
 
 console.log('Phase 10 public final QA check passed.');

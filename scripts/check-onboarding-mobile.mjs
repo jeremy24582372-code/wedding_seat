@@ -64,7 +64,7 @@ assertIncludes(overlaySource, [
   '開啟匯出',
   '產生預覽',
   '下載 PNG',
-  '匯出備份並完成',
+  '完成引導',
   '結束引導',
 ], 'Coach copy must expose chapter progress, contextual actions, and a permanent exit');
 

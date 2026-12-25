@@ -119,7 +119,7 @@ assertIncludes(appShellSource, [
   '上次備份',
 ], 'AppShell must expose permanent tour exit, focus restoration trigger, and compact backup status');
 
-assertIncludes(`${eventManagerSource}\n${plannerTabsSource}\n${toolbarSource}\n${floorModalSource}\n${dashboardSource}`, [
+assertIncludes(`${appShellSource}\n${eventManagerSource}\n${plannerTabsSource}\n${toolbarSource}\n${floorModalSource}\n${dashboardSource}`, [
   'data-tour="activity-management"',
   'data-tour="activity-management-create"',
   'data-tour="activity-management-dialog-name"',
@@ -137,7 +137,7 @@ assertIncludes(`${eventManagerSource}\n${plannerTabsSource}\n${toolbarSource}\n$
   'dataTour="portable-snapshot-export"',
   'data-tour="backup-warning"',
   'data-tour="newlywed-setting"',
-], 'Tour targets must be attached to the actual DOM controls and dashboard panels');
+], 'Tour targets must be attached to the actual DOM controls and visible app surfaces');
 
 assertIncludes(dashboardSource, [
   '資料只保存在此瀏覽器',

@@ -543,9 +543,9 @@ assertIncludes(appShellSource, [
   '結束引導',
   '尚未備份',
 ], 'AppShell must expose the onboarding control beside Donate and the compact backup status');
-assertIncludes(dashboardHomeSource, [
+assertIncludes(appShellSource, [
   'data-tour="backup-warning"',
-], 'Dashboard must expose the visible backup reminder as the onboarding tour target');
+], 'AppShell must expose the visible backup status as the onboarding tour target');
 assertIncludes(`${onboardingSource}\n${onboardingCss}\n${plannerTabsSource}\n${eventManagerSource}\n${toolbarSource}\n${floorModalSource}`, [
   'wedding-seat-onboarding-done',
   'ResizeObserver',

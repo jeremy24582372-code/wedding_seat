@@ -29,6 +29,7 @@ assertIncludes(appShellSource, [
   'donateOpen && !isMobileDonate',
   'donateOpen && isMobileDonate',
   'returnFocusRef={donateButtonRef}',
+  'data-tour="backup-warning"',
 ], 'AppShell must separate compact mobile actions and switch Donate at the existing workspace boundary');
 
 assertIncludes(appShellCss, [
@@ -47,7 +48,6 @@ assertIncludes(dashboardSource, [
   'completedTasksOpen',
   'dashboard-home__secondary-toggle',
   'dashboard-home__completed-toggle',
-  'data-tour="backup-warning"',
   "hidden={isMobile && !secondaryToolsOpen}",
 ], 'DashboardHome must use one responsive DOM with mobile-only secondary and completed-task disclosures');
 
