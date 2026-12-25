@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createUndoSnapshot } from '../src/hooks/useUndoRedo.js';
+import { getHistoryShortcut } from '../src/utils/historyShortcut.js';
 
 const projectRoot = process.cwd();
 
@@ -48,7 +49,11 @@ assert.deepEqual(Object.keys(snapshot.appState).sort(), [
 assert.deepEqual(snapshot.appState.tablePositions, sampleState.tablePositions);
 assert.deepEqual(snapshot.appState.venueElements, sampleState.venueElements);
 assert.deepEqual(snapshot.appState.canvasLayerOrder, sampleState.canvasLayerOrder);
-assert.deepEqual(snapshot.floorPlanSettings, floorPlanSettings);
+assert.deepEqual(
+  snapshot.floorPlanSettings,
+  { canvasWidth: 2200, canvasHeight: 2600 },
+  'only the canvas size is content; zoom, grid, snap, guides and lock are view settings'
+);
 
 const appSource = read('src/App.jsx');
 const toolbarSource = read('src/components/Toolbar.jsx');
@@ -63,8 +68,8 @@ assert.match(
 assert.match(appSource, /snapshot\.appState/, 'App undo restore must use snapshot.appState');
 assert.match(
   appSource,
-  /updateFloorPlanSettings\(snapshot\.floorPlanSettings\)/,
-  'App undo restore must restore floor-plan workspace settings'
+  /updateFloorPlanSettings\(current => \(\{ \.\.\.current, \.\.\.snapshot\.floorPlanSettings \}\)\)/,
+  'App undo restore must restore the canvas size and keep the current view settings'
 );
 const floorPlanUsage = appSource.match(/<FloorPlan[\s\S]*?\/>/)?.[0] ?? '';
 const toolbarUsage = appSource.match(/<Toolbar[\s\S]*?\/>/)?.[0] ?? '';
@@ -106,10 +111,11 @@ assert.match(
   'Venue drag must commit the final position once on pointer up'
 );
 
-assert.match(
-  appSource,
-  /e\.key\?\.toLowerCase\(\) === 'z'/,
+assert.equal(
+  getHistoryShortcut({ key: 'Z', ctrlKey: true, shiftKey: true }),
+  'redo',
   'Holding Shift reports "Z", so the redo shortcut must ignore letter case'
 );
+assert.match(appSource, /getHistoryShortcut\(e\)/, 'App must use the shared history shortcut mapping');
 
 console.log('Canvas undo/redo smoke passed.');

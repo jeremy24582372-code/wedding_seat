@@ -1,3 +1,10 @@
+import {
+  addBackedUpImports,
+  pickBackupMeta,
+  restorePointSettingId,
+  withoutBackupMeta,
+  withoutLargeImport,
+} from './backupState.js';
 import { DEFAULT_TABLE_CAPACITY, DEFAULT_TABLE_COUNT, DEFAULT_TABLE_TYPE, normalizeTableCapacity, normalizeTableType } from './constants.js';
 
 export const LOCAL_FIRST_DB_NAME = 'wedding-seating-local-first';
@@ -79,7 +86,7 @@ export function createIndexedDbPersistenceAdapter({
     };
   }
 
-  async function saveEventSnapshot(event, appState, timestamp, expectedRevision, { writer, editsOnly } = {}) {
+  async function saveEventSnapshot(event, appState, timestamp, expectedRevision, { writer, editsOnly, backup } = {}) {
     const nextEvent = {
       ...event,
       updatedAt: timestamp,
@@ -98,6 +105,7 @@ export function createIndexedDbPersistenceAdapter({
       expectedRevision,
       writer,
       editsOnly,
+      backup,
     });
     // A skipped write may sit under newer data this tab has never shown.
     if (!written.skipped) knownRevisions.set(nextEvent.id, written.revision);
@@ -131,23 +139,29 @@ export function createIndexedDbPersistenceAdapter({
       id: existing.id,
       createdAt: existing.createdAt,
       defaultTableSize: input.defaultTableSize ?? existing.defaultTableSize,
-      lastExportedAt: input.lastExportedAt !== undefined ? input.lastExportedAt : existing.lastExportedAt,
     }, now);
 
     // For the open activity, the stored data must still be what is on screen.
     const expectedRevision = (existing.id === currentEventId ? knownRevisions.get(existing.id) : undefined)
       ?? revisionOf(snapshot);
-    await saveEventSnapshot(event, snapshot?.appState ?? null, now, expectedRevision, { writer });
+    const saved = await saveEventSnapshot(event, snapshot?.appState ?? null, now, expectedRevision, { writer });
     if (currentEventId === existing.id) {
       currentEventId = event.id;
       await driver.setSetting?.(CURRENT_EVENT_SETTING_ID, currentEventId);
     }
 
     return {
-      event,
+      event: saved.event,
       events: await driver.listEvents(),
       appState: snapshot?.appState ?? null,
     };
+  }
+
+  /** Changes backup fields only: no new revision, so no tab sees a version conflict. */
+  async function updateBackupMeta(eventId, change, setting) {
+    const event = await driver.updateEventMeta(eventId, change, setting);
+    if (!event) throw new Error('找不到指定活動');
+    return { event, events: await driver.listEvents() };
   }
 
   return {
@@ -162,11 +176,13 @@ export function createIndexedDbPersistenceAdapter({
     /**
      * `writer` is `{ tab, seq }` of the edit being saved. `expectedRevision` defaults to
      * what this adapter last read; a recovered edit passes the revision it was based on.
+     * `backup.edits` lists `[tab, seq]` per user edit to count towards the next backup.
      */
     async saveState(appState, {
       eventId: targetEventId = currentEventId,
       expectedRevision = knownRevisions.get(targetEventId) ?? null,
       writer,
+      backup,
     } = {}) {
       const now = new Date().toISOString();
       // Used only when the activity has never been stored; otherwise its details are kept.
@@ -174,6 +190,7 @@ export function createIndexedDbPersistenceAdapter({
       const saved = await saveEventSnapshot(fallback, appState, now, expectedRevision, {
         writer,
         editsOnly: true,
+        backup,
       });
       if (saved.event.id === currentEventId) {
         await driver.setSetting?.(CURRENT_EVENT_SETTING_ID, currentEventId);
@@ -205,11 +222,11 @@ export function createIndexedDbPersistenceAdapter({
       if (!sourceEvent) throw new Error('找不到要複製的活動');
       const sourceSnapshot = await driver.loadSnapshot(sourceEventId);
       return createEvent({
-        ...sourceEvent,
+        ...withoutBackupMeta(sourceEvent),
         ...input,
         id: createLocalId(),
         name: input.name ?? `${sourceEvent.name} 複本`,
-        appState: sourceSnapshot?.appState ?? null,
+        appState: withoutLargeImport(sourceSnapshot?.appState ?? null),
         lastExportedAt: null,
       });
     },
@@ -261,6 +278,41 @@ export function createIndexedDbPersistenceAdapter({
       // Another tab may have stored this tab's own unload edits for it.
       if (tab && snapshot?.lastWriter === tab) return 'current';
       return revisionOf(snapshot) === knownRevisions.get(checkedEventId) ? 'current' : 'stale';
+    },
+    /**
+     * Records a downloaded backup. `includedChanges` and `includedImports` describe
+     * what the file contains; anything later stays counted.
+     */
+    markBackedUp(eventId, { exportedAt, includedChanges = 0, includedImports = [] } = {}) {
+      return updateBackupMeta(eventId, event => {
+        const { changeCountSinceBackup = 0, backedUpImports, ...rest } = event;
+        const lastExportedAt = String(event.lastExportedAt ?? '') > exportedAt ? event.lastExportedAt : exportedAt;
+        return {
+          ...rest,
+          lastExportedAt,
+          ...pickBackupMeta({
+            changeCountSinceBackup: changeCountSinceBackup - includedChanges,
+            backedUpImports: addBackedUpImports(backedUpImports, includedImports),
+          }),
+        };
+      });
+    },
+    /** Keeps the latest restore point only, one per activity. */
+    saveRestorePoint(eventId, { appState, reason }) {
+      const createdAt = new Date().toISOString();
+      const restorePoint = {
+        createdAt,
+        reason,
+        guestCount: appState.guests?.length ?? 0,
+        tableCount: appState.tables?.length ?? 0,
+      };
+      return updateBackupMeta(eventId, event => ({ ...event, restorePoint }), {
+        id: restorePointSettingId(eventId),
+        value: { eventId, createdAt, reason, appState },
+      });
+    },
+    async loadRestorePoint(eventId) {
+      return driver.getSetting(restorePointSettingId(eventId));
     },
     getKnownRevision(knownEventId) {
       return knownRevisions.get(knownEventId);
@@ -349,7 +401,7 @@ export function createIndexedDbDriver({
         store => store.get(snapshotId)
       );
     },
-    async saveSnapshot({ event, snapshot, expectedRevision, writer, editsOnly }) {
+    async saveSnapshot({ event, snapshot, expectedRevision, writer, editsOnly, backup }) {
       const db = await openDatabase();
       return new Promise((resolve, reject) => {
         const transaction = db.transaction(
@@ -368,7 +420,9 @@ export function createIndexedDbDriver({
         // in one readwrite transaction keeps another tab from slipping in between.
         storedSnapshot.onsuccess = () => {
           outcome = planWrite(storedEvent.result, storedSnapshot.result, { expectedRevision, writer, editsOnly });
-          written = eventToStore(storedEvent.result, event, editsOnly);
+          written = outcome.skipped
+            ? normalizeEventRecord(storedEvent.result)
+            : addEdits(eventToStore(storedEvent.result, event, editsOnly), storedSnapshot.result, backup);
           if (outcome.conflict || outcome.skipped) return;
           try {
             events.put(written);
@@ -393,11 +447,12 @@ export function createIndexedDbDriver({
       const db = await openDatabase();
       return new Promise((resolve, reject) => {
         const transaction = db.transaction(
-          [LOCAL_FIRST_STORE_NAMES.events, LOCAL_FIRST_STORE_NAMES.eventSnapshots],
+          Object.values(LOCAL_FIRST_STORE_NAMES),
           'readwrite'
         );
         const events = transaction.objectStore(LOCAL_FIRST_STORE_NAMES.events);
         const snapshots = transaction.objectStore(LOCAL_FIRST_STORE_NAMES.eventSnapshots);
+        const settings = transaction.objectStore(LOCAL_FIRST_STORE_NAMES.settings);
         const stored = snapshots.get(eventId);
         let stale = false;
 
@@ -406,6 +461,7 @@ export function createIndexedDbDriver({
           if (stale) return;
           events.delete(eventId);
           snapshots.delete(eventId);
+          settings.delete(restorePointSettingId(eventId));
         };
 
         transaction.oncomplete = () => (stale
@@ -413,6 +469,37 @@ export function createIndexedDbDriver({
           : resolve());
         transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB 刪除活動失敗'));
         transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB 刪除活動已取消'));
+      });
+    },
+    /** Rewrites one event record, plus an optional setting, in a single transaction. */
+    async updateEventMeta(eventId, change, setting) {
+      const db = await openDatabase();
+      return new Promise((resolve, reject) => {
+        const transaction = db.transaction(
+          [LOCAL_FIRST_STORE_NAMES.events, LOCAL_FIRST_STORE_NAMES.settings],
+          'readwrite'
+        );
+        const events = transaction.objectStore(LOCAL_FIRST_STORE_NAMES.events);
+        const stored = events.get(eventId);
+        let written = null;
+        let writeError;
+
+        stored.onsuccess = () => {
+          if (!stored.result) return;
+          try {
+            written = change(normalizeEventRecord(stored.result));
+            events.put(written);
+            if (setting) transaction.objectStore(LOCAL_FIRST_STORE_NAMES.settings).put(setting);
+            transaction.commit?.();
+          } catch (error) {
+            writeError = error;
+            transaction.abort();
+          }
+        };
+
+        transaction.oncomplete = () => resolve(written);
+        transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB 儲存失敗'));
+        transaction.onabort = () => reject(writeError ?? transaction.error ?? new Error('IndexedDB 儲存已取消'));
       });
     },
     async clearAll() {
@@ -472,7 +559,7 @@ export function createMemoryPersistenceDriver() {
     async loadSnapshot(snapshotId = CURRENT_SNAPSHOT_ID) {
       return stores.eventSnapshots.get(snapshotId) ?? null;
     },
-    async saveSnapshot({ event, snapshot, expectedRevision, writer, editsOnly }) {
+    async saveSnapshot({ event, snapshot, expectedRevision, writer, editsOnly, backup }) {
       const storedEvent = stores.events.get(event.id);
       const storedSnapshot = stores.eventSnapshots.get(snapshot.id);
       const { conflict, skipped, revision } = planWrite(storedEvent, storedSnapshot, {
@@ -481,7 +568,9 @@ export function createMemoryPersistenceDriver() {
         editsOnly,
       });
       if (conflict) throw new SaveConflictError(conflict, event.id);
-      const written = eventToStore(storedEvent, event, editsOnly);
+      const written = skipped
+        ? normalizeEventRecord(storedEvent)
+        : addEdits(eventToStore(storedEvent, event, editsOnly), storedSnapshot, backup);
       if (!skipped) {
         stores.events.set(event.id, written);
         stores.eventSnapshots.set(snapshot.id, stampSnapshot(snapshot, storedSnapshot, writer, revision));
@@ -494,6 +583,16 @@ export function createMemoryPersistenceDriver() {
       }
       stores.events.delete(eventId);
       stores.eventSnapshots.delete(eventId);
+      stores.settings.delete(restorePointSettingId(eventId));
+    },
+    async updateEventMeta(eventId, change, setting) {
+      const stored = stores.events.get(eventId);
+      if (!stored) return null;
+      const written = change(normalizeEventRecord(stored));
+      // Settings first: if it cannot be stored, the event must not point at it.
+      if (setting) stores.settings.set(setting.id, structuredClone(setting));
+      stores.events.set(eventId, written);
+      return written;
     },
     async clearAll() {
       stores.events.clear();
@@ -539,11 +638,22 @@ function wroteLast(storedSnapshot, writer) {
   return Boolean(writer) && storedSnapshot?.lastWriter === writer.tab;
 }
 
-/** Saving edits keeps the stored activity details; other writes replace them. */
+/**
+ * Saving edits keeps the stored activity details; other writes replace them, but
+ * never the backup fields, which only change through saved edits and `markBackedUp`.
+ */
 function eventToStore(storedEvent, event, editsOnly) {
-  return editsOnly && storedEvent
-    ? { ...normalizeEventRecord(storedEvent), updatedAt: event.updatedAt }
-    : event;
+  if (!storedEvent) return event;
+  const stored = normalizeEventRecord(storedEvent);
+  if (editsOnly) return { ...stored, updatedAt: event.updatedAt };
+  return { ...withoutBackupMeta(event), lastExportedAt: stored.lastExportedAt, ...pickBackupMeta(stored) };
+}
+
+/** Counts the edits this write stores for the first time (a replayed edit counts once). */
+function addEdits(event, storedSnapshot, { edits = [] } = {}) {
+  const added = edits.filter(([tab, seq]) => !(storedSnapshot?.writers?.[tab] >= seq)).length;
+  if (added === 0) return event;
+  return { ...event, changeCountSinceBackup: (event.changeCountSinceBackup ?? 0) + added };
 }
 
 /** Records who wrote what, keeping the most recent tabs only. */
@@ -592,6 +702,7 @@ function buildEventRecord(input = {}, timestamp = new Date().toISOString()) {
     createdAt: input.createdAt ?? timestamp,
     updatedAt: timestamp,
     lastExportedAt: input.lastExportedAt ?? null,
+    ...pickBackupMeta(input),
   };
 }
 

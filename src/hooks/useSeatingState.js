@@ -68,6 +68,11 @@ export function useSeatingState() {
     storageReady,
     storageStatus,
     saveNow,
+    backup,
+    markBackedUp,
+    getBackupBaseline,
+    createRestorePoint,
+    readRestorePoint,
     saveFailure,
     retryFailedSave,
     dismissSaveFailure,
@@ -466,7 +471,7 @@ export function useSeatingState() {
         ...nextState,
         canvasLayerOrder: normalizeCanvasLayerOrder(nextState.canvasLayerOrder, nextState.tables, nextState.venueElements),
       };
-    });
+    }, { largeImportRows: options.largeImportRows });
 
     return importResult;
   }, [setState]);
@@ -776,6 +781,11 @@ export function useSeatingState() {
     restoreState,
     resetAll,
     saveNow,
+    backup,
+    markBackedUp,
+    getBackupBaseline,
+    createRestorePoint,
+    readRestorePoint,
     saveFailure,
     retryFailedSave,
     dismissSaveFailure,

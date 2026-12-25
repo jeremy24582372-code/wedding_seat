@@ -666,7 +666,7 @@ assertIncludes(floorTouchSource, [
 ], 'Touch geometry must be isolated as directly testable pure functions');
 
 const touchMath = await import(pathToFileURL(file('src/utils/floorPlanTouch.js')).href);
-assert.equal(touchMath.clampFloorPlanZoom(0.1), 0.3);
+assert.equal(touchMath.clampFloorPlanZoom(0.05), 0.1, 'fit-to-view needs zoom levels well below the default');
 assert.equal(touchMath.clampFloorPlanZoom(3), 2);
 assert.equal(touchMath.MOBILE_FLOOR_PLAN_EDIT_ZOOM, 0.65);
 assert.equal(touchMath.canUseMobileSeatEditing(0.64), false);

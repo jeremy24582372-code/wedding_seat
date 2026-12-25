@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFloorPlanTouchGestures } from './useFloorPlanTouchGestures';
-import { clampFloorPlanZoom } from '../utils/floorPlanTouch';
+import { clampFloorPlanZoom, MAX_FLOOR_PLAN_ZOOM, MIN_FLOOR_PLAN_ZOOM } from '../utils/floorPlanTouch';
+import { computeFitView, measureViewportArea } from '../utils/floorPlanFit';
 
 const DEFAULT_ZOOM = 0.65;
-const MIN_ZOOM = 0.3;
-const MAX_ZOOM = 2;
 
 function normalizeWheelDelta(delta, deltaMode, pageSize) {
   if (deltaMode === 1) return delta * 16;
@@ -18,12 +17,17 @@ export function useFloorPlanViewport({ zoom: controlledZoom, onZoomChange, onTou
   const persistedZoom = Number.isFinite(controlledZoom) ? controlledZoom : uncontrolledZoom;
   const [previewZoom, setPreviewZoom] = useState(null);
   const zoom = Number.isFinite(previewZoom) ? previewZoom : persistedZoom;
+  // While "fit to view" is showing, the viewport steps aside from the floating toolbars.
+  const [fitInset, setFitInset] = useState(null);
 
   const setZoomValue = useCallback((valueOrUpdater) => {
     const nextValue = typeof valueOrUpdater === 'function'
       ? valueOrUpdater(persistedZoom)
       : valueOrUpdater;
-    const nextZoom = clampFloorPlanZoom(Number(nextValue) || DEFAULT_ZOOM);
+    // Zero is a real result (the lowest zoom minus one step), not a missing value.
+    const parsed = Number(nextValue);
+    const nextZoom = clampFloorPlanZoom(Number.isFinite(parsed) ? parsed : DEFAULT_ZOOM);
+    setFitInset(null);
 
     if (typeof onZoomChange === 'function') {
       onZoomChange(nextZoom);
@@ -87,68 +91,36 @@ export function useFloorPlanViewport({ zoom: controlledZoom, onZoomChange, onTou
   }, [setZoomValue, zoom]);
 
   /**
-   * fitToView — compute the optimal zoom level so all tables fit within the
-   * visible viewport, then scroll to centre the bounding box.
+   * fitToView — zoom and scroll so every box is visible.
    *
-   * @param {object} positions — { [tableId]: { x, y } }
-   * @param {{ width?: number, height?: number }} tableSize — per-table
-   *   diagram dimensions (default 260×260 matching TableZone SIZE constant).
+   * @param {{ x: number, y: number, width: number, height: number }[]} boxes —
+   *   what is drawn on the canvas, in canvas units.
    */
-  const fitToView = useCallback((positions, tableSize = { width: 260, height: 300 }) => {
+  const fitToView = useCallback((boxes) => {
     const viewport = viewportRef.current;
     if (!viewport) return;
 
-    const entries = Object.values(positions ?? {});
-    if (entries.length === 0) {
-      resetView();
-      return;
-    }
-
-    // Compute bounding box of all tables
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const { x, y } of entries) {
-      if (x < minX) minX = x;
-      if (y < minY) minY = y;
-      if (x + tableSize.width > maxX) maxX = x + tableSize.width;
-      if (y + tableSize.height > maxY) maxY = y + tableSize.height;
-    }
-
-    const boxWidth = maxX - minX;
-    const boxHeight = maxY - minY;
-
-    // Add padding (40px on each side)
-    const pad = 40;
-    const vpWidth = viewport.clientWidth;
-    const vpHeight = viewport.clientHeight;
-
-    if (vpWidth <= 0 || vpHeight <= 0 || boxWidth <= 0 || boxHeight <= 0) {
-      resetView();
-      return;
-    }
-
-    // Compute zoom to fit
-    const fitZoom = Math.min(
-      vpWidth / (boxWidth + pad * 2),
-      vpHeight / (boxHeight + pad * 2),
-      MAX_ZOOM,
-    );
-    const clampedZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, fitZoom));
-
-    setZoomValue(clampedZoom);
-
-    // Centre the bounding box in the viewport
-    requestAnimationFrame(() => {
-      const centerX = (minX + maxX) / 2;
-      const centerY = (minY + maxY) / 2;
-      const scrollLeft = centerX * clampedZoom - vpWidth / 2;
-      const scrollTop = centerY * clampedZoom - vpHeight / 2;
-      viewport.scrollTo({
-        left: Math.max(0, scrollLeft),
-        top: Math.max(0, scrollTop),
-        behavior: 'smooth',
-      });
+    const area = measureViewportArea(viewport, fitInset ?? undefined);
+    const fit = computeFitView({
+      boxes,
+      width: area.width,
+      height: area.height,
+      minZoom: MIN_FLOOR_PLAN_ZOOM,
+      maxZoom: MAX_FLOOR_PLAN_ZOOM,
     });
-  }, [resetView, setZoomValue]);
+    if (!fit) {
+      resetView();
+      return;
+    }
+
+    setPreviewZoom(null);
+    setZoomValue(fit.zoom);
+    setFitInset(area.inset);
+
+    requestAnimationFrame(() => {
+      viewport.scrollTo({ left: fit.scrollLeft, top: fit.scrollTop, behavior: 'smooth' });
+    });
+  }, [fitInset, resetView, setZoomValue]);
 
   const handleWheel = useCallback((event) => {
     const viewport = viewportRef.current;
@@ -183,6 +155,7 @@ export function useFloorPlanViewport({ zoom: controlledZoom, onZoomChange, onTou
     zoomTo,
     resetView,
     fitToView,
+    fitInset,
     touchGestureHandlers,
     isTouchGestureActive,
   };

@@ -36,6 +36,10 @@ import { useToast } from './hooks/useToast';
 import { useAutoSeatFlow } from './hooks/useAutoSeatFlow';
 import { useGuestDragAndDrop } from './hooks/useGuestDragAndDrop';
 import { useGuestImportFlow } from './hooks/useGuestImportFlow';
+import { hasMeaningfulActivityData, LARGE_IMPORT_ROWS } from './utils/backupReminder';
+import { sameSeatingContent } from './utils/backupState';
+import { getHistoryShortcut, isHistoryShortcutBlocked } from './utils/historyShortcut';
+import { applyGuestImport } from './utils/importGuests';
 import { useLockedSeatMoves } from './hooks/useLockedSeatMoves';
 import { useConfirmDialog } from './hooks/useConfirmDialog';
 import { useWorkspaceSettings } from './hooks/useWorkspaceSettings';
@@ -60,9 +64,6 @@ import {
   createOnboardingIntent,
   createOnboardingResult,
 } from './utils/onboardingCoordinator';
-
-const LAST_BACKUP_EXPORTED_STORAGE_KEY = 'wedding-seating-last-backup-exported-at:v1';
-const BACKUP_CHANGE_COUNT_STORAGE_KEY = 'wedding-seating-backup-change-count:v1';
 
 export default function App() {
   const {
@@ -117,6 +118,11 @@ export default function App() {
     loadLatestVersion,
     saveAsNewActivity,
     getEditBlockReason,
+    backup,
+    markBackedUp,
+    getBackupBaseline,
+    createRestorePoint,
+    readRestorePoint,
   } = useSeatingState();
 
   // ── Undo / Redo ───────────────────────────────────────────────
@@ -154,22 +160,6 @@ export default function App() {
 
   const { fetchGuests, loading: importLoading } = useGoogleSheets();
   const { toasts, toast, removeDismissed } = useToast();
-  const [lastBackupExportedAt, setLastBackupExportedAt] = useState(() => {
-    try {
-      return localStorage.getItem(LAST_BACKUP_EXPORTED_STORAGE_KEY) || null;
-    } catch {
-      return null;
-    }
-  });
-  const [backupChangeCount, setBackupChangeCount] = useState(() => {
-    try {
-      const value = Number(localStorage.getItem(BACKUP_CHANGE_COUNT_STORAGE_KEY));
-      return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
-    } catch {
-      return 0;
-    }
-  });
-
   const eventManagerRef = useRef(null);
   const toolbarRef = useRef(null);
   const floorExportRef = useRef(null);
@@ -218,34 +208,31 @@ export default function App() {
     return true;
   }, []);
 
-  const handlePortableSnapshotExported = useCallback((exportedAt) => {
-    const nextExportedAt = exportedAt || new Date().toISOString();
-    setLastBackupExportedAt(nextExportedAt);
-    try {
-      localStorage.setItem(LAST_BACKUP_EXPORTED_STORAGE_KEY, nextExportedAt);
-      localStorage.setItem(BACKUP_CHANGE_COUNT_STORAGE_KEY, '0');
-    } catch {
-      // Backup reminder state is convenience-only; export itself already completed.
-    }
-    setBackupChangeCount(0);
+  const handlePortableSnapshotExported = useCallback((exportedAt, activityId, baseline) => {
+    void markBackedUp(activityId, exportedAt || new Date().toISOString(), baseline).then(recorded => {
+      if (!recorded.success) toast.warn('備份檔已下載，但無法在瀏覽器記錄備份時間，提醒會繼續顯示。');
+    });
 
     const pendingIntent = onboardingPendingBackupRef.current;
     if (pendingIntent) {
       onboardingPendingBackupRef.current = null;
       reportOnboardingResult(createOnboardingResult(pendingIntent, 'success'));
     }
-  }, [reportOnboardingResult]);
+  }, [markBackedUp, reportOnboardingResult, toast]);
 
   const restoreHistorySnapshot = useCallback((snapshot) => {
     if (!snapshot?.appState) return false;
 
     restoreState({
       ...state,
+      // A snapshot from before a large import has no mark, so the current one must go.
+      largeImport: undefined,
       ...snapshot.appState,
     });
 
     if (snapshot.floorPlanSettings) {
-      updateFloorPlanSettings(snapshot.floorPlanSettings);
+      // Only the canvas size is in history; the current view settings stay.
+      updateFloorPlanSettings(current => ({ ...current, ...snapshot.floorPlanSettings }));
     }
 
     return true;
@@ -265,17 +252,14 @@ export default function App() {
     }
   }, [redo, restoreHistorySnapshot, toast]);
 
-  // Keyboard shortcut: Ctrl+Z / Ctrl+Shift+Z
+  // Keyboard shortcuts: Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y
   useEffect(() => {
     const handler = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key?.toLowerCase() === 'z') {
-        e.preventDefault();
-        if (e.shiftKey) {
-          handleRedo();
-        } else {
-          handleUndo();
-        }
-      }
+      const action = getHistoryShortcut(e);
+      if (!action || isHistoryShortcutBlocked(e)) return;
+      e.preventDefault();
+      if (action === 'redo') handleRedo();
+      else handleUndo();
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
@@ -292,6 +276,7 @@ export default function App() {
     workspaceSettings,
     currentEvent,
     onPortableSnapshotExported: handlePortableSnapshotExported,
+    takeBackupBaseline: getBackupBaseline,
   });
 
   // Modal state
@@ -372,14 +357,6 @@ export default function App() {
         workspaceSettings: nextWorkspaceSettings,
       });
       clearHistory();
-      setLastBackupExportedAt(null);
-      setBackupChangeCount(0);
-      try {
-        localStorage.removeItem(LAST_BACKUP_EXPORTED_STORAGE_KEY);
-        localStorage.setItem(BACKUP_CHANGE_COUNT_STORAGE_KEY, '0');
-      } catch {
-        // Backup reminder state is convenience-only; the example activity still loads normally.
-      }
       setActiveTab('seating');
       toast.success(`已建立「${result.event?.name ?? eventInput.name}」`);
       return result;
@@ -427,6 +404,41 @@ export default function App() {
     }
   }, [clearHistory, duplicateEvent, toast]);
 
+  // Keeps a restore point before content gets replaced. When that fails, the user
+  // decides whether to go on without one.
+  const keepRestorePoint = useCallback(async (reason) => {
+    const result = await createRestorePoint(reason);
+    if (result.success) return { proceed: true, kept: !result.skipped };
+    if (result.reason === 'blocked') {
+      toast.error(getEditBlockReason() ?? '目前無法編輯，請稍後再試');
+      return { proceed: false, kept: false };
+    }
+    const confirmed = await requestConfirm(buildRestorePointFailedConfirmConfig(reason, result.error));
+    return { proceed: Boolean(confirmed), kept: false };
+  }, [createRestorePoint, getEditBlockReason, requestConfirm, toast]);
+
+  const handleRestorePoint = useCallback(async () => {
+    try {
+      const record = await readRestorePoint();
+      if (!record) {
+        toast.error('找不到可以還原的資料');
+        return;
+      }
+      const confirmed = await requestConfirm(buildRestorePointConfirmConfig(currentEvent, record));
+      if (!confirmed) return;
+
+      const blockedReason = getEditBlockReason();
+      if (blockedReason) {
+        toast.error(blockedReason);
+        return;
+      }
+      restoreState(record.appState);
+      toast.success('已還原資料；如需回到還原前，可在座位圖按撤銷');
+    } catch (error) {
+      toast.error(`還原失敗：${error.message ?? '未知錯誤'}`);
+    }
+  }, [currentEvent, getEditBlockReason, readRestorePoint, requestConfirm, restoreState, toast]);
+
   const handleClearCurrentEvent = useCallback(async () => {
     const confirmed = await requestConfirm(buildClearCurrentEventConfirmConfig(currentEvent, state));
     if (!confirmed) return;
@@ -437,11 +449,16 @@ export default function App() {
       return;
     }
 
+    const restorePoint = await keepRestorePoint('clear');
+    if (!restorePoint.proceed) return;
+
     resetAll();
     clearHistory();
     setActiveTab('overview');
-    toast.success('已清除目前活動資料');
-  }, [clearHistory, currentEvent, getEditBlockReason, requestConfirm, resetAll, state, toast]);
+    toast.success(restorePoint.kept
+      ? '已清除目前活動資料，可在總覽的「資料安全」還原'
+      : '已清除目前活動資料');
+  }, [clearHistory, currentEvent, getEditBlockReason, keepRestorePoint, requestConfirm, resetAll, state, toast]);
   const handleDeleteEvent = useCallback(async (eventId) => {
     const targetEvent = events.find(event => event.id === eventId) ?? currentEvent;
     const confirmed = await requestConfirm(buildEventDeleteConfirmConfig(targetEvent, events.length));
@@ -509,11 +526,22 @@ export default function App() {
   }, [addGuest, toast]);
   const handleOpenEdit = (guest) => setEditingGuest(guest);
   const handleCloseEdit = () => setEditingGuest(null);
+  // A large import gets a restore point first, unless it would change nothing.
+  const beforeGuestImport = useCallback((guests, options) => {
+    if ((options.sourceRowCount ?? guests.length) < LARGE_IMPORT_ROWS) return undefined;
+    const { nextState } = applyGuestImport(state, guests, { sourceType: options.sourceType ?? 'google-sheets' });
+    if (sameSeatingContent(state, nextState)) return undefined;
+    return keepRestorePoint('large-import').then(({ proceed, kept }) => {
+      if (kept) toast.info('已保留匯入前的資料，可在總覽的「資料安全」還原');
+      return proceed;
+    });
+  }, [keepRestorePoint, state, toast]);
   const { handleImport, handleImportRows } = useGuestImportFlow({
     fetchGuests,
     importGuests,
     onImported: recordImportSummary,
     toast,
+    beforeImport: beforeGuestImport,
   });
   const handleOpenImportGuests = useCallback(() => setShowImportGuests(true), []);
   const createIntent = useCallback((stepId, kind, targetStepId) => {
@@ -889,6 +917,8 @@ export default function App() {
           toast.error(blockedReason);
           return;
         }
+        const restorePoint = await keepRestorePoint('overwrite-import');
+        if (!restorePoint.proceed) return;
         restoreState(portableSnapshot.appState);
         clearHistory();
         replaceWorkspaceSettings(portableSnapshot.workspaceSettings);
@@ -931,6 +961,7 @@ export default function App() {
     createEvent,
     currentEvent,
     getEditBlockReason,
+    keepRestorePoint,
     replaceWorkspaceSettings,
     requestConfirm,
     restoreState,
@@ -948,12 +979,6 @@ export default function App() {
       replaceAllFloorDesignLabelOverrides({});
       replaceAllFloorDesignVenueOverrides({});
       replaceAllFloorDesignTableOverrides({});
-      setLastBackupExportedAt(null);
-      try {
-        localStorage.removeItem(LAST_BACKUP_EXPORTED_STORAGE_KEY);
-      } catch {
-        // Backup reminder state is optional.
-      }
       setActiveTab('overview');
       toast.success('已清除所有本機資料並建立新的空白活動');
     } catch (error) {
@@ -1179,7 +1204,8 @@ export default function App() {
           coupleNames={workspaceSettings.coupleNames}
           storageStatus={storageStatus}
           lastSaved={state.lastSaved}
-          lastBackupExportedAt={lastBackupExportedAt}
+          lastBackupExportedAt={backup.lastExportedAt}
+          hasBackupContent={hasMeaningfulActivityData(state, currentEvent)}
           saveFailure={saveFailure}
           onRetrySave={handleRetrySaveFailure}
           onDismissSaveFailure={dismissSaveFailure}
@@ -1212,10 +1238,12 @@ export default function App() {
               state={state}
               currentEvent={currentEvent}
               stats={stats}
-              importSummary={importSummary}
+              largeImport={backup.largeImport}
               lastSaved={state.lastSaved}
-              lastBackupExportedAt={lastBackupExportedAt}
-              backupChangeCount={backupChangeCount}
+              lastBackupExportedAt={backup.lastExportedAt}
+              backupChangeCount={backup.changeCount}
+              restorePoint={backup.restorePoint}
+              onRestorePoint={handleRestorePoint}
               importLoading={importLoading}
               coupleNames={workspaceSettings.coupleNames}
               onCoupleNamesChange={updateCoupleNames}
@@ -1549,6 +1577,7 @@ function buildSnapshotImportConfirmConfig(snapshot, currentEvent) {
     items: [
       '建立新活動：會新增一筆本機活動，並切換到匯入後的排座資料。',
       '覆蓋目前活動：會取代目前活動的賓客、桌次、桌位座標、群組、鎖定與自動排座規則。',
+      '覆蓋前會自動保留目前活動的排座資料還原點（不含畫布與匯出設定）。',
       '不會匯入 Google Apps Script URL 或瀏覽器外部設定。',
     ],
     details: [
@@ -1588,6 +1617,7 @@ function buildClearCurrentEventConfirmConfig(event, state) {
       { label: '來源列', value: String((state.partyRows ?? []).length) },
     ],
     items: [
+      '清除前會自動保留一份還原點（只保留最新一份），可在總覽的「資料安全」還原。',
       '清除後會自動儲存在此瀏覽器的目前活動。',
       '若還需要保留這份排座，請先匯出備份。',
     ],
@@ -1599,6 +1629,44 @@ function buildClearCurrentEventConfirmConfig(event, state) {
     confirmTone: 'warning',
   };
 }
+const RESTORE_POINT_ACTIONS = {
+  clear: '清除目前活動資料',
+  'large-import': '大量匯入',
+  'overwrite-import': '覆蓋目前活動',
+};
+
+function buildRestorePointFailedConfirmConfig(reason, error) {
+  const action = RESTORE_POINT_ACTIONS[reason] ?? '這項操作';
+  return {
+    kicker: '無法建立還原點',
+    title: `沒有還原點，仍要${action}嗎？`,
+    description: '瀏覽器無法保存目前資料的副本。繼續之後，將無法用還原功能找回現在的內容。',
+    tone: 'warning',
+    items: ['建議先取消，匯出備份後再試一次。'],
+    details: error?.message ? [`錯誤：${error.message}`] : [],
+    cancelLabel: '取消',
+    confirmLabel: '不建立還原點，繼續',
+    confirmTone: 'warning',
+  };
+}
+
+function buildRestorePointConfirmConfig(event, record) {
+  return {
+    kicker: '還原資料',
+    title: `要把「${event?.name ?? '目前活動'}」還原到先前的資料嗎？`,
+    description: `還原點建立於 ${formatSnapshotDate(record.createdAt)}（${RESTORE_POINT_ACTIONS[record.reason] ?? '操作'}之前）。目前活動的排座資料會被取代。`,
+    tone: 'warning',
+    metrics: [
+      { label: '賓客', value: String(record.appState.guests.length) },
+      { label: '桌次', value: String(record.appState.tables.length) },
+    ],
+    items: ['只還原賓客、桌次、群組與座位圖物件；畫布大小、新人名稱與匯出設定不變。'],
+    cancelLabel: '取消',
+    confirmLabel: '還原資料',
+    confirmTone: 'warning',
+  };
+}
+
 async function decryptSnapshotFileText(fileText) {
   const passphrase = window.prompt('請輸入加密快照密碼。');
   if (!passphrase) throw new Error('已取消加密完整快照匯入');
@@ -1609,7 +1677,7 @@ function buildClearAllLocalDataConfirmConfig(events, loadFailed) {
   return {
     kicker: '清除所有本機資料',
     title: '確定要清除此瀏覽器內的所有排座資料嗎？',
-    description: '此操作會移除所有活動、完整快照提醒狀態、畫布設定與桌次圖標籤覆寫，完成後會建立新的空白活動。',
+    description: '此操作會移除所有活動、自動保留的還原點、完整快照提醒狀態、畫布設定與桌次圖標籤覆寫，完成後會建立新的空白活動。',
     tone: 'warning',
     metrics: [
       { label: '本機活動', value: loadFailed ? '讀取失敗，數量未知' : String(events.length) },
@@ -1705,6 +1773,7 @@ function buildEventDeleteConfirmConfig(event, eventCount) {
     ],
     items: [
       '此操作只會刪除此瀏覽器的本機活動資料。',
+      '此活動自動保留的還原點也會一併刪除。',
       '若尚未匯出完整備份，刪除後無法從本工具復原。',
     ],
     details: [

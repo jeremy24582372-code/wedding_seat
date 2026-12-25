@@ -4,6 +4,7 @@ import {
   MIN_CANVAS_SIZE,
   MAX_CANVAS_SIZE,
 } from './constants.js';
+import { MAX_FLOOR_PLAN_ZOOM, MIN_FLOOR_PLAN_ZOOM } from './floorPlanTouch.js';
 
 export const WORKSPACE_SETTINGS_STORAGE_KEY = 'wedding-seating-workspace-settings:v1';
 
@@ -72,7 +73,7 @@ export function normalizeFloorPlanSettings(value) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 
   return {
-    zoom: clampNumber(source.zoom, 0.3, 2, DEFAULT_FLOOR_PLAN_SETTINGS.zoom),
+    zoom: clampNumber(source.zoom, MIN_FLOOR_PLAN_ZOOM, MAX_FLOOR_PLAN_ZOOM, DEFAULT_FLOOR_PLAN_SETTINGS.zoom),
     snapEnabled: source.snapEnabled !== false,
     guidesEnabled: source.guidesEnabled !== false,
     tablesLocked: source.tablesLocked === true,
@@ -80,6 +81,15 @@ export function normalizeFloorPlanSettings(value) {
     canvasWidth: clampInteger(source.canvasWidth, MIN_CANVAS_SIZE, MAX_CANVAS_SIZE, DEFAULT_FLOOR_PLAN_SETTINGS.canvasWidth),
     canvasHeight: clampInteger(source.canvasHeight, MIN_CANVAS_SIZE, MAX_CANVAS_SIZE, DEFAULT_FLOOR_PLAN_SETTINGS.canvasHeight),
   };
+}
+
+/**
+ * The floor plan settings that undo and redo: the canvas size is part of the design.
+ * Zoom, grid, snapping, guides and the table lock only change how one works on it.
+ */
+export function pickUndoableFloorPlanSettings(settings) {
+  if (!settings) return null;
+  return { canvasWidth: settings.canvasWidth, canvasHeight: settings.canvasHeight };
 }
 
 export function normalizeFloorDesignExportSettings(value) {

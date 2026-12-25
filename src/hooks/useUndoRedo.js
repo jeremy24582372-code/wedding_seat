@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { normalizeSeatingState } from '../utils/seatingIntegrity.js';
+import { pickUndoableFloorPlanSettings } from '../utils/workspaceSettings.js';
 
 /**
  * useUndoRedo — Generic undo/redo hook for seating state.
  *
  * Rather than diffing individual mutations, we snapshot the restore-grade
- * seating state plus the interactive floor-plan settings on each commit. That
+ * seating state plus the canvas size on each commit. That
  * keeps canvas operations undoable even when a single user action updates
  * multiple state boundaries, such as table position + guest locks.
  *
@@ -141,8 +142,9 @@ export function createUndoSnapshot(state, { floorPlanSettings = null } = {}) {
       lockedAssignments: state.lockedAssignments ?? {},
       venueElements: state.venueElements ?? [],
       canvasLayerOrder: state.canvasLayerOrder ?? [],
+      ...(state.largeImport ? { largeImport: state.largeImport } : {}),
     },
-    floorPlanSettings: floorPlanSettings ?? null,
+    floorPlanSettings: pickUndoableFloorPlanSettings(floorPlanSettings),
   };
 }
 

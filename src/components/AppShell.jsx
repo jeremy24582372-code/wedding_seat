@@ -37,6 +37,7 @@ export default function AppShell({
   storageStatus = 'saved',
   lastSaved,
   lastBackupExportedAt,
+  hasBackupContent = true,
   saveFailure,
   onRetrySave,
   onDismissSaveFailure,
@@ -214,7 +215,9 @@ export default function AppShell({
               <span className="app-shell__saved app-shell__saved--last">尚未儲存</span>
             )}
             <span className="app-shell__saved app-shell__saved--backup" data-tour="backup-warning">
-              {lastBackupExportedAt ? `上次備份 ${formatSaved(lastBackupExportedAt)}` : '尚未備份'}
+              {lastBackupExportedAt
+                ? `上次備份 ${formatSaved(lastBackupExportedAt)}`
+                : hasBackupContent ? '尚未備份' : '尚無需備份'}
             </span>
           </div>
         </div>

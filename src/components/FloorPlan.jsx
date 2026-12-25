@@ -38,9 +38,14 @@ import {
   canUseMobileSeatEditing,
   resolveTouchEditIntent,
 } from '../utils/floorPlanTouch';
+import { getRotatedBox } from '../utils/floorPlanFit';
 
 const GRID_SIZES = [20, 40, 60, 80];
 const TABLE_BOUNDS_WIDTH = 280;
+// Below this zoom a table is smaller than a touch target: the canvas is a map only.
+const OVERVIEW_ZOOM = 0.3;
+// Only used before a table card has been measured.
+const TABLE_CARD_FALLBACK = { width: TABLE_BOUNDS_WIDTH, height: 380 };
 function isAdditiveSelectionEvent(event) {
   return event.shiftKey || event.ctrlKey || event.metaKey;
 }
@@ -152,6 +157,7 @@ export default function FloorPlan({
     zoomOut,
     resetView,
     fitToView,
+    fitInset,
     touchGestureHandlers,
   } = useFloorPlanViewport({
     zoom: floorPlanSettings.zoom,
@@ -1039,6 +1045,30 @@ export default function FloorPlan({
     if (e.key === 'Escape') { e.preventDefault(); cancelRename(table); }
   }, [commitRename, cancelRename]);
 
+  // Frames every table where it is drawn (moved or not) and every venue element.
+  const fitAllToView = () => {
+    const viewport = viewportRef.current;
+    const cards = new Map(
+      Array.from(viewport?.querySelectorAll?.('[data-table-id].floor-plan__table-wrapper') ?? [])
+        .map(node => [node.dataset.tableId, node])
+    );
+    setMobileControlsOpen(false);
+    fitToView([
+      ...tables.map((table, index) => ({
+        ...getPos(table, index),
+        width: cards.get(table.id)?.offsetWidth || TABLE_CARD_FALLBACK.width,
+        height: cards.get(table.id)?.offsetHeight || TABLE_CARD_FALLBACK.height,
+      })),
+      ...venueElements.map(element => getRotatedBox({
+        x: element.x ?? 0,
+        y: element.y ?? 0,
+        width: element.width ?? 160,
+        height: element.height ?? 64,
+        rotation: element.rotation ?? 0,
+      })),
+    ]);
+  };
+
   return (
     <div className="floor-plan" id="floor-plan">
       {/* ── Controls overlay ─────────────────────────── */}
@@ -1086,7 +1116,7 @@ export default function FloorPlan({
           >預設</button>
           <button
             className="floor-plan__ctrl-btn floor-plan__ctrl-btn--wide"
-            onClick={() => fitToView(positions)}
+            onClick={fitAllToView}
             title="自動縮放至所有桌子可見"
             aria-label="全景適應"
           >全景</button>
@@ -1265,7 +1295,7 @@ export default function FloorPlan({
               onClick={onRedo}
               disabled={!canRedo}
               id="btn-redo"
-              title="重做 (Ctrl+Shift+Z)"
+              title="重做 (Ctrl+Shift+Z / Ctrl+Y)"
               aria-label="重做下一步操作"
             >
               <span aria-hidden="true">↷</span>
@@ -1297,7 +1327,7 @@ export default function FloorPlan({
                 <dd>撤銷</dd>
               </div>
               <div>
-                <dt><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></dt>
+                <dt><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> 或 <kbd>Ctrl</kbd>+<kbd>Y</kbd></dt>
                 <dd>重做</dd>
               </div>
               <div>
@@ -1358,7 +1388,8 @@ export default function FloorPlan({
                     onDrop={(e) => {
                       e.preventDefault();
                       if (draggedLayerIndex !== null && draggedLayerIndex !== orderIndex) {
-                        onReorderCanvasLayerToIndex(item.ref, draggedLayerIndex);
+                        // Move the dragged layer to where it was dropped, not the reverse.
+                        onReorderCanvasLayerToIndex(layerItems[draggedLayerIndex].ref, orderIndex);
                       }
                       setDraggedLayerIndex(null);
                       setDragOverLayerIndex(null);
@@ -1418,6 +1449,7 @@ export default function FloorPlan({
       <div
         className="floor-plan__viewport"
         ref={viewportRef}
+        style={fitInset ? { marginTop: fitInset.top, marginRight: fitInset.right } : undefined}
         onPointerDownCapture={touchGestureHandlers.handlePointerDownCapture}
         onPointerMoveCapture={touchGestureHandlers.handlePointerMoveCapture}
         onPointerUpCapture={touchGestureHandlers.handlePointerUpCapture}
@@ -1436,7 +1468,7 @@ export default function FloorPlan({
         >
           {/* Transformed canvas */}
           <div
-            className="floor-plan__canvas"
+            className={`floor-plan__canvas${zoom < OVERVIEW_ZOOM ? ' floor-plan__canvas--overview' : ''}`}
             style={{
               width: canvasWidth,
               height: canvasHeight,

@@ -1,15 +1,18 @@
+import { buildInitialState } from './seatingStateCore.js';
+
 const STALE_BACKUP_DAYS = 7;
-const LARGE_IMPORT_ROWS = 20;
+export const LARGE_IMPORT_ROWS = 20;
 const CHANGE_COUNT_THRESHOLD = 25;
 
 export function buildBackupReminder({
   state = {},
+  activity = null,
   lastBackupExportedAt = null,
   importSummary = null,
   changeCountSinceBackup = 0,
   now = new Date(),
 } = {}) {
-  const hasActivityData = hasMeaningfulActivityData(state);
+  const hasActivityData = hasMeaningfulActivityData(state, activity);
   const backupTime = parseTime(lastBackupExportedAt);
   const nowTime = now instanceof Date ? now.getTime() : parseTime(now);
   const reasons = [];
@@ -18,24 +21,25 @@ export function buildBackupReminder({
     reasons.push({ id: 'no-backup', label: '尚未備份', severity: 'warning' });
   }
 
-  if (backupTime && Number.isFinite(nowTime)) {
+  if (hasActivityData && backupTime && Number.isFinite(nowTime)) {
     const ageDays = Math.floor((nowTime - backupTime) / 86400000);
     if (ageDays >= STALE_BACKUP_DAYS) {
       reasons.push({ id: 'stale-backup', label: '已 ' + ageDays + ' 天未備份', severity: 'warning' });
     }
   }
 
-  const importedAt = parseTime(importSummary?.importedAt);
+  // `importSummary` is a large import that no backup holds yet.
   const importSize = Number(importSummary?.sourceRows ?? 0);
-  if (importSize >= LARGE_IMPORT_ROWS && (!backupTime || importedAt > backupTime)) {
+  if (hasActivityData && importSize >= LARGE_IMPORT_ROWS) {
     reasons.push({ id: 'large-import', label: '大量匯入 ' + importSize + ' 列後尚未備份', severity: 'warning' });
   }
 
-  if (changeCountSinceBackup >= CHANGE_COUNT_THRESHOLD) {
+  if (hasActivityData && backupTime && changeCountSinceBackup >= CHANGE_COUNT_THRESHOLD) {
     reasons.push({ id: 'many-changes', label: '備份後已修改 ' + changeCountSinceBackup + ' 次', severity: 'notice' });
   }
 
   return {
+    hasActivityData,
     shouldRemind: reasons.some(reason => reason.severity === 'warning') || reasons.length > 0,
     severity: reasons.some(reason => reason.severity === 'warning') ? 'warning' : 'notice',
     reasons,
@@ -48,11 +52,27 @@ export function buildBackupReminder({
   };
 }
 
-function hasMeaningfulActivityData(state) {
-  return (state.guests?.length ?? 0) > 0
-    || (state.partyRows?.length ?? 0) > 0
-    || (state.guestGroups?.length ?? 0) > 0
-    || (state.tables?.length ?? 0) > 0;
+/**
+ * False for an untouched activity: no guests or venue elements, and the tables are
+ * still the unmoved blank ones it was created with (or cleared back to).
+ */
+export function hasMeaningfulActivityData(state = {}, activity = null) {
+  if (['guests', 'partyRows', 'guestGroups', 'venueElements'].some(key => state[key]?.length > 0)) return true;
+  if (Object.keys(state.tablePositions ?? {}).length > 0) return true;
+  if (!state.tables) return false;
+  const tables = describeTables(state.tables);
+  return ![buildInitialState(activity ?? {}), buildInitialState()]
+    .some(blank => describeTables(blank.tables) === tables);
+}
+
+function describeTables(tables) {
+  return JSON.stringify(tables.map(table => [
+    table.label,
+    table.type,
+    table.seats,
+    table.rotation ?? 0,
+    Boolean(table.customShape),
+  ]));
 }
 
 function parseTime(value) {

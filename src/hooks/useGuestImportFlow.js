@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 
 const HEADCOUNT_ISSUE_LABELS = {
   missing: '缺少人數',
@@ -61,8 +61,15 @@ export function buildImportNotices(summary) {
     }));
 }
 
-export function useGuestImportFlow({ fetchGuests, importGuests, onImported, toast }) {
-  const handleImportRows = useCallback((guests, options = {}) => {
+/**
+ * `beforeImport(guests, options)` may return a promise when something has to happen
+ * first (keeping a restore point); resolving to false cancels the import. Returning
+ * nothing imports right away.
+ */
+export function useGuestImportFlow({ fetchGuests, importGuests, onImported, toast, beforeImport }) {
+  const waitingRef = useRef(false);
+
+  const applyImport = useCallback((guests, options) => {
     try {
       if (!guests) return false;
       if (guests.length === 0) {
@@ -87,7 +94,10 @@ export function useGuestImportFlow({ fetchGuests, importGuests, onImported, toas
         protectedCompanionsKept = [],
         lockedPartiesNotMoved = [],
         fullTablePartiesNotMoved = [],
-      } = importGuests(guests, { sourceType: options.sourceType ?? 'google-sheets' });
+      } = importGuests(guests, {
+        sourceType: options.sourceType ?? 'google-sheets',
+        largeImportRows: options.sourceRowCount ?? guests.length,
+      });
 
       const summary = {
         added,
@@ -151,6 +161,21 @@ export function useGuestImportFlow({ fetchGuests, importGuests, onImported, toas
       return false;
     }
   }, [importGuests, onImported, toast]);
+
+  const handleImportRows = useCallback((guests, options = {}) => {
+    if (waitingRef.current) return false;
+    const approval = guests?.length > 0 ? beforeImport?.(guests, options) : undefined;
+    if (!approval) return applyImport(guests, options);
+
+    waitingRef.current = true;
+    return approval
+      .then(approved => approved && applyImport(guests, options))
+      .catch(err => {
+        toast.error(`匯入失敗：${err?.message ?? '未知錯誤'}`);
+        return false;
+      })
+      .finally(() => { waitingRef.current = false; });
+  }, [applyImport, beforeImport, toast]);
 
   const handleImport = useCallback(async (options = {}) => {
     try {

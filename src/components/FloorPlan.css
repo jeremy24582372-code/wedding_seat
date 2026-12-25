@@ -1556,6 +1556,11 @@
 }
 
 @media (width <= 760px) {
+  /* Zoomed out to see everything: 44px handles would bury the tables under each other. */
+  .floor-plan__canvas--overview .floor-plan__drag-handle {
+    visibility: hidden;
+  }
+
   .floor-plan__drag-handle {
     align-items: flex-end;
     gap: 0;

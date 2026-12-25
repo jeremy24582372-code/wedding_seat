@@ -9,9 +9,20 @@
  *   first copied to localStorage ("recovery records") and replayed by the next load
  *   through the same version check.
  */
+import { hasMeaningfulActivityData, LARGE_IMPORT_ROWS } from './backupReminder.js';
+import {
+  getBackupStatus,
+  LEGACY_CHANGE_COUNT_KEY,
+  LEGACY_LAST_BACKUP_KEY,
+  markLargeImport,
+  pickBackupMeta,
+  sameSeatingContent,
+  withoutBackupMeta,
+} from './backupState.js';
 import { isSaveConflict, SaveConflictError } from './indexedDbPersistence.js';
 import { normalizeSeatingState } from './seatingIntegrity.js';
 import { AUTOSAVE_DEBOUNCE_MS, buildInitialState } from './seatingStateCore.js';
+import { requestPersistentStorage } from './storagePersistence.js';
 
 export const SAVE_CHANNEL_NAME = 'wedding-seating-local-save';
 export const RECOVERY_KEY_PREFIX = 'wedding-seating-recovery:v1:';
@@ -21,6 +32,7 @@ export function createLocalSaveCoordinator({
   debounceMs = AUTOSAVE_DEBOUNCE_MS,
   createChannel = createBroadcastChannel,
   storage = defaultStorage(),
+  requestPersistence = requestPersistentStorage,
 } = {}) {
   const tabId = globalThis.crypto?.randomUUID?.() ?? `tab-${Date.now()}-${Math.random()}`;
   const listeners = new Set();
@@ -34,11 +46,16 @@ export function createLocalSaveCoordinator({
     loadFailed: false,
     conflict: null,
     hasUnsavedChanges: false,
+    backup: getBackupStatus(null),
   };
-  // Not written yet: { eventId, appState, writer: { tab, seq } }. An edit recovered from
-  // an earlier page also carries the `baseRevision` it was made on and its `source` record.
+  // Not written yet: { eventId, appState, writer: { tab, seq }, edits }.
+  // `edits` holds one `[tab, seq]` per user edit, to count changes since the last backup.
+  // An edit recovered from an earlier page also carries the `baseRevision` it was made
+  // on and its `source` record.
   let pending = null;
   let editSeq = 0;
+  let batchSeq = null;
+  let persistenceRequested = false;
   const recovery = createRecoveryStore(storage);
   let timer = null;
   let queue = Promise.resolve();
@@ -51,11 +68,31 @@ export function createLocalSaveCoordinator({
   const ownRecordKey = eventId => recovery.keyFor(eventId, tabId);
 
   function editOf(eventId, appState) {
+    const prior = pending?.eventId === eventId ? pending : null;
     // A further edit on top of a recovered one is still based on the same stored version.
-    const base = pending?.eventId === eventId && pending.source
-      ? { baseRevision: pending.baseRevision, source: pending.source }
+    const base = prior?.source
+      ? { baseRevision: prior.baseRevision, source: prior.source }
       : {};
-    return { ...base, eventId, appState, writer: currentWriter() };
+    return {
+      ...base,
+      eventId,
+      appState,
+      writer: currentWriter(),
+      edits: prior?.edits ?? [],
+    };
+  }
+
+  /** One user action may update the state several times in a row; it counts once. */
+  function countEdit() {
+    const last = pending.edits.at(-1);
+    const sameAction = batchSeq !== null && last?.[0] === tabId && last[1] === batchSeq;
+    pending.edits = [...(sameAction ? pending.edits.slice(0, -1) : pending.edits), [tabId, editSeq]];
+    if (batchSeq === null) queueMicrotask(() => { batchSeq = null; });
+    batchSeq = editSeq;
+    if (!persistenceRequested) {
+      persistenceRequested = true;
+      void requestPersistence?.();
+    }
   }
 
   /**
@@ -75,6 +112,7 @@ export function createLocalSaveCoordinator({
       writer: pending.writer,
       event: snapshot.events.find(event => event.id === pending.eventId) ?? snapshot.currentEvent,
       appState: pending.appState,
+      edits: pending.edits,
       savedAt: new Date().toISOString(),
     });
     if (written && pending.source && pending.source.key !== key) {
@@ -91,6 +129,7 @@ export function createLocalSaveCoordinator({
 
   function publish(patch) {
     snapshot = { ...snapshot, ...patch, hasUnsavedChanges: pending !== null };
+    snapshot.backup = getBackupStatus(snapshot.currentEvent, pending, snapshot.state);
     listeners.forEach(listener => listener(snapshot));
   }
 
@@ -201,6 +240,7 @@ export function createLocalSaveCoordinator({
           eventId: record.eventId,
           expectedRevision: record.baseRevision,
           writer: record.writer,
+          backup: { edits: recordedEdits(record) },
         });
         recovery.remove(record.key, record.writer.seq);
         announce('saved', record.eventId);
@@ -232,6 +272,7 @@ export function createLocalSaveCoordinator({
       writer: record.writer,
       baseRevision: record.baseRevision,
       source: { key: record.key, seq: record.writer.seq },
+      edits: recordedEdits(record),
       untouched: true,
     };
     publish({ state: pending.appState, storageStatus: 'error' });
@@ -262,7 +303,7 @@ export function createLocalSaveCoordinator({
         const opened = adapter.loadCurrentEvent
           ? await adapter.loadCurrentEvent()
           : { appState: await adapter.loadState(), events: [], event: null };
-        show(await recoverUnsaved(opened));
+        show(await recoverUnsaved(await adoptLegacyBackupTime(opened)));
         return { success: true };
       } catch (error) {
         failLoad(error);
@@ -270,6 +311,40 @@ export function createLocalSaveCoordinator({
       }
     }).finally(() => { loading = null; });
     return loading;
+  }
+
+  /**
+   * Older versions kept one backup time for all activities. It can only be attributed
+   * when there is exactly one; either way the old keys are then dropped.
+   */
+  async function adoptLegacyBackupTime(opened) {
+    try {
+      const time = storage?.getItem(LEGACY_LAST_BACKUP_KEY) ?? null;
+      const count = storage?.getItem(LEGACY_CHANGE_COUNT_KEY) ?? null;
+      if (time === null && count === null) return opened;
+      let adopted = opened;
+      if (opened.events?.length === 1 && Number.isFinite(Date.parse(time)) && adapter.markBackedUp) {
+        const { event, events } = await adapter.markBackedUp(opened.events[0].id, {
+          exportedAt: new Date(time).toISOString(),
+        });
+        adopted = { ...opened, event, events };
+      }
+      removeLegacyBackupKeys();
+      return adopted;
+    } catch (error) {
+      // The keys stay, so the next load tries again.
+      console.warn('[localSave] Could not move the old backup time:', error);
+      return opened;
+    }
+  }
+
+  function removeLegacyBackupKeys() {
+    try {
+      storage?.removeItem(LEGACY_LAST_BACKUP_KEY);
+      storage?.removeItem(LEGACY_CHANGE_COUNT_KEY);
+    } catch {
+      // Storage is blocked; there is nothing to remove from it.
+    }
   }
 
   // Only call from inside a queued task.
@@ -287,11 +362,19 @@ export function createLocalSaveCoordinator({
       const result = await adapter.saveState(item.appState, {
         eventId: item.eventId,
         writer: item.writer,
+        backup: { edits: item.edits },
         ...(item.source ? { expectedRevision: item.baseRevision } : {}),
       });
       // A newer edit made during the write stays queued, now based on what was written.
       if (pending === item) pending = null;
-      else if (pending?.eventId === item.eventId) pending = { ...pending, source: undefined, baseRevision: undefined };
+      else if (pending?.eventId === item.eventId) {
+        pending = {
+          ...pending,
+          source: undefined,
+          baseRevision: undefined,
+          edits: pending.edits.slice(item.edits.length),
+        };
+      }
       forgetRecords(item);
       announce('saved', item.eventId);
       publish({
@@ -313,6 +396,18 @@ export function createLocalSaveCoordinator({
     while (pending || snapshot.conflict) {
       const result = await savePending('flush');
       if (!result.success) throw result.error ?? new Error('目前無法儲存');
+    }
+  }
+
+  // Only call from inside a queued task. Throws unless what is on screen is stored.
+  async function requireStoredScreen() {
+    if (!canWrite()) throw new Error('目前無法寫入本機資料');
+    await drain();
+    if (!adapter.checkEventVersion) return;
+    const version = await adapter.checkEventVersion(openEventId(), { tab: tabId });
+    if (version !== 'current') {
+      enterConflict(version);
+      throw new SaveConflictError(version, openEventId());
     }
   }
 
@@ -372,6 +467,11 @@ export function createLocalSaveCoordinator({
     if (!openId || snapshot.loadFailed || !adapter.checkEventVersion) return;
     if (type !== 'cleared' && eventId !== openId) return;
     try {
+      // Another tab recorded a backup or restore point: refresh those fields only.
+      if (type === 'meta') {
+        showBackupMeta(await adapter.listEvents());
+        return;
+      }
       // The message is only a hint; storage decides whether this tab is outdated.
       const version = await adapter.checkEventVersion(openId, { tab: tabId });
       if (version === 'current') return;
@@ -382,6 +482,32 @@ export function createLocalSaveCoordinator({
     } catch {
       // The version check on the next save still protects the data.
     }
+  }
+
+  /** Takes over the stored backup fields without touching anything else on screen. */
+  function showBackupMeta(events) {
+    const stored = events.find(event => event.id === openEventId());
+    if (!stored) return;
+    publish({
+      events,
+      currentEvent: {
+        ...withoutBackupMeta(snapshot.currentEvent),
+        lastExportedAt: stored.lastExportedAt,
+        ...pickBackupMeta(stored),
+      },
+    });
+  }
+
+  /** What a backup of `eventId` made from the screen right now would contain. */
+  function backupBaseline(eventId) {
+    if (eventId !== openEventId()) {
+      const stored = snapshot.events.find(event => event.id === eventId);
+      return { includedChanges: stored?.changeCountSinceBackup ?? 0, includedImports: [] };
+    }
+    return {
+      includedChanges: snapshot.backup.changeCount,
+      includedImports: snapshot.state.largeImport?.includes ?? [],
+    };
   }
 
   function requireAdapter(method, label) {
@@ -429,14 +555,18 @@ export function createLocalSaveCoordinator({
       void flush();
       void enqueue(() => checkRemoteChange({ type: 'saved', eventId: openEventId() }));
     },
-    setState(valueOrUpdater) {
+    /** `largeImportRows` marks an edit that brought in that many imported rows. */
+    setState(valueOrUpdater, { largeImportRows = 0 } = {}) {
       const prev = snapshot.state;
       if (!snapshot.storageReady || snapshot.loadFailed) return prev;
-      const next = typeof valueOrUpdater === 'function' ? valueOrUpdater(prev) : valueOrUpdater;
+      let next = typeof valueOrUpdater === 'function' ? valueOrUpdater(prev) : valueOrUpdater;
       if (Object.is(next, prev)) return next;
 
+      const changed = !sameSeatingContent(prev, next);
+      if (changed && largeImportRows >= LARGE_IMPORT_ROWS) next = markLargeImport(next, largeImportRows);
       editSeq += 1;
       pending = editOf(openEventId(), next);
+      if (changed) countEdit();
       if (snapshot.conflict) {
         publish({ state: next });
       } else {
@@ -464,6 +594,69 @@ export function createLocalSaveCoordinator({
       if (snapshot.loadFailed) return '本機資料尚未讀取成功，請先重新讀取';
       if (snapshot.conflict) return '請先處理上方的分頁版本提示';
       return null;
+    },
+
+    /**
+     * Take this together with the content of a backup file, then hand it to
+     * `markBackedUp`: edits made while the file is being produced are not in it.
+     */
+    getBackupBaseline() {
+      return backupBaseline(openEventId());
+    },
+    /**
+     * Call after a backup of the open activity was downloaded. Resolves with
+     * `success: false` if that could not be recorded.
+     */
+    markBackedUp(eventId = openEventId(), exportedAt = new Date().toISOString(), baseline = backupBaseline(eventId)) {
+      const { includedChanges, includedImports } = baseline;
+      return enqueue(async () => {
+        try {
+          requireAdapter('markBackedUp', '記錄備份時間');
+          if (eventId === openEventId()) await requireStoredScreen();
+          const { events } = await adapter.markBackedUp(eventId, { exportedAt, includedChanges, includedImports });
+          if (eventId === openEventId()) showBackupMeta(events);
+          else publish({ events });
+          announce('meta', eventId);
+          return { success: true };
+        } catch (error) {
+          console.error('[localSave] Recording the backup failed:', error);
+          return { success: false, error };
+        }
+      });
+    },
+    /**
+     * Keeps a copy of the open activity before something replaces its content.
+     * `skipped` means there was nothing worth keeping (an earlier point stays).
+     * `reason: 'blocked'` means editing is not possible anyway.
+     */
+    createRestorePoint(reason) {
+      return enqueue(async () => {
+        const eventId = openEventId();
+        try {
+          requireAdapter('saveRestorePoint', '建立還原點');
+          if (!canWrite()) return { success: false, reason: 'blocked' };
+          if (!hasMeaningfulActivityData(snapshot.state, snapshot.currentEvent)) {
+            return { success: true, skipped: true };
+          }
+          await requireStoredScreen();
+          const { events } = await adapter.saveRestorePoint(eventId, { appState: snapshot.state, reason });
+          showBackupMeta(events);
+          announce('meta', eventId);
+          return { success: true };
+        } catch (error) {
+          console.error('[localSave] Saving a restore point failed:', error);
+          return { success: false, reason: snapshot.conflict ? 'blocked' : 'storage', error };
+        }
+      });
+    },
+    /** The open activity's restore point, or null. */
+    readRestorePoint() {
+      return enqueue(async () => {
+        const record = await adapter.loadRestorePoint?.(openEventId());
+        return record?.appState
+          ? { ...record, appState: normalizeSeatingState(record.appState) }
+          : null;
+      });
     },
 
     createEvent(input = {}) {
@@ -510,7 +703,10 @@ export function createLocalSaveCoordinator({
       return runOperation('clear-all-local-data', () => adapter.clearAllLocalData(), {
         force: true,
         discardsOpenActivity: () => true,
-        cleanUp: () => recovery.removeAll(),
+        cleanUp: () => {
+          recovery.removeAll();
+          removeLegacyBackupKeys();
+        },
         change: { type: 'cleared' },
       });
     },
@@ -556,7 +752,7 @@ export function createLocalSaveCoordinator({
         const kept = pending;
         try {
           const result = await adapter.createEvent({
-            ...source,
+            ...withoutBackupMeta(source ?? {}),
             id: undefined,
             name: `${source?.name ?? '未命名活動'}（另存）`,
             createdAt: undefined,
@@ -567,7 +763,12 @@ export function createLocalSaveCoordinator({
           // Edits made during the write are newer than what was just stored.
           pending = snapshot.state === appState
             ? null
-            : { eventId: result.event.id, appState: snapshot.state, writer: currentWriter() };
+            : {
+              eventId: result.event.id,
+              appState: snapshot.state,
+              writer: currentWriter(),
+              edits: [[tabId, editSeq]],
+            };
           if (pending) scheduleSave();
           publish({
             events: result.events,
@@ -586,6 +787,11 @@ export function createLocalSaveCoordinator({
       });
     },
   };
+}
+
+/** Recovery records written before edits were counted hold one unsaved edit. */
+function recordedEdits(record) {
+  return Array.isArray(record.edits) ? record.edits : [[record.writer.tab, record.writer.seq]];
 }
 
 function defaultStorage() {

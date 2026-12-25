@@ -1,4 +1,5 @@
-export const MIN_FLOOR_PLAN_ZOOM = 0.3;
+// Low enough for "show everything" to frame about 40 tables on a phone.
+export const MIN_FLOOR_PLAN_ZOOM = 0.1;
 export const MAX_FLOOR_PLAN_ZOOM = 2;
 export const MOBILE_FLOOR_PLAN_EDIT_ZOOM = 0.65;
 export const FLOOR_PLAN_OBJECT_SELECTOR = '.floor-plan__table-wrapper, .floor-plan__venue-element';

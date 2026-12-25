@@ -28,6 +28,7 @@ export function useExport(state, options = {}) {
   const requestConfirm = options.requestConfirm;
   const toast = options.toast;
   const onPortableSnapshotExported = options.onPortableSnapshotExported;
+  const takeBackupBaseline = options.takeBackupBaseline;
   const currentEvent = options.currentEvent;
   const floorPlanSettings = workspaceSettings?.floorPlan;
   const floorDesignOptions = useMemo(() => {
@@ -60,6 +61,9 @@ export function useExport(state, options = {}) {
   const exportPortableSnapshot = useCallback(async () => {
     if (!state) return { status: 'error', error: new Error('目前沒有可匯出的活動資料') };
 
+    // Taken now, together with `state`: edits made while the dialogs are open or the file
+    // is being encrypted are not in it.
+    const baseline = takeBackupBaseline?.();
     const exportChoice = typeof requestConfirm === 'function'
       ? await requestConfirm(buildPortableSnapshotExportConfirmConfig())
       : 'secondary';
@@ -69,14 +73,14 @@ export function useExport(state, options = {}) {
       const snapshot = buildPortableSnapshot(state, workspaceSettings, undefined, { activity: currentEvent });
       if (exportChoice === 'secondary') {
         downloadPortableSnapshot(snapshot);
-        onPortableSnapshotExported?.(snapshot.exportedAt);
+        onPortableSnapshotExported?.(snapshot.exportedAt, snapshot.activity?.id, baseline);
         toast?.success?.('完整快照已匯出');
         return { status: 'success', exportedAt: snapshot.exportedAt, encrypted: false };
       }
 
       const exported = await downloadEncryptedPortableSnapshot(snapshot, toast);
       if (!exported) return { status: 'cancelled' };
-      onPortableSnapshotExported?.(snapshot.exportedAt);
+      onPortableSnapshotExported?.(snapshot.exportedAt, snapshot.activity?.id, baseline);
       toast?.success?.('加密完整快照已匯出');
       return { status: 'success', exportedAt: snapshot.exportedAt, encrypted: true };
     } catch (error) {
@@ -84,7 +88,7 @@ export function useExport(state, options = {}) {
       toast?.error?.(error.message ?? '完整快照匯出失敗');
       return { status: 'error', error };
     }
-  }, [currentEvent, onPortableSnapshotExported, requestConfirm, state, toast, workspaceSettings]);
+  }, [currentEvent, onPortableSnapshotExported, requestConfirm, state, takeBackupBaseline, toast, workspaceSettings]);
 
   const exportCSV = useCallback(() => {
     if (!state) return;

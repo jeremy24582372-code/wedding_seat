@@ -283,6 +283,8 @@ export function normalizeSeatingState(rawData) {
     venueElements,
     canvasLayerOrder: normalizeCanvasLayerOrder(rawData?.canvasLayerOrder, tables, venueElements),
     lastSaved: rawData?.lastSaved ?? null,
+    // Only present after a large import; see backupState.js.
+    ...(rawData?.largeImport?.sourceRows > 0 ? { largeImport: rawData.largeImport } : {}),
   };
 }
 

@@ -8,14 +8,22 @@ import { analyzeSeatingConflicts } from '../utils/seatingConflicts';
 import { formatCoupleNames } from '../utils/workspaceSettings';
 import './DashboardHome.css';
 
+const RESTORE_POINT_LABELS = {
+  clear: '還原清除前的資料',
+  'large-import': '還原匯入前的資料',
+  'overwrite-import': '還原覆蓋前的資料',
+};
+
 export default function DashboardHome({
   state,
   currentEvent,
   stats,
-  importSummary,
+  largeImport,
   lastSaved,
   lastBackupExportedAt,
   backupChangeCount = 0,
+  restorePoint,
+  onRestorePoint,
   importLoading,
   onImport,
   onOpenAddGuest,
@@ -35,9 +43,12 @@ export default function DashboardHome({
   const [secondaryToolsOpen, setSecondaryToolsOpen] = useState(false);
   const [completedTasksOpen, setCompletedTasksOpen] = useState(false);
   const dashboard = useMemo(
-    () => buildDashboardState(state, stats, lastSaved, lastBackupExportedAt, importSummary, backupChangeCount),
-    [state, stats, lastSaved, lastBackupExportedAt, importSummary, backupChangeCount]
+    () => buildDashboardState(state, stats, lastSaved, lastBackupExportedAt, largeImport, backupChangeCount, currentEvent),
+    [state, stats, lastSaved, lastBackupExportedAt, largeImport, backupChangeCount, currentEvent]
   );
+  const backupTimeLabel = lastBackupExportedAt
+    ? formatSaved(lastBackupExportedAt)
+    : dashboard.backupReminder.hasActivityData ? '尚未備份' : '尚無需備份';
   const primaryAction = getPrimaryAction({
     stats,
     importLoading,
@@ -83,7 +94,9 @@ export default function DashboardHome({
           </div>
         </div>
         <div className="dashboard-home__local-notice-actions">
-          <span>{dashboard.backupReminder.shouldRemind ? dashboard.backupReminder.message : (lastBackupExportedAt ? `上次備份 ${formatSaved(lastBackupExportedAt)}` : '尚未備份')}</span>
+          <span>{dashboard.backupReminder.shouldRemind
+            ? dashboard.backupReminder.message
+            : lastBackupExportedAt ? `上次備份 ${backupTimeLabel}` : backupTimeLabel}</span>
           <button className="btn btn-primary" type="button" onClick={onExportPortableSnapshot}>立即備份</button>
         </div>
       </section>
@@ -107,6 +120,12 @@ export default function DashboardHome({
             <span>匯入備份</span>
             <small>匯入備份，還原資料與畫布設定</small>
           </button>
+          {restorePoint ? (
+            <button className="dashboard-home__data-card" type="button" onClick={onRestorePoint} data-restore-point={restorePoint.reason}>
+              <span>{RESTORE_POINT_LABELS[restorePoint.reason] ?? '還原先前資料'}</span>
+              <small>{formatSaved(restorePoint.createdAt)} 自動保留：{restorePoint.guestCount} 位賓客、{restorePoint.tableCount} 桌</small>
+            </button>
+          ) : null}
           <button className="dashboard-home__data-card dashboard-home__data-card--danger dashboard-home__danger-action" type="button" onClick={onClearCurrentEvent}>
             <span>清除目前活動資料</span>
             <small>只清除此活動，保留其他本機活動</small>
@@ -286,7 +305,7 @@ export default function DashboardHome({
             </div>
             <div>
               <dt>上次備份</dt>
-              <dd>{formatSaved(lastBackupExportedAt)}</dd>
+              <dd>{backupTimeLabel}</dd>
             </div>
             <div>
               <dt>桌次容量</dt>
@@ -354,7 +373,7 @@ function getPrimaryAction({ stats, importLoading, onImport, onGoToSeats, onExpor
   };
 }
 
-function buildDashboardState(state, stats, lastSaved, lastBackupExportedAt, importSummary, backupChangeCount) {
+function buildDashboardState(state, stats, lastSaved, lastBackupExportedAt, largeImport, backupChangeCount, currentEvent) {
   const tableCapacity = (state.tables ?? []).reduce((sum, table) => sum + (table.seats ?? 10), 0);
   const fullTableCount = (state.tables ?? []).filter(table =>
     (table.guestIds ?? []).filter(Boolean).length >= (table.seats ?? 10)
@@ -364,7 +383,9 @@ function buildDashboardState(state, stats, lastSaved, lastBackupExportedAt, impo
   const conflictReport = analyzeSeatingConflicts(state);
   const backupReminder = buildBackupReminder({
     state,
+    activity: currentEvent,
     lastBackupExportedAt,
+    importSummary: largeImport,
     changeCountSinceBackup: backupChangeCount,
   });
 
