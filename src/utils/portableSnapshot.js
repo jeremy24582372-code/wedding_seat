@@ -14,6 +14,7 @@ import {
   readAllFloorDesignTableOverrides,
 } from './floorDesignTableOverrides.js';
 import { normalizeWorkspaceSettings } from './workspaceSettings.js';
+import { createEventStorage } from './eventSettings.js';
 
 export const PORTABLE_SNAPSHOT_KIND = 'wedding-seating-portable-snapshot';
 export const PORTABLE_SNAPSHOT_VERSION = 2;
@@ -22,6 +23,10 @@ export const SUPPORTED_PORTABLE_SNAPSHOT_VERSIONS = [1, 2];
 
 export function buildPortableSnapshot(state, workspaceSettings = {}, storageAdapter, options = {}) {
   const exportedAt = new Date().toISOString();
+  // Position overrides belong to the activity being exported.
+  const overrideStorage = storageAdapter === undefined && options.activity?.id
+    ? createEventStorage(options.activity.id)
+    : storageAdapter;
   return {
     kind: PORTABLE_SNAPSHOT_KIND,
     version: PORTABLE_SNAPSHOT_VERSION,
@@ -35,9 +40,9 @@ export function buildPortableSnapshot(state, workspaceSettings = {}, storageAdap
     appState: buildJsonBackup(state),
     workspaceSettings: normalizeWorkspaceSettings(workspaceSettings),
     localStorage: {
-      floorDesignLabelOverrides: readAllFloorDesignLabelOverrides(storageAdapter),
-      floorDesignVenueOverrides: readAllFloorDesignVenueOverrides(storageAdapter),
-      floorDesignTableOverrides: readAllFloorDesignTableOverrides(storageAdapter),
+      floorDesignLabelOverrides: readAllFloorDesignLabelOverrides(overrideStorage),
+      floorDesignVenueOverrides: readAllFloorDesignVenueOverrides(overrideStorage),
+      floorDesignTableOverrides: readAllFloorDesignTableOverrides(overrideStorage),
     },
   };
 }
@@ -148,6 +153,8 @@ function buildNormalizedSnapshotResult({
       ...restoredState,
       lastSaved: importedAt,
     },
+    // Old JSON backups carry no settings; the values below are then only defaults.
+    includesWorkspaceSettings: Boolean(workspaceSettings),
     workspaceSettings: normalizeWorkspaceSettings(workspaceSettings),
     localStorage: {
       floorDesignLabelOverrides: normalizeFloorDesignLabelOverrideStore(

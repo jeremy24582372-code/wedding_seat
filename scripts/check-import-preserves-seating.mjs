@@ -189,10 +189,11 @@ test('supplied values still update, including an explicit 其他', () => {
   const { nextState } = reimport(preservedFieldState(), [
     { name: '王小明', category: '其他', diet: '蛋奶素' },
   ]);
-  for (const guest of partyGuests(nextState, '王小明')) {
-    assert.equal(guest.category, '其他');
-    assert.equal(guest.diet, '蛋奶素');
-  }
+  // The category goes to the whole party; a companion already listed keeps their diet.
+  assert.deepEqual(
+    partyGuests(nextState, '王小明').map(guest => [guest.name, guest.category, guest.diet]),
+    [['王小明', '其他', '蛋奶素'], ['王小明 同行1', '其他', '不吃牛']]
+  );
   assert.equal(nextState.partyRows[0].category, '其他');
 });
 

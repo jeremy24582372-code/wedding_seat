@@ -370,3 +370,70 @@
     animation: none;
   }
 }
+
+.unassigned-pool__batch-status {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.unassigned-pool__batch-status--blocked {
+  color: var(--color-text-primary);
+  background: var(--color-bg-card);
+  font-weight: 750;
+}
+
+.unassigned-pool__seated {
+  margin-top: var(--space-4);
+}
+
+.unassigned-pool__seated h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.unassigned-pool__seated ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.unassigned-pool__seated button {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.unassigned-pool__seated button strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.unassigned-pool__seated button span {
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+
+.unassigned-pool__item--found {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 1px;
+  border-radius: var(--radius-sm);
+}

@@ -5,6 +5,8 @@ export default function ExportOptionsDialog({
   onExportJSON,
   onExportCSV,
   onExportPDF,
+  onExportReceptionList,
+  onExportCateringList,
   onExportFloorPDF,
   onExportFloorDesignPNG,
   onExportFloorDesignSVG,
@@ -28,7 +30,11 @@ export default function ExportOptionsDialog({
     {
       id: 'print',
       label: '列印',
-      options: [{ id: 'btn-export-pdf', label: '座位清單 PDF', onSelect: onExportPDF }],
+      options: [
+        { id: 'btn-export-pdf', label: '座位清單 PDF', onSelect: onExportPDF },
+        { id: 'btn-export-reception', label: '招待版 PDF', onSelect: onExportReceptionList },
+        { id: 'btn-export-catering', label: '餐廳版 PDF', onSelect: onExportCateringList },
+      ],
     },
     {
       id: 'floor-plan',

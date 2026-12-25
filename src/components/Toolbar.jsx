@@ -16,6 +16,8 @@ const Toolbar = forwardRef(function Toolbar({
   onExportJSON,
   onExportCSV,
   onExportPDF,
+  onExportReceptionList,
+  onExportCateringList,
   onExportFloorPDF,
   onExportFloorDesignSVG,
   onExportFloorDesignPNG,
@@ -23,6 +25,8 @@ const Toolbar = forwardRef(function Toolbar({
   onImportPortableSnapshot,
   importLoading,
   mobileWorkspace = false,
+  compact = false,
+  onExportIntent,
   mobileImportDialogOpen = false,
   mobileExportDialogOpen = false,
   onOpenMobileImportDialog,
@@ -33,12 +37,14 @@ const Toolbar = forwardRef(function Toolbar({
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [objectOpen, setObjectOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const handledOnboardingCommandsRef = useRef(new Set());
 
   const closeMenus = () => {
     setImportOpen(false);
     setExportOpen(false);
     setObjectOpen(false);
+    setMoreOpen(false);
   };
 
   const handleExportClick = (fn) => {
@@ -55,6 +61,7 @@ const Toolbar = forwardRef(function Toolbar({
   const handleImportToggle = () => {
     setExportOpen(false);
     setObjectOpen(false);
+    setMoreOpen(false);
     if (mobileWorkspace) {
       setImportOpen(false);
       onOpenMobileImportDialog?.();
@@ -64,8 +71,10 @@ const Toolbar = forwardRef(function Toolbar({
   };
 
   const openExport = () => {
+    onExportIntent?.();
     setImportOpen(false);
     setObjectOpen(false);
+    setMoreOpen(false);
     if (mobileWorkspace) {
       setExportOpen(false);
       onOpenMobileExportDialog?.();
@@ -110,6 +119,15 @@ const Toolbar = forwardRef(function Toolbar({
   };
 
   const addTableTooltip = addTableDisabled ? addTableDisabledReason : undefined;
+  const venueItems = VENUE_ELEMENT_TYPES.map(type => (
+    <ExportItem
+      key={type.id}
+      id={`btn-add-object-${type.id}`}
+      onClick={() => handleCreateVenueElement(type.id)}
+    >
+      {compact ? `新增${type.label}` : type.label}
+    </ExportItem>
+  ));
 
   useImperativeHandle(ref, () => ({
     closeMenus,
@@ -142,7 +160,7 @@ const Toolbar = forwardRef(function Toolbar({
   }));
 
   return (
-    <header className="toolbar" aria-label="座位圖操作列">
+    <header className={`toolbar${compact ? ' toolbar--compact' : ''}`} aria-label="座位圖操作列">
       <div className="toolbar__context">
         <strong>座位圖工具</strong>
         <span>安排賓客與管理桌次</span>
@@ -172,49 +190,45 @@ const Toolbar = forwardRef(function Toolbar({
               新增桌次
             </button>
           </span>
-          <div className="toolbar__export-wrapper">
-            <button
-              className="btn btn-secondary toolbar__btn"
-              onClick={() => {
-                setObjectOpen(value => !value);
-                setImportOpen(false);
-                setExportOpen(false);
-              }}
-              disabled={!onCreateVenueElement}
-              id="btn-add-object"
-              aria-haspopup="true"
-              aria-expanded={objectOpen}
-              aria-controls="toolbar-add-object-menu"
-            >
-              新增物件
-            </button>
-            {objectOpen ? (
-              <div className="toolbar__export-menu" role="menu" id="toolbar-add-object-menu" aria-label="選擇要新增的物件">
-                {VENUE_ELEMENT_TYPES.map(type => (
-                  <ExportItem
-                    key={type.id}
-                    id={`btn-add-object-${type.id}`}
-                    onClick={() => handleCreateVenueElement(type.id)}
-                  >
-                    {type.label}
-                  </ExportItem>
-                ))}
-              </div>
-            ) : null}
-          </div>
+          {compact ? null : (
+            <div className="toolbar__export-wrapper">
+              <button
+                className="btn btn-secondary toolbar__btn"
+                onClick={() => {
+                  setObjectOpen(value => !value);
+                  setImportOpen(false);
+                  setExportOpen(false);
+                }}
+                disabled={!onCreateVenueElement}
+                id="btn-add-object"
+                aria-haspopup="true"
+                aria-expanded={objectOpen}
+                aria-controls="toolbar-add-object-menu"
+              >
+                新增物件
+              </button>
+              {objectOpen ? (
+                <div className="toolbar__export-menu" role="menu" id="toolbar-add-object-menu" aria-label="選擇要新增的物件">
+                  {venueItems}
+                </div>
+              ) : null}
+            </div>
+          )}
         </ToolbarGroup>
 
-        <ToolbarGroup label="設定">
-          <button
-            className="btn btn-secondary toolbar__btn toolbar__btn--icon"
-            onClick={onOpenCanvasSettings}
-            id="btn-canvas-settings"
-            title="畫布大小設定"
-            aria-label="開啟畫布大小設定"
-          >
-            ⚙ 畫布
-          </button>
-        </ToolbarGroup>
+        {compact ? null : (
+          <ToolbarGroup label="設定">
+            <button
+              className="btn btn-secondary toolbar__btn toolbar__btn--icon"
+              onClick={onOpenCanvasSettings}
+              id="btn-canvas-settings"
+              title="畫布大小設定"
+              aria-label="開啟畫布大小設定"
+            >
+              ⚙ 畫布
+            </button>
+          </ToolbarGroup>
+        )}
 
         <ToolbarGroup label="資料">
           <button
@@ -277,6 +291,8 @@ const Toolbar = forwardRef(function Toolbar({
                 <ExportItem id="btn-export-json" onClick={() => handleExportClick(onExportJSON)}>匯出 JSON</ExportItem>
                 <ExportItem id="btn-export-csv" onClick={() => handleExportClick(onExportCSV)}>匯出 Excel</ExportItem>
                 <ExportItem id="btn-export-pdf" onClick={() => handleExportClick(onExportPDF)}>座位清單 PDF</ExportItem>
+                <ExportItem id="btn-export-reception" onClick={() => handleExportClick(onExportReceptionList)}>招待版 PDF</ExportItem>
+                <ExportItem id="btn-export-catering" onClick={() => handleExportClick(onExportCateringList)}>餐廳版 PDF</ExportItem>
                 <ExportItem id="btn-export-floor-pdf" onClick={() => handleExportClick(onExportFloorPDF)}>桌次圖 PDF</ExportItem>
                 <ExportItem id="btn-export-floor-design-png" dataTour="floor-design-png" onClick={() => handleExportClick(onExportFloorDesignPNG)}>桌次圖 PNG</ExportItem>
                 <ExportItem id="btn-export-floor-design-svg" onClick={() => handleExportClick(onExportFloorDesignSVG)}>桌次圖 SVG</ExportItem>
@@ -285,6 +301,42 @@ const Toolbar = forwardRef(function Toolbar({
             ) : null}
           </div>
         </ToolbarGroup>
+
+        {compact ? (
+          <div
+            className="toolbar__export-wrapper toolbar__more"
+            onKeyDown={event => {
+              if (event.key !== 'Escape' || !moreOpen) return;
+              setMoreOpen(false);
+              event.currentTarget.querySelector('button')?.focus();
+            }}
+          >
+            <button
+              className="btn btn-secondary toolbar__btn"
+              onClick={event => {
+                const next = !moreOpen;
+                // Safari does not focus a clicked button, and Escape is heard from here.
+                event.currentTarget.focus();
+                closeMenus();
+                setMoreOpen(next);
+              }}
+              id="btn-toolbar-more"
+              aria-haspopup="menu"
+              aria-expanded={moreOpen}
+              aria-controls="toolbar-more-menu"
+            >
+              更多
+            </button>
+            {moreOpen ? (
+              <div className="toolbar__export-menu" role="menu" id="toolbar-more-menu" aria-label="更多工具">
+                <ExportItem id="btn-canvas-settings" onClick={() => handleExportClick(onOpenCanvasSettings)}>
+                  畫布大小設定
+                </ExportItem>
+                {onCreateVenueElement ? venueItems : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </header>
   );

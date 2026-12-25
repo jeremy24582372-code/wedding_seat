@@ -279,8 +279,8 @@ function checkSvgExportContract() {
     svg.includes(`data-layout-signature="${layoutModel.layoutSignature}"`),
     'SVG export must embed the source-position layout signature'
   );
-  assert.match(svg, /class="wfp-design-couple-name wfp-design-couple-name--groom"[\s\S]*?>Jeremy<\/text>/);
-  assert.match(svg, /class="wfp-design-couple-name wfp-design-couple-name--bride"[\s\S]*?>Yuri<\/text>/);
+  assert.match(svg, /wfp-design-couple-name--groom"[^>]*><tspan[^>]*> 新郎<\/tspan><\/text>/);
+  assert.match(svg, /wfp-design-couple-name--bride"[^>]*><tspan[^>]*> 新娘<\/tspan><\/text>/);
   assert.doesNotMatch(svg, /&#9829;/, 'The heart is supplied by the reference background artwork');
   assertNoUnknownSvgNamedEntities(svg);
   assert.doesNotMatch(svg, /aria-label="舞台"/, 'SVG export must not render a stage accessibility label');

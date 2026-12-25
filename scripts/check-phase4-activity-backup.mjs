@@ -151,7 +151,8 @@ assertIncludes(appSource, [
   "secondaryLabel: '覆蓋目前活動'",
   "confirmLabel: '建立新活動'",
   'createEvent(buildImportedEventInput(portableSnapshot))',
-  'restoreState(portableSnapshot.appState)',
+  'await replaceContent({',
+  'appState: portableSnapshot.appState,',
   '已建立新活動',
   '已覆蓋目前活動',
 ], 'App must support both import-as-new-event and overwrite-current-event flows');

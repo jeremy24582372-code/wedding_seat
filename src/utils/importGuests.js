@@ -242,6 +242,10 @@ export function applyGuestImport(prev, guestList, options = {}) {
   }));
   let partyRows = normalizePartyRows(prev.partyRows);
 
+  // With several guests of one name there is no telling whose diet a row holds.
+  const nameCounts = new Map();
+  guests.forEach(g => nameCounts.set(g.name, (nameCounts.get(g.name) ?? 0) + 1));
+
   const getPartyGuests = (partyId, partyGuestIds = []) => {
     const orderedIds = [
       ...partyGuestIds,
@@ -274,6 +278,10 @@ export function applyGuestImport(prev, guestList, options = {}) {
   incomingGuests.forEach(incoming => {
     const sourceName = incoming.name;
     const suppliedFields = getSuppliedFields(incoming);
+    // Companions already on the list each keep their own diet.
+    const existingGuestFields = { ...suppliedFields };
+    delete existingGuestFields.diet;
+    const primaryFields = nameCounts.get(sourceName) > 1 ? existingGuestFields : suppliedFields;
     const defaultFields = {
       category: normalizeCategory(suppliedFields.category),
       diet: suppliedFields.diet ?? '',
@@ -304,7 +312,7 @@ export function applyGuestImport(prev, guestList, options = {}) {
     if (primaryGuest) {
       patchGuest(primaryGuest.id, {
         name: sourceName,
-        ...suppliedFields,
+        ...primaryFields,
         source: 'import',
         sourceType: importSourceType,
         partyId,
@@ -367,7 +375,8 @@ export function applyGuestImport(prev, guestList, options = {}) {
       const companion = {
         id: uuidv4(),
         name: buildCompanionName(sourceName, i),
-        ...defaultFields,
+        category: defaultFields.category,
+        diet: '',
         tableId: null,
         source: 'import',
         sourceType: importSourceType,
@@ -393,9 +402,10 @@ export function applyGuestImport(prev, guestList, options = {}) {
         for (let i = 1; takenNames.has(name); i += 1) name = buildCompanionName(sourceName, i);
         takenNames.add(name);
       }
+      // New companions start with an empty diet; existing companions keep their own.
       patchGuest(companion.id, {
         ...(name ? { name } : {}),
-        ...suppliedFields,
+        ...existingGuestFields,
         source: 'import',
         sourceType: importSourceType,
         partyId,

@@ -8,9 +8,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useDialogFocusScope } from '../hooks/useDialogFocusScope';
-import './OnboardingOverlay.css';
 
-const STORAGE_KEY = 'wedding-seat-onboarding-done';
 const SPOTLIGHT_PADDING = 8;
 const TARGET_READY_TIMEOUT_MS = 5_000;
 const CHAPTER_START_INDEXES = new Set([0, 4, 7, 12]);
@@ -160,7 +158,6 @@ const TOUR_STEPS = [
 ];
 
 export {
-  STORAGE_KEY as ONBOARDING_STORAGE_KEY,
   TARGET_READY_TIMEOUT_MS,
   TOUR_STEPS,
 };

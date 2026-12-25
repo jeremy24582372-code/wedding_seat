@@ -1,7 +1,7 @@
 {
-  "name": "婚禮排座位",
-  "short_name": "排座位",
-  "description": "在手機或電腦上安排婚禮桌次與賓客座位。",
+  "name": "排座位幫手",
+  "short_name": "排座位幫手",
+  "description": "在手機或電腦上安排桌次與賓客座位。",
   "lang": "zh-Hant",
   "id": "./",
   "start_url": "./",
@@ -12,10 +12,22 @@
   "theme_color": "#f8f5ed",
   "icons": [
     {
-      "src": "app-icon.png",
-      "sizes": "1254x1254",
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

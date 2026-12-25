@@ -1,5 +1,4 @@
-import { useCallback, useDeferredValue, useId, useMemo, useRef, useState } from 'react';
-import * as XLSX from 'xlsx';
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   PASTE_IMPORT_COLUMNS,
   createBlankDraftGuestRow,
@@ -10,10 +9,22 @@ import {
   PUBLIC_GOOGLE_SHEETS_URL_STORAGE_KEY,
   SHEETS_URL_STORAGE_KEY,
 } from '../utils/importUrlStorage.js';
+import { buildImportPreview } from '../utils/importPreview.js';
+import { sameSeatingContent } from '../utils/backupState.js';
+import {
+  decodeDelimitedBytes,
+  describeSheetUrlProblem,
+  looksLikeWebPage,
+  NOT_A_LIST_MESSAGE,
+  readWorkbookSheets,
+  toFetchErrorMessage,
+} from '../utils/importSources.js';
+import ImportPreview from './ImportPreview.jsx';
+import { xlsxModule } from '../utils/lazyModule';
 import './ImportGuestsModal.css';
 import { useDialogFocusScope } from '../hooks/useDialogFocusScope';
 
-const REQUIRED_FIELD_SUMMARY = '姓名 / 關係分類 / 桌次(可留空白) / 人數';
+const REQUIRED_FIELD_SUMMARY = '姓名 / 關係分類 / 桌次(可留空白) / 人數 / 飲食';
 const MIN_GRID_ROWS = 50;
 const BLANK_ROWS_TO_APPEND = 10;
 const REMOVE_ROWS_COUNT = 10;
@@ -104,6 +115,7 @@ function toGridDraftRow(row) {
     category: String(row?.category ?? ''),
     tableLabel: String(row?.tableLabel ?? ''),
     headcount: String(row?.headcount ?? ''),
+    diet: String(row?.diet ?? ''),
   };
 }
 
@@ -151,9 +163,10 @@ function summarizeDraftRows(draftRows, normalizedRows) {
 }
 
 export default function ImportGuestsModal({
+  state,
   importLoading = false,
   onImportPaste,
-  onImportSheets,
+  onFetchSheets,
   onClose,
 }) {
   const titleId = useId();
@@ -171,9 +184,32 @@ export default function ImportGuestsModal({
   const [fileMessage, setFileMessage] = useState('');
   const [draftSource, setDraftSource] = useState(null);
   const [externalImportBusy, setExternalImportBusy] = useState(false);
+  // Set when the Excel reader could not be downloaded, so the same file can be retried.
+  const [unreadFile, setUnreadFile] = useState(null);
+  useEffect(() => { xlsxModule.preload(); }, []);
   const [selectedRows, setSelectedRows] = useState(() => new Set());
+  const [workbook, setWorkbook] = useState(null);
+  // The list awaiting confirmation. Its preview is derived from the current state,
+  // so it is recomputed whenever the state changes.
+  const [pending, setPending] = useState(null);
+  const [confirming, setConfirming] = useState(false);
+  const latestStateRef = useRef(state);
+
+  useEffect(() => {
+    latestStateRef.current = state;
+  }, [state]);
+
+  const preview = useMemo(
+    () => (pending ? buildImportPreview(state, pending.rows, pending.options) : null),
+    [pending, state]
+  );
+  const recalculated = Boolean(pending) && !sameSeatingContent(pending.baseState, state);
 
   useDialogFocusScope({ containerRef: panelRef, initialFocusRef: closeButtonRef, onClose });
+
+  const openPreview = (rows, options) => {
+    setPending({ rows, options, baseState: state });
+  };
 
   const deferredDraftRows = useDeferredValue(draftRows);
   const normalizedRows = useMemo(
@@ -297,6 +333,10 @@ export default function ImportGuestsModal({
   };
 
   const loadRowsFromText = (text, sourceType, sourceName) => {
+    if (looksLikeWebPage(text)) {
+      setFileMessage(NOT_A_LIST_MESSAGE);
+      return false;
+    }
     const parsed = parsePastedGuestRows(text);
     if (parsed.draftRows.length === 0) {
       setFileMessage('找不到可辨識的資料列。');
@@ -313,26 +353,53 @@ export default function ImportGuestsModal({
     setSelectedRows(new Set());
     setPasteHasHeader(parsed.hasHeader);
     setDraftSource({ sourceType, sourceName, sourceRowCount: parsed.draftRows.length });
-    setFileMessage('已載入 ' + rowsToPreview.length + ' 筆可匯入資料，請在右側表格預覽後再匯入。');
+    setFileMessage('已載入 ' + rowsToPreview.length + ' 筆可匯入資料，請在右側表格檢查後再匯入。');
     return true;
   };
 
-  const handleSpreadsheetFileChange = async (event) => {
+  const handleSpreadsheetFileChange = (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file) return;
+    if (file) readFile(file);
+  };
 
+  const readFile = async (file) => {
+    setUnreadFile(null);
     setError('');
     setFileMessage('');
+    setWorkbook(null);
     setExternalImportBusy(true);
     try {
-      const text = await readSpreadsheetFileAsText(file);
-      loadRowsFromText(text, 'spreadsheet-file', file.name);
+      const sheets = await readSpreadsheetFile(file);
+      if (sheets.length === 0) throw new Error('檔案中沒有工作表。');
+      // Prefer the first sheet that has a name column, such as past a cover sheet.
+      const selected = sheets.find(sheet => parsePastedGuestRows(sheet.text).hasHeader) ?? sheets[0];
+      if (sheets.length > 1) setWorkbook({ fileName: file.name, sheets, selected: selected.name });
+      loadRowsFromText(selected.text, 'spreadsheet-file', file.name);
     } catch (error) {
       console.error('[ImportGuestsModal] Spreadsheet file import failed:', error);
-      setFileMessage(error.message ?? '檔案讀取失敗，請改用複製貼上。');
+      if (error.loadFailed) setUnreadFile(file);
+      if (!error.loadFailed) {
+        setFileMessage('檔案讀取失敗，請確認是 Excel 或 CSV 檔，或改用複製貼上。');
+      } else if (xlsxModule.stillFailing()) {
+        setFileMessage('Excel 讀取元件仍無法載入，請重新整理頁面後再選一次檔案；CSV 檔與複製貼上不受影響。');
+      } else {
+        setFileMessage('Excel 讀取元件載入失敗，請檢查網路後按「重試」；CSV 檔與複製貼上不受影響。');
+      }
     } finally {
       setExternalImportBusy(false);
+    }
+  };
+
+  const handleSheetSelect = (event) => {
+    const sheet = workbook.sheets.find(item => item.name === event.target.value);
+    if (!sheet) return;
+    setWorkbook(current => ({ ...current, selected: sheet.name }));
+    setError('');
+    if (!loadRowsFromText(sheet.text, 'spreadsheet-file', `${workbook.fileName}（${sheet.name}）`)) {
+      // Never leave another sheet's rows on screen under this sheet's name.
+      setDraftRows(createBlankDraftRows(MIN_GRID_ROWS));
+      setDraftSource(null);
     }
   };
 
@@ -357,8 +424,15 @@ export default function ImportGuestsModal({
       return;
     }
 
+    const urlProblem = describeSheetUrlProblem(url);
+    if (urlProblem) {
+      setFileMessage(urlProblem);
+      return;
+    }
+
     setError('');
     setFileMessage('');
+    setWorkbook(null);
     persistPublicGoogleSheetsUrl(url);
     setExternalImportBusy(true);
     try {
@@ -367,7 +441,7 @@ export default function ImportGuestsModal({
       loadRowsFromText(await response.text(), 'public-csv-url', url);
     } catch (error) {
       console.error('[ImportGuestsModal] Public Google Sheets URL import failed:', error);
-      setFileMessage(error.message ?? '公開 Google Sheets URL 讀取失敗，請確認已發布且允許跨來源讀取。');
+      setFileMessage(toFetchErrorMessage(error));
     } finally {
       setExternalImportBusy(false);
     }
@@ -384,11 +458,20 @@ export default function ImportGuestsModal({
 
     persistSheetsUrl(url);
     setSheetsMessage('');
-    const success = await onImportSheets({ url });
-    if (success) onClose();
+    try {
+      const rows = await onFetchSheets({ url });
+      if (!rows) return;
+      if (rows.length === 0) {
+        setSheetsMessage('來源試算表沒有可匯入的賓客。');
+        return;
+      }
+      openPreview(rows, { sourceType: 'google-sheets', sourceName: 'Apps Script 名單', sourceRowCount: rows.length });
+    } catch (error) {
+      setSheetsMessage(error.message);
+    }
   };
 
-  const handlePasteImport = async () => {
+  const handlePasteImport = () => {
     const filledDraftRows = getFilledDraftRows(draftRows);
     const rowsToImport = normalizePastedGuestDraftRows(filledDraftRows);
 
@@ -404,12 +487,25 @@ export default function ImportGuestsModal({
 
     setError('');
     const source = draftSource ?? { sourceType: 'manual-paste', sourceName: '手動表格', sourceRowCount: filledDraftRows.length };
-    const success = await onImportPaste(rowsToImport, {
+    openPreview(rowsToImport, {
       sourceRowCount: source.sourceRowCount ?? filledDraftRows.length,
       sourceType: source.sourceType ?? 'manual-paste',
       sourceName: source.sourceName,
     });
-    if (success) onClose();
+  };
+
+  const handleConfirmImport = async () => {
+    const previewedState = state;
+    setConfirming(true);
+    try {
+      const success = await onImportPaste(pending.rows, {
+        ...pending.options,
+        isStale: () => !sameSeatingContent(previewedState, latestStateRef.current),
+      });
+      if (success) onClose();
+    } finally {
+      setConfirming(false);
+    }
   };
 
   return (
@@ -447,6 +543,16 @@ export default function ImportGuestsModal({
           </button>
         </header>
 
+        {preview ? (
+          <div className="import-guests-modal__preview">
+            <ImportPreview
+              preview={preview}
+              sourceName={pending.options.sourceName}
+              sourceRows={pending.options.sourceRowCount}
+              recalculated={recalculated}
+            />
+          </div>
+        ) : (
         <div className="import-guests-modal__body">
           <section className="import-guests-modal__requirements" aria-label="匯入欄位需求">
             <div className="import-guests-modal__section-head">
@@ -493,7 +599,7 @@ export default function ImportGuestsModal({
                 儲存網址
               </button>
               <button className="btn btn-secondary" type="button" onClick={handleSheetsImport} disabled={importLoading || externalImportBusy}>
-                {importLoading ? '匯入中…' : '從此網址匯入'}
+                {importLoading ? '讀取中…' : '從此網址匯入'}
               </button>
             </div>
 
@@ -504,6 +610,16 @@ export default function ImportGuestsModal({
               <button className="btn btn-secondary" type="button" onClick={() => fileInputRef.current?.click()} disabled={importLoading || externalImportBusy}>
                 {externalImportBusy ? '讀取中…' : '選擇檔案匯入'}
               </button>
+              {workbook ? (
+                <label className="import-guests-modal__url-field" htmlFor="manual-import-worksheet">
+                  <span>工作表（此檔案有 {workbook.sheets.length} 個）</span>
+                  <select id="manual-import-worksheet" value={workbook.selected} onChange={handleSheetSelect}>
+                    {workbook.sheets.map(sheet => (
+                      <option key={sheet.name} value={sheet.name}>{sheet.name}</option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
               <label className="import-guests-modal__url-field" htmlFor="manual-import-public-google-sheets-url">
                 <span>公開 Google Sheets URL</span>
                 <input
@@ -527,6 +643,16 @@ export default function ImportGuestsModal({
                 </button>
               </div>
               {fileMessage ? <p className="import-guests-modal__sheets-message" role="status">{fileMessage}</p> : null}
+              {unreadFile ? (
+                <button className="btn btn-secondary" type="button" onClick={() => readFile(unreadFile)} disabled={externalImportBusy}>
+                  重試讀取 {unreadFile.name}
+                </button>
+              ) : null}
+              {unreadFile && xlsxModule.stillFailing() ? (
+                <button className="btn btn-primary" type="button" onClick={() => window.location.reload()}>
+                  重新整理頁面
+                </button>
+              ) : null}
             </div>
           </section>
 
@@ -647,32 +773,44 @@ export default function ImportGuestsModal({
             {error ? <p className="import-guests-modal__error" role="alert">{error}</p> : null}
           </section>
         </div>
+        )}
 
         <footer className="import-guests-modal__footer">
           <button className="btn btn-secondary" type="button" onClick={onClose}>
             取消
           </button>
-          <button className="btn btn-primary" type="button" onClick={handlePasteImport} disabled={importLoading}>
-            匯入全部表格資料
-          </button>
+          {preview ? (
+            <>
+              <button className="btn btn-secondary" type="button" onClick={() => setPending(null)} disabled={confirming}>
+                返回修改
+              </button>
+              <button className="btn btn-primary" type="button" onClick={handleConfirmImport} disabled={confirming}>
+                確認匯入
+              </button>
+            </>
+          ) : (
+            <button className="btn btn-primary" type="button" onClick={handlePasteImport} disabled={importLoading}>
+              匯入全部表格資料
+            </button>
+          )}
         </footer>
       </div>
     </div>
   );
 }
 
-async function readSpreadsheetFileAsText(file) {
+async function readSpreadsheetFile(file) {
   const extension = String(file.name ?? '').split('.').pop()?.toLowerCase();
+  const data = await file.arrayBuffer();
   if (extension === 'csv' || extension === 'tsv' || file.type === 'text/csv') {
-    return file.text();
+    return [{ name: file.name, text: decodeDelimitedBytes(data) }];
   }
 
-  const data = await file.arrayBuffer();
-  const workbook = XLSX.read(data, { type: 'array' });
-  const sheetName = workbook.SheetNames[0];
-  if (!sheetName) throw new Error('檔案中沒有工作表。');
-  const sheet = workbook.Sheets[sheetName];
-  return XLSX.utils.sheet_to_csv(sheet, { blankrows: false });
+  let XLSX;
+  try {
+    XLSX = await xlsxModule.load();
+  } catch (error) {
+    throw Object.assign(new Error('Excel reader failed to load', { cause: error }), { loadFailed: true });
+  }
+  return readWorkbookSheets(XLSX, data);
 }
-
-

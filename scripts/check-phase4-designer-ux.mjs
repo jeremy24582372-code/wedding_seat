@@ -56,6 +56,7 @@ const donatePanelCss = read('../src/components/DonatePanel.css');
 const errorBoundarySource = read('../src/components/ErrorBoundary.jsx');
 const appCss = read('../src/App.css');
 const onboardingSource = read('../src/components/OnboardingOverlay.jsx');
+const onboardingCoordinatorSource = read('../src/utils/onboardingCoordinator.js');
 const onboardingCss = read('../src/components/OnboardingOverlay.css');
 const plannerTabsSource = read('../src/components/PlannerTabs.jsx');
 const eventManagerSource = read('../src/components/EventManager.jsx');
@@ -107,7 +108,7 @@ assertIncludes(appSource, [
   'handleOpenImportGuests',
   'handleImportRows',
   'onImportPaste={handleImportRows}',
-  'onImportSheets={handleImport}',
+  'onFetchSheets={fetchGuests}',
 ], 'App must route import list actions through the manual paste import modal');
 assertExcludes(appSource, [
   'exportFloorDesignPrompt',
@@ -116,9 +117,9 @@ assertExcludes(appSource, [
 assertIncludes(appSource, [
   'parsePortableSnapshot',
   'normalizePortableSnapshot',
-  'replaceAllFloorDesignLabelOverrides',
-  'replaceAllFloorDesignVenueOverrides',
-  'replaceAllFloorDesignTableOverrides',
+  'portableSnapshot.localStorage.floorDesignLabelOverrides',
+  'portableSnapshot.localStorage.floorDesignVenueOverrides',
+  'portableSnapshot.localStorage.floorDesignTableOverrides',
   '匯出微調',
   'isEncryptedPortableSnapshotFileName(file.name)',
   'decryptSnapshotFileText(fileText)',
@@ -415,7 +416,7 @@ assertIncludes(`${floorModalSource}\n${floorExportUiSource}`, [
 ], 'FloorDesignExportModal must expose explicit layout modes, header-adjacent manual adjustment, and warning risk decisions for visual exports');
 assertIncludes(floorModalSource, [
   'tableOverrides: overrides.table ?? {}',
-  'readFloorDesignTableOverrides(storageKeys.table)',
+  'readFloorDesignTableOverrides(storageKeys.table, overrideStorage)',
   'tableOverrides,',
   '可拖移：姓名、桌子、物件',
   'floor-export-mobile-reset-menu',
@@ -431,8 +432,8 @@ assertIncludes(workspaceSettingsSource, [
   'guestNameFontScale: 1.4',
   'showTableOccupancy: true',
   'DEFAULT_COUPLE_NAMES',
-  "groomName: 'Jeremy'",
-  "brideName: 'Yuri'",
+  "groomName: '新郎'",
+  "brideName: '新娘'",
   'normalizeCoupleNames',
   'formatCoupleNames',
   'zoom: 0.65',
@@ -546,7 +547,7 @@ assertIncludes(appShellSource, [
 assertIncludes(appShellSource, [
   'data-tour="backup-warning"',
 ], 'AppShell must expose the visible backup status as the onboarding tour target');
-assertIncludes(`${onboardingSource}\n${onboardingCss}\n${plannerTabsSource}\n${eventManagerSource}\n${toolbarSource}\n${floorModalSource}`, [
+assertIncludes(`${onboardingSource}\n${onboardingCoordinatorSource}\n${onboardingCss}\n${plannerTabsSource}\n${eventManagerSource}\n${toolbarSource}\n${floorModalSource}`, [
   'wedding-seat-onboarding-done',
   'ResizeObserver',
   'getBoundingClientRect',

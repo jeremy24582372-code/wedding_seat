@@ -1,5 +1,4 @@
 import { useCallback, useMemo } from 'react';
-import * as XLSX from 'xlsx';
 import { buildCsvExportRows } from '../utils/csvExportBuilder';
 import {
   buildFloorDesignSvgExport,
@@ -13,10 +12,13 @@ import {
   buildPortableSnapshotFileName,
 } from '../utils/portableSnapshot';
 import { buildPrintHTML } from '../utils/printHTMLBuilder';
+import { buildCateringPrintHTML, buildReceptionPrintHTML } from '../utils/venuePrintHTMLBuilder';
+import { buildVenueSheets } from '../utils/venueReports';
 import { formatExportDate } from '../utils/exportShared';
 import { normalizeFloorDesignExportSettings } from '../utils/workspaceSettings';
 import { buildEncryptedPortableSnapshotFileName, encryptPortableSnapshot } from '../utils/encryptedPortableSnapshot';
 import { openPrintDocument } from '../utils/printWindow';
+import { xlsxModule } from '../utils/lazyModule';
 
 /**
  * Export utilities for JSON, CSV/Excel, and print-based PDF.
@@ -90,22 +92,40 @@ export function useExport(state, options = {}) {
     }
   }, [currentEvent, onPortableSnapshotExported, requestConfirm, state, takeBackupBaseline, toast, workspaceSettings]);
 
-  const exportCSV = useCallback(() => {
-    if (!state) return;
+  const exportCSV = useCallback(function exportExcel() {
+    if (!state) return undefined;
 
-    const rows = buildCsvExportRows(state);
-    const ws = XLSX.utils.json_to_sheet(rows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, '賓客座位表');
-    XLSX.writeFile(wb, `排座位_${formatExportDate()}.xlsx`);
-  }, [state]);
+    const write = XLSX => {
+      const rows = buildCsvExportRows(state);
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '賓客座位表');
+      buildVenueSheets(state, currentEvent).forEach(sheet => {
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheet.rows), sheet.name);
+      });
+      XLSX.writeFile(wb, `排座位_${formatExportDate()}.xlsx`);
+    };
+
+    // Already fetched (the export menu asks for it): download inside the click.
+    if (xlsxModule.get()) return write(xlsxModule.get());
+
+    toast?.info?.('正在準備 Excel 匯出…');
+    return xlsxModule.load().then(write).catch(error => {
+      console.error('[useExport] Excel export failed:', error);
+      if (xlsxModule.stillFailing()) {
+        toast?.action?.('Excel 匯出元件仍無法載入，請重新整理頁面。', { label: '重新整理', onClick: () => window.location.reload() });
+      } else {
+        toast?.action?.('Excel 匯出元件載入失敗，請檢查網路後再試。', { label: '重試', onClick: exportExcel });
+      }
+    });
+  }, [currentEvent, state, toast]);
 
   const exportPDF = useCallback(() => {
     if (!state) return;
 
     try {
       openPrintDocument({
-        html: buildPrintHTML(state),
+        html: buildPrintHTML(state, currentEvent),
         popupMessage: '請先允許瀏覽器開啟彈出視窗，再點選「匯出座位表」。\n（網址列右方通常有封鎖提示）',
         failureMessage: 'PDF 匯出失敗，請稍後再試',
         logLabel: 'PDF export',
@@ -114,7 +134,33 @@ export function useExport(state, options = {}) {
       console.error('[useExport] PDF export failed:', err);
       alert('PDF 匯出失敗，請稍後再試');
     }
-  }, [state]);
+  }, [currentEvent, state]);
+
+  // Built and opened without awaiting anything, so the window opens inside the click.
+  const printVenueList = useCallback((buildHtml, label) => {
+    if (!state) return;
+
+    try {
+      openPrintDocument({
+        html: buildHtml(state, currentEvent),
+        popupMessage: `請先允許瀏覽器開啟彈出視窗，再點選「${label}」。\n（網址列右方通常有封鎖提示）`,
+        failureMessage: `${label}匯出失敗，請稍後再試`,
+        logLabel: 'Venue list export',
+      });
+    } catch (err) {
+      console.error('[useExport] Venue list export failed:', err);
+      alert(`${label}匯出失敗，請稍後再試`);
+    }
+  }, [currentEvent, state]);
+
+  const exportReceptionList = useCallback(
+    () => printVenueList(buildReceptionPrintHTML, '招待版名單'),
+    [printVenueList]
+  );
+  const exportCateringList = useCallback(
+    () => printVenueList(buildCateringPrintHTML, '餐廳版統計'),
+    [printVenueList]
+  );
 
   const exportFloorPDF = useCallback(async () => {
     if (!state) return;
@@ -184,6 +230,8 @@ export function useExport(state, options = {}) {
     exportPortableSnapshot,
     exportCSV,
     exportPDF,
+    exportReceptionList,
+    exportCateringList,
     exportFloorPDF,
     exportFloorDesignSVG,
     exportFloorDesignPNG,

@@ -34,14 +34,17 @@ function SeatSlot({
   seatIndex,
   guest,
   locked,
+  found = false,
   disabled = false,
   interactionDisabled = false,
   onMoveOut,
+  onOpenMenu,
   onEdit,
   onDelete,
   cx,
   cy,
   seatR,
+  nearest,
 }) {
   const isEmpty = !guest;
   // Always register as droppable (even occupied) so dnd-kit tracks it;
@@ -83,6 +86,8 @@ function SeatSlot({
     width:  seatR * 2,
     height: seatR * 2,
     position: 'absolute',
+    // How far the phone hit area may grow before it would reach a neighbour.
+    '--seat-nearest': `${nearest}px`,
     // When dragging, DON'T move the original seat element.  Keep it in
     // place as a dim placeholder — only the DragOverlay ghost follows the
     // cursor.  If we applied the transform, the original seat would land
@@ -157,7 +162,8 @@ function SeatSlot({
     if (disabled || e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      onMoveOut(guest.id);
+      if (onOpenMenu) onOpenMenu(guest.id, e.currentTarget);
+      else onMoveOut(guest.id);
     }
   };
 
@@ -186,6 +192,7 @@ function SeatSlot({
         guest.partyId ? 'table-zone__seat--party' : '',
         guest.partyRole === 'companion' ? 'table-zone__seat--companion' : '',
         locked ? 'table-zone__seat--locked' : '',
+        found ? 'table-zone__seat--found' : '',
         disabled ? 'table-zone__seat--disabled' : '',
         isDragging ? 'table-zone__seat--dragging' : '',
       ].filter(Boolean).join(' ')}
@@ -194,8 +201,11 @@ function SeatSlot({
       {...draggableAttributes}
       onPointerDown={disabled ? undefined : handleFilledSeatPointerDown}
       onClick={disabled ? undefined : handleFilledSeatClick}
-      title={`${guest.name}（${categoryVisual.label}）${partyLabel ? '\n' + partyLabel : ''}${guest.diet ? '\n飲食: ' + guest.diet : ''}${disabled ? `\n${disabledReason}` : '\n按 Enter 可移回未分配；觸控會先開啟座位操作'}`}
-      aria-label={disabled ? `${guest.name}，${disabledReason}` : `${guest.name}，${partyLabel || categoryVisual.label}，按 Enter 可移回未分配；觸控會先開啟座位操作`}
+      title={`${guest.name}（${categoryVisual.label}）${partyLabel ? '\n' + partyLabel : ''}${guest.diet ? '\n飲食: ' + guest.diet : ''}${disabled ? `\n${disabledReason}` : '\n點一下移回未分配；鍵盤按 Enter 開啟座位選單'}`}
+      aria-label={disabled ? `${guest.name}，${disabledReason}` : `${guest.name}，${partyLabel || categoryVisual.label}，第 ${seatIndex + 1} 座，按 Enter 開啟座位選單`}
+      aria-haspopup={disabled ? undefined : 'menu'}
+      aria-roledescription={undefined}
+      aria-describedby={undefined}
       aria-disabled={disabled ? 'true' : undefined}
       {...dataAttrs}
       role={disabled ? undefined : 'button'}
@@ -279,6 +289,9 @@ export default function TableZone({
   tableLocked = false,
   isDraggingGuest = false,
   seatInteractionDisabled = false,
+  found = false,
+  foundGuestId = null,
+  onOpenSeatMenu,
 }) {
   const capacity = normalizeTableCapacity(table.seats);
   const tableType = normalizeTableType(table.type);
@@ -451,6 +464,7 @@ export default function TableZone({
         isFull ? 'table-zone--full table-zone--locked' : '',
         isAlmostFull ? 'table-zone--almost-full' : '',
         tableLocked ? 'table-zone--table-locked' : '',
+        found ? 'table-zone--found' : '',
         customEditModeActive ? 'table-zone--editing-custom' : '',
         seatInteractionDisabled ? 'table-zone--seat-interaction-disabled' : '',
         isDraggingGuest && !isFull && !customEditModeActive && !seatInteractionDisabled ? 'table-zone--drop-ready' : '',
@@ -544,9 +558,12 @@ export default function TableZone({
               seatIndex={i}
               guest={guest}
               locked={Boolean(guest && lockedAssignments?.[guest.id])}
+              found={Boolean(guest) && guest.id === foundGuestId}
               disabled={customEditModeActive || seatInteractionDisabled}
               interactionDisabled={seatInteractionDisabled}
               onMoveOut={onMoveOut}
+              onOpenMenu={onOpenSeatMenu}
+              nearest={nearestSeatDistance(geometry.seats, i, capacity)}
               onEdit={onEdit}
               onDelete={onDelete}
               cx={seat.x}
@@ -636,6 +653,14 @@ export default function TableZone({
       </div>
     </article>
   );
+}
+
+function nearestSeatDistance(seats, index, capacity) {
+  const { x, y } = seats[index];
+  const distances = seats.slice(0, capacity)
+    .filter((_, other) => other !== index)
+    .map(seat => Math.hypot(seat.x - x, seat.y - y));
+  return distances.length > 0 ? Math.floor(Math.min(...distances)) : 1000;
 }
 
 function renderTableShape(shape, className, extraProps = {}) {

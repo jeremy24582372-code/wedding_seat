@@ -62,11 +62,14 @@ export function buildImportNotices(summary) {
 }
 
 /**
+ * Applies a list the user has already confirmed in the preview.
+ *
  * `beforeImport(guests, options)` may return a promise when something has to happen
  * first (keeping a restore point); resolving to false cancels the import. Returning
- * nothing imports right away.
+ * nothing imports right away. `options.isStale()` returning true after that wait
+ * cancels too, because the preview the user confirmed no longer applies.
  */
-export function useGuestImportFlow({ fetchGuests, importGuests, onImported, toast, beforeImport }) {
+export function useGuestImportFlow({ importGuests, onImported, toast, beforeImport }) {
   const waitingRef = useRef(false);
 
   const applyImport = useCallback((guests, options) => {
@@ -169,7 +172,7 @@ export function useGuestImportFlow({ fetchGuests, importGuests, onImported, toas
 
     waitingRef.current = true;
     return approval
-      .then(approved => approved && applyImport(guests, options))
+      .then(approved => approved && !options.isStale?.() && applyImport(guests, options))
       .catch(err => {
         toast.error(`匯入失敗：${err?.message ?? '未知錯誤'}`);
         return false;
@@ -177,21 +180,7 @@ export function useGuestImportFlow({ fetchGuests, importGuests, onImported, toas
       .finally(() => { waitingRef.current = false; });
   }, [applyImport, beforeImport, toast]);
 
-  const handleImport = useCallback(async (options = {}) => {
-    try {
-      const guests = await fetchGuests({ url: options.url });
-      return handleImportRows(guests, {
-        emptyMessage: '來源試算表沒有可匯入的賓客',
-        sourceType: 'google-sheets',
-      });
-    } catch (err) {
-      toast.error(`匯入失敗：${err?.message ?? '未知錯誤'}`);
-      return false;
-    }
-  }, [fetchGuests, handleImportRows, toast]);
-
   return {
-    handleImport,
     handleImportRows,
   };
 }

@@ -205,6 +205,10 @@ export function createIndexedDbPersistenceAdapter({
     async listEvents() {
       return driver.listEvents();
     },
+    /** Reads another activity's data without making it the open one. */
+    async loadEventState(readEventId) {
+      return (await driver.loadSnapshot(readEventId))?.appState ?? null;
+    },
     createEvent,
     updateEvent,
     async switchEvent(nextEventId) {
@@ -224,7 +228,7 @@ export function createIndexedDbPersistenceAdapter({
       return createEvent({
         ...withoutBackupMeta(sourceEvent),
         ...input,
-        id: createLocalId(),
+        id: input.id ?? createLocalId(),
         name: input.name ?? `${sourceEvent.name} 複本`,
         appState: withoutLargeImport(sourceSnapshot?.appState ?? null),
         lastExportedAt: null,
@@ -297,9 +301,11 @@ export function createIndexedDbPersistenceAdapter({
         };
       });
     },
-    /** Keeps the latest restore point only, one per activity. */
-    saveRestorePoint(eventId, { appState, reason }) {
-      const createdAt = new Date().toISOString();
+    /**
+     * Keeps the latest restore point only, one per activity. `eventBundle` holds the
+     * activity's settings, for operations that replace them too.
+     */
+    saveRestorePoint(eventId, { appState, reason, eventBundle, createdAt = new Date().toISOString() }) {
       const restorePoint = {
         createdAt,
         reason,
@@ -308,7 +314,7 @@ export function createIndexedDbPersistenceAdapter({
       };
       return updateBackupMeta(eventId, event => ({ ...event, restorePoint }), {
         id: restorePointSettingId(eventId),
-        value: { eventId, createdAt, reason, appState },
+        value: { eventId, createdAt, reason, appState, ...(eventBundle ? { eventBundle } : {}) },
       });
     },
     async loadRestorePoint(eventId) {

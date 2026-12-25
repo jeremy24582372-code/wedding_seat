@@ -1,8 +1,9 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import GuestCard from './GuestCard';
 import './UnassignedPool.css';
 import { buildCategoryOptions, normalizeCategory, normalizeTableCapacity } from '../utils/constants';
 import { useDroppable } from '@dnd-kit/core';
+import { describeBatchPlan, planBatchAssignment } from '../utils/batchAssignment';
 
 /**
  * Sidebar panel: staging area for unassigned guests.
@@ -25,6 +26,8 @@ export default function UnassignedPool({
   toast,
   collapsed = false,
   onToggleCollapse,
+  onLocate,
+  foundGuestId = null,
 }) {
   const [search, setSearch] = useState('');
   const [filterCat, setFilterCat] = useState('');
@@ -68,6 +71,31 @@ export default function UnassignedPool({
 
   const categoryOptions = useMemo(() => buildCategoryOptions(guests), [guests]);
 
+
+  // Seated guests only appear while searching, so one search finds anyone.
+  const seatedMatches = useMemo(() => {
+    const normalizedSearch = search.trim().toLocaleLowerCase('zh-Hant');
+    if (!normalizedSearch) return [];
+    const guestById = new Map(guests.map(guest => [guest.id, guest]));
+    return tables.flatMap(table => (table.guestIds ?? []).map(id => ({ guest: guestById.get(id), table })))
+      .filter(({ guest }) => guest
+        && `${guest.name ?? ''} ${groupTextByGuestId.get(guest.id) ?? ''}`.toLocaleLowerCase('zh-Hant').includes(normalizedSearch)
+        && (!filterCat || normalizeCategory(guest.category) === filterCat));
+  }, [filterCat, groupTextByGuestId, guests, search, tables]);
+
+  const listRef = useRef(null);
+  useEffect(() => {
+    if (!foundGuestId) return;
+    listRef.current?.querySelector('.unassigned-pool__item--found')
+      ?.scrollIntoView({ block: 'center', inline: 'nearest' });
+  }, [foundGuestId, collapsed]);
+
+  const batchPlan = useMemo(
+    () => (batchTarget && selectedIds.size > 0
+      ? planBatchAssignment({ guests, tables, lockedAssignments, guestGroups }, Array.from(selectedIds), batchTarget)
+      : null),
+    [batchTarget, guestGroups, guests, lockedAssignments, selectedIds, tables]
+  );
 
   // Available tables for batch assignment (not full)
   const availableTables = useMemo(() => {
@@ -115,15 +143,14 @@ export default function UnassignedPool({
     if (result.moved > 0) {
       toast?.success(`已將 ${result.moved} 位賓客分配到桌次`);
     }
-    if (result.failed > 0) {
-      toast?.error(`${result.failed} 位未能分配：${result.reason ?? '桌次已滿'}`);
+    if (result.moved === 0) {
+      // Nothing was applied: keep the selection so it can be adjusted.
+      toast?.error(result.reason ?? '沒有可分配的賓客');
+      return;
     }
-    // Clean up selection
     setSelectedIds(new Set());
     setBatchTarget('');
-    if (result.moved > 0 && result.failed === 0) {
-      setSelectMode(false);
-    }
+    setSelectMode(false);
   }, [batchTarget, selectedIds, onBatchMove, toast]);
 
   const selectedCount = selectedIds.size;
@@ -197,7 +224,7 @@ export default function UnassignedPool({
         <input
           className="unassigned-pool__search"
           type="text"
-          placeholder="搜尋姓名或群組…"
+          placeholder="搜尋姓名或群組（含已入座）…"
           value={search}
           onChange={e => setSearch(e.target.value)}
           aria-label="搜尋姓名或群組"
@@ -274,13 +301,18 @@ export default function UnassignedPool({
           <button
             className="btn btn-primary unassigned-pool__batch-btn"
             onClick={handleBatchAssign}
-            disabled={!batchTarget}
-            title={batchTarget ? `將 ${selectedCount} 位賓客分配到選取的桌次` : '請先選擇目標桌次'}
+            disabled={!batchPlan?.canApply}
+            title={batchPlan ? describeBatchPlan(batchPlan) : '請先選擇目標桌次'}
           >
-            分配 {selectedCount} 位
+            分配 {batchPlan ? batchPlan.movers.length : selectedCount} 位
           </button>
         </div>
       )}
+      {batchPlan ? (
+        <p className={`unassigned-pool__batch-status${batchPlan.fits ? '' : ' unassigned-pool__batch-status--blocked'}`} role="status">
+          {describeBatchPlan(batchPlan)}
+        </p>
+      ) : null}
 
       {/* Drop zone + guest list */}
       <div
@@ -292,16 +324,17 @@ export default function UnassignedPool({
           <div className="unassigned-pool__empty">
             {unassignedIds.length === 0
               ? '所有座位需求已分配桌次'
-              : '沒有符合條件的賓客'}
+              : '未分配名單中沒有符合條件的賓客'}
           </div>
         ) : (
-          <div className="unassigned-pool__list">
+          <div className="unassigned-pool__list" ref={listRef}>
             {unassignedGuests.map(guest => (
               <UnassignedGuestItem
                 key={guest.id}
                 guest={guest}
                 selectMode={selectMode}
                 selected={selectedIds.has(guest.id)}
+                found={guest.id === foundGuestId}
                 onToggleSelect={toggleSelect}
                 onKeyDown={handleGuestKeyDown}
               >
@@ -326,6 +359,22 @@ export default function UnassignedPool({
             ))}
           </div>
         )}
+
+        {seatedMatches.length > 0 ? (
+          <section className="unassigned-pool__seated" aria-label="已入座的搜尋結果">
+            <h3>已入座（{seatedMatches.length} 位）</h3>
+            <ul>
+              {seatedMatches.map(({ guest, table }) => (
+                <li key={guest.id}>
+                  <button type="button" onClick={() => onLocate?.({ guestId: guest.id })}>
+                    <strong>{guest.name}</strong>
+                    <span>{table.label}・查看座位</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
       </div>
     </aside>
   );
@@ -335,6 +384,7 @@ function UnassignedGuestItem({
   guest,
   selectMode,
   selected,
+  found,
   onToggleSelect,
   onKeyDown,
   children,
@@ -350,7 +400,7 @@ function UnassignedGuestItem({
   return (
     <div
       ref={setNodeRef}
-      className={`unassigned-pool__item${selectMode ? ' unassigned-pool__item--selectable' : ''}${selected ? ' unassigned-pool__item--selected' : ''}${isOver ? ' unassigned-pool__item--drop-target' : ''}`}
+      className={`unassigned-pool__item${selectMode ? ' unassigned-pool__item--selectable' : ''}${selected ? ' unassigned-pool__item--selected' : ''}${isOver ? ' unassigned-pool__item--drop-target' : ''}${found ? ' unassigned-pool__item--found' : ''}`}
       onClick={selectMode ? (event) => onToggleSelect(guest.id, event) : undefined}
       onKeyDown={(event) => onKeyDown(event, guest.id)}
       tabIndex={0}

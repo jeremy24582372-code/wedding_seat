@@ -52,10 +52,11 @@ export function installBuiltInExampleLocalStorage({
   appState,
   workspaceSettings,
   storage = getBrowserStorage(),
+  overrideStorage = storage,
 } = {}) {
   clearImportUrlStorage(storage);
   try {
-    persistExampleFloorDesignLabelOverrides(appState, workspaceSettings, storage);
+    persistExampleFloorDesignLabelOverrides(appState, workspaceSettings, overrideStorage);
   } catch {
     // Floor-design label overrides are optional; the anonymized example still loads without them.
   }

@@ -1,5 +1,5 @@
 import { escHtml } from './exportShared.js';
-import { formatCoupleNames, formatCoupleNamesForAria } from './workspaceSettings.js';
+import { DEFAULT_COUPLE_NAMES, formatCoupleNames, formatCoupleNamesForAria } from './workspaceSettings.js';
 import {
   buildWeddingFloorFontFaces,
   buildWeddingFloorFontVariables,
@@ -100,10 +100,100 @@ function renderBackgroundImage(model, options = {}) {
       aria-hidden="true"/>`;
 }
 
-function renderHeader(_meta, model, coupleNames) {
+// Where OUTPUT.png (1055x1491) reads "WELCOME TO THE WEDDING OF" above a heart, and the
+// plain paper colour around it. Everything here is relative to the stretched artwork.
+const ARTWORK_SIZE = { width: 1055, height: 1491 };
+const ARTWORK_WEDDING_TEXT = { x: 205, y: 320, width: 645, height: 112 };
+const ARTWORK_PAPER = 'rgb(251, 246, 239)';
+
+// Rough advance widths in em, erring wide so that a long name shrinks rather than overflows.
+function emWidth(character) {
+  const code = character.codePointAt(0);
+  if (code >= 0x1f000) return 1.3;
+  if (code >= 0x2000 || /[MW@%]/.test(character)) return 1;
+  if (/[\s.,;:!'|ijl]/.test(character)) return 0.35;
+  return /[A-Z]/.test(character) ? 0.75 : 0.62;
+}
+
+const textWidth = characters => characters.reduce((sum, character) => sum + emWidth(character), 0);
+
+function truncateToWidth(characters, maxEm) {
+  if (textWidth(characters) <= maxEm) return characters.join('').trim();
+  const kept = [...characters];
+  while (kept.length > 0 && textWidth(kept) > maxEm - 1) kept.pop();
+  return `${kept.join('').trim()}…`;
+}
+
+/** At most `maxLines` lines and a font size at which they fit into `maxWidth`. */
+function fitHeading(text, maxWidth, baseSize, maxLines) {
+  // Characters XML cannot hold would break the file.
+  const characters = Array.from(String(text).replace(/[\p{Cc}\ufffe\uffff]/gu, ' ').trim());
+  const oneLineSize = Math.min(baseSize, maxWidth / textWidth(characters));
+  if (oneLineSize >= baseSize * 0.65) return { lines: [characters.join('')], fontSize: oneLineSize };
+  if (maxLines === 1) {
+    const fontSize = baseSize * 0.65;
+    return { lines: [truncateToWidth(characters, maxWidth / fontSize)], fontSize };
+  }
+
+  // Two lines, broken at the space nearest the middle if there is a reasonable one.
+  const half = textWidth(characters) / 2;
+  let split = characters.findIndex((_, index) => textWidth(characters.slice(0, index + 1)) >= half) + 1;
+  const spaces = characters
+    .map((character, index) => (character === ' ' ? index : -1))
+    .filter(index => index > 0 && Math.abs(textWidth(characters.slice(0, index)) - half) < half * 0.4);
+  if (spaces.length > 0) {
+    split = spaces.sort((a, b) => Math.abs(a - split) - Math.abs(b - split))[0];
+  }
+  const widest = Math.max(textWidth(characters.slice(0, split)), textWidth(characters.slice(split)));
+  const fontSize = Math.max(baseSize * 0.5, Math.min(baseSize * 0.75, maxWidth / widest));
+  // Too long even so: fill the first line and cut the second.
+  if (widest * fontSize > maxWidth) {
+    split = characters.findIndex((_, index) => textWidth(characters.slice(0, index + 1)) > maxWidth / fontSize);
+  }
+  return {
+    lines: [characters.slice(0, split).join('').trim(), truncateToWidth(characters.slice(split), maxWidth / fontSize)],
+    fontSize,
+  };
+}
+
+/** The heading of an event that is not a wedding: its name, date and venue. */
+function renderActivityHeading(heading, model) {
+  const pageWidth = Number(model?.page?.width ?? REFERENCE_PAGE.width);
+  const pageHeight = Number(model?.page?.height ?? REFERENCE_PAGE.height);
+  const onPageX = value => formatNumber(value / ARTWORK_SIZE.width * pageWidth);
+  const onPageY = value => formatNumber(value / ARTWORK_SIZE.height * pageHeight);
+
+  const maxWidth = pageWidth * 0.68;
+  const baseSize = Math.min(7.6 * pageScale(model), pageHeight * 0.03);
+  const details = [heading?.date, heading?.venue].filter(Boolean).join('　');
+  const name = fitHeading(heading?.name || '未命名活動', maxWidth, baseSize, 2);
+  const detail = details ? fitHeading(details, maxWidth, baseSize * 0.58, 1) : null;
+  // Rows of the artwork.
+  const nameRows = name.lines.length > 1
+    ? (detail ? [338, 372] : [358, 394])
+    : (detail ? [352] : [376]);
+
+  const line = (className, text, row, fontSize, style) => `
+    <text class="${className}" x="${formatNumber(pageWidth / 2)}" y="${onPageY(row)}"
+      style="${style};font-family:var(--wfp-font-zh);font-size:${formatNumber(fontSize)}px;text-anchor:middle;dominant-baseline:central">${attr(text)}</text>`;
+
+  return `
+    <rect class="wfp-design-heading-cover"
+      x="${onPageX(ARTWORK_WEDDING_TEXT.x)}" y="${onPageY(ARTWORK_WEDDING_TEXT.y)}"
+      width="${onPageX(ARTWORK_WEDDING_TEXT.width)}" height="${onPageY(ARTWORK_WEDDING_TEXT.height)}"
+      style="fill:${ARTWORK_PAPER}"/>
+    ${name.lines.map((text, index) => line(
+      'wfp-design-activity-name', text, nameRows[index], name.fontSize, 'fill:var(--wfp-brown-ink);font-weight:700'
+    )).join('')}
+    ${detail ? line('wfp-design-activity-detail', detail.lines[0], 406, detail.fontSize, 'fill:var(--wfp-muted-ink)') : ''}`;
+}
+
+function renderHeader(meta, model, coupleNames) {
+  if (!meta.isWedding) return renderActivityHeading(meta.heading, model);
+
   const names = coupleNames && typeof coupleNames === 'object' ? coupleNames : {};
-  const groomName = String(names.groomName ?? 'Jeremy').trim() || 'Jeremy';
-  const brideName = String(names.brideName ?? 'Yuri').trim() || 'Yuri';
+  const groomName = String(names.groomName ?? '').trim() || DEFAULT_COUPLE_NAMES.groomName;
+  const brideName = String(names.brideName ?? '').trim() || DEFAULT_COUPLE_NAMES.brideName;
 
   const pageWidth = Number(model?.page?.width ?? REFERENCE_PAGE.width);
   const centerX = pageWidth / 2;
@@ -719,6 +809,8 @@ function normalizeMeta(model, options) {
     guestCount: meta.guestCount ?? model.tables.reduce((sum, table) => sum + table.occupancy, 0),
     coupleDisplayName: meta.coupleDisplayName ?? formatCoupleNames(options.coupleNames),
     coupleAriaName: meta.coupleAriaName ?? formatCoupleNamesForAria(options.coupleNames),
+    isWedding: meta.isWedding ?? true,
+    heading: meta.heading ?? null,
   };
 }
 
@@ -736,7 +828,7 @@ export function buildWeddingFloorDesignSvg(model, options = {}) {
     width="${model.page.width}mm"
     height="${model.page.height}mm"
     role="img"
-    aria-label="${attr(`${meta.coupleAriaName} 婚禮桌次位置圖`)}"
+    aria-label="${attr(`${meta.coupleAriaName} ${meta.isWedding ? '婚禮' : ''}桌次位置圖`)}"
     style="--wfp-page-scale:${formatNumber(scale)}"
     data-layout-signature="${attr(model.layoutSignature)}"
     data-source-canvas="${formatNumber(model.sourceCanvas?.width)}x${formatNumber(model.sourceCanvas?.height)}"

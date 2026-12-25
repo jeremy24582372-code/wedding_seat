@@ -25,6 +25,12 @@ export const PASTE_IMPORT_COLUMNS = [
     required: false,
     description: '同行總人數；新賓客空白以 1 位處理，既有賓客空白則維持原人數。',
   },
+  {
+    key: 'diet',
+    label: '飲食',
+    required: false,
+    description: '素食、過敏等需求，僅套用到該列主賓（同行者不自動套用，既有同行者保留各自的飲食）；空白或沒有這一欄時保留原資料。',
+  },
 ];
 
 const DEFAULT_COLUMN_KEYS = PASTE_IMPORT_COLUMNS.map(column => column.key);
@@ -34,6 +40,7 @@ const HEADER_ALIASES = {
   category: ['關係分類', '分類', '關係', '親友分類', 'category', 'relationship'],
   tableLabel: ['桌次', '桌次(可留空白)', '桌次可留空白', '桌號', '指定桌次', 'table', 'tablelabel'],
   headcount: ['人數', '位數', '出席人數', '同行人數', 'headcount', 'count', 'attendees'],
+  diet: ['飲食', '飲食需求', '飲食習慣', '餐食需求', '葷素', 'diet', 'meal'],
 };
 
 const KEY_TO_ROW_FIELD = {
@@ -41,6 +48,7 @@ const KEY_TO_ROW_FIELD = {
   category: 'category',
   tableLabel: 'tableLabel',
   headcount: 'headcount',
+  diet: 'diet',
 };
 
 export function createBlankDraftGuestRow() {
@@ -49,6 +57,7 @@ export function createBlankDraftGuestRow() {
     category: '',
     tableLabel: '',
     headcount: '',
+    diet: '',
   };
 }
 
@@ -58,6 +67,7 @@ function toDraftGuestRow(row) {
     category: String(row?.category ?? '').trim(),
     tableLabel: String(row?.tableLabel ?? '').trim(),
     headcount: String(row?.headcount ?? '').trim(),
+    diet: String(row?.diet ?? '').trim(),
   };
 }
 
@@ -76,39 +86,44 @@ function getHeaderKey(value) {
     .find(([, aliases]) => aliases.some(alias => normalizeHeaderToken(alias) === token))?.[0] ?? null;
 }
 
-function parseDelimitedLine(line, delimiter) {
-  if (delimiter === '\t') return line.split('\t');
-
-  const cells = [];
-  let cell = '';
-  let quoted = false;
-
-  for (let index = 0; index < line.length; index += 1) {
-    const char = line[index];
-    const next = line[index + 1];
-
-    if (char === '"' && quoted && next === '"') {
-      cell += '"';
+// A cell that starts with a quote and ends with one right before a delimiter or a
+// line break is quoted, and may hold both. Any other quote is ordinary text.
+function readQuotedCell(text, start, delimiter) {
+  let value = '';
+  for (let index = start + 1; index < text.length; index += 1) {
+    if (text[index] !== '"') {
+      value += text[index];
+    } else if (text[index + 1] === '"') {
+      value += '"';
       index += 1;
-      continue;
+    } else {
+      let end = index + 1;
+      while (text[end] === ' ') end += 1;
+      const closesCell = end >= text.length || text[end] === delimiter || text[end] === '\n';
+      return closesCell ? { value, end } : null;
     }
+  }
+  return null;
+}
 
-    if (char === '"') {
-      quoted = !quoted;
-      continue;
-    }
+function splitRows(text, delimiter) {
+  const rows = [[]];
+  let index = 0;
 
-    if (char === delimiter && !quoted) {
-      cells.push(cell);
-      cell = '';
-      continue;
-    }
+  while (index <= text.length) {
+    let start = index;
+    while (text[start] === ' ') start += 1;
+    const quoted = text[start] === '"' ? readQuotedCell(text, start, delimiter) : null;
+    let end = quoted?.end ?? index;
+    while (end < text.length && text[end] !== delimiter && text[end] !== '\n') end += 1;
 
-    cell += char;
+    const value = quoted ? quoted.value : text.slice(index, end);
+    rows[rows.length - 1].push(value.replace(/\s*\n\s*/g, ' ').trim());
+    if (text[end] === '\n') rows.push([]);
+    index = end + 1;
   }
 
-  cells.push(cell);
-  return cells;
+  return rows;
 }
 
 function detectDelimiter(text) {
@@ -118,12 +133,8 @@ function detectDelimiter(text) {
 }
 
 function parseRows(text) {
-  const delimiter = detectDelimiter(text);
-  return String(text ?? '')
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n')
-    .split('\n')
-    .map(line => parseDelimitedLine(line, delimiter).map(cell => cell.trim()))
+  const normalized = String(text ?? '').replace(/\r\n?/g, '\n');
+  return splitRows(normalized, detectDelimiter(normalized))
     .filter(cells => cells.some(Boolean));
 }
 
@@ -187,6 +198,7 @@ export function normalizePastedGuestDraftRows(draftRows) {
       category: row?.category,
       tableLabel: row?.tableLabel,
       headcount: row?.headcount,
+      diet: row?.diet,
     }))
   );
 }

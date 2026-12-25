@@ -28,7 +28,7 @@
   /* Text */
   --color-text-primary:   oklch(23% 0.026 42);
   --color-text-secondary: oklch(42% 0.026 42);
-  --color-text-muted:     oklch(58% 0.022 42);
+  --color-text-muted:     oklch(52% 0.022 42);
   --color-text-inverse:   oklch(98% 0.006 82);
 
   /* Borders */

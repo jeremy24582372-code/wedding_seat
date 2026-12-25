@@ -47,6 +47,7 @@ import { usePersistedSeatingStore } from './usePersistedSeatingStore.js';
 import { buildInitialState, computeGuestMove, isValidSeatIndex, moveGuestRecordNearGuest, reorderUnassignedGuestIds, validateTableCapacity } from '../utils/seatingStateCore.js';
 import { normalizeTableCustomShape } from '../utils/tableCustomShape.js';
 import { createDefaultVenueCustomShape, normalizeVenueCustomShape } from '../utils/venueCustomShape.js';
+import { describeBatchPlan, planBatchAssignment } from '../utils/batchAssignment.js';
 
 /**
  * Core seating state management backed by the Local-first persistence adapter.
@@ -73,6 +74,8 @@ export function useSeatingState() {
     getBackupBaseline,
     createRestorePoint,
     readRestorePoint,
+    verifyStored,
+    replaceContent,
     saveFailure,
     retryFailedSave,
     dismissSaveFailure,
@@ -219,31 +222,28 @@ export function useSeatingState() {
   }, [setState]);
 
   /**
-   * Batch-move multiple guests to a target table.
-   * Moves as many as possible (respecting capacity), stops at the first failure.
+   * Batch-move several guests to one table, as a single undo step. All of the movable
+   * ones are seated or none are; locked guests stay where they are.
    * Returns { moved: number, failed: number, reason?: string }.
    */
   const batchMoveGuests = useCallback((guestIds, targetTableId) => {
-    let moved = 0;
-    let failed = 0;
-    let reason;
+    let outcome = { moved: 0, failed: 0 };
 
     setState(prev => {
-      let currentState = prev;
-      for (const guestId of guestIds) {
-        const { nextState, result } = computeGuestMove(currentState, guestId, targetTableId);
-        if (result.success) {
-          currentState = nextState;
-          moved += 1;
-        } else {
-          failed += 1;
-          if (!reason) reason = result.reason;
-        }
+      const plan = planBatchAssignment(prev, guestIds, targetTableId);
+      if (!plan?.canApply) {
+        outcome = { moved: 0, failed: plan?.movers.length ?? guestIds.length, reason: plan ? describeBatchPlan(plan) : '桌次不存在' };
+        return prev;
       }
-      return currentState;
+
+      outcome = { moved: plan.movers.length, failed: 0 };
+      return plan.movers.reduce(
+        (current, guest) => computeGuestMove(current, guest.id, targetTableId).nextState,
+        prev
+      );
     });
 
-    return { moved, failed, reason };
+    return outcome;
   }, [setState]);
 
   const swapSeatsInTable = useCallback((tableId, fromIndex, toIndex) => {
@@ -786,6 +786,8 @@ export function useSeatingState() {
     getBackupBaseline,
     createRestorePoint,
     readRestorePoint,
+    verifyStored,
+    replaceContent,
     saveFailure,
     retryFailedSave,
     dismissSaveFailure,

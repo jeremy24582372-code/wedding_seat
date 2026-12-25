@@ -198,7 +198,7 @@ assertExcludes(`${overlaySource}\n${overlayCss}`, [
 assertIncludes(appSource, [
   'preserveCoupleNames: true',
   'coupleNames: { ...workspaceSettings.coupleNames }',
-  'replaceWorkspaceSettings(nextWorkspaceSettings)',
+  'workspaceBundle: { workspaceSettings: nextWorkspaceSettings }',
   'workspaceSettings: nextWorkspaceSettings',
 ], 'Tour example import must preserve the first-step couple names through the existing settings path');
 assertIncludes(useExportSource, [

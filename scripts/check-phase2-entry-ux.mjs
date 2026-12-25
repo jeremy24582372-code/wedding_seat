@@ -26,6 +26,7 @@ const plannerTabsSource = read('src/components/PlannerTabs.jsx');
 const toolbarSource = read('src/components/Toolbar.jsx');
 const floorModalSource = read('src/components/FloorDesignExportModal.jsx');
 const onboardingSource = read('src/components/OnboardingOverlay.jsx');
+const onboardingCoordinatorSource = read('src/utils/onboardingCoordinator.js');
 const onboardingCss = read('src/components/OnboardingOverlay.css');
 const dashboardCss = read('src/components/DashboardHome.css');
 
@@ -51,8 +52,9 @@ assert.deepEqual(stepIds, [
   'portable-snapshot-export',
 ], 'Onboarding guided tour must keep the approved 15-step sequence');
 
+// The key lives outside the overlay, which is only downloaded when the tour runs.
+assertIncludes(onboardingCoordinatorSource, ['wedding-seat-onboarding-done'], 'The onboarding storage key must not change');
 assertIncludes(onboardingSource, [
-  'wedding-seat-onboarding-done',
   '先設定新人名稱',
   '新郎名稱',
   '新娘名稱',

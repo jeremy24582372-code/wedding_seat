@@ -15,6 +15,7 @@ import {
   getMainTableOverviewGroupBox,
   getRegularTableOverviewGroupBox,
 } from './weddingFloorSeatAnnotations.js';
+import { getReportHeading, isWeddingEvent } from './venueReports.js';
 
 export const FIRST_PAGE_REGULAR_TABLE_CAPACITY = 19;
 export const CONTINUATION_PAGE_TABLE_CAPACITY = 20;
@@ -309,6 +310,8 @@ function buildLayoutPages(mainTable, regularTablePages) {
   return overviewPages;
 }
 
+const WEDDING_CATEGORY_IDS = new Set(['新郎親友', '新娘親友']);
+
 function buildLegendItems(guests) {
   return buildCategoryOptions(guests).map(category => ({
     id: category.id,
@@ -449,16 +452,25 @@ export function buildWeddingFloorLayoutModel(state, options = {}) {
   ];
   const detailTables = [];
   const pages = buildLayoutPages(annotatedMainTable, annotatedRegularTablePages);
-  const legendItems = buildLegendItems(guests);
   const fullGuestIndex = buildFullGuestIndex(annotatedMainTable, annotatedRegularTables, unassignedGuests);
   const chartPageCount = annotatedRegularTablePages.length;
   const requiresFullGuestIndex = fullGuestIndex.some(section => section.guests.length > 0);
 
+  // Other events are headed by the activity instead of the couple.
+  const isWedding = isWeddingEvent(options.eventType ?? options.event?.eventType);
+  const heading = isWedding ? null : getReportHeading(options.event);
+  const activityName = heading && (heading.name || '未命名活動');
+  // Other events do not list the couple's categories unless a guest is in one.
+  const legendItems = buildLegendItems(guests)
+    .filter(item => isWedding || item.used || !WEDDING_CATEGORY_IDS.has(item.id));
+
   return {
     meta: {
       exportDate: formatExportDate(options.date ?? new Date()),
-      coupleDisplayName: formatCoupleNames(options.coupleNames),
-      coupleAriaName: formatCoupleNamesForAria(options.coupleNames),
+      coupleDisplayName: activityName ?? formatCoupleNames(options.coupleNames),
+      coupleAriaName: activityName ?? formatCoupleNamesForAria(options.coupleNames),
+      isWedding,
+      heading,
       tableCount: tables.length,
       partyRowCount: Array.isArray(state?.partyRows) ? state.partyRows.length : 0,
       guestCount: guests.length,

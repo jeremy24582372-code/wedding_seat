@@ -62,6 +62,8 @@ export function usePersistedSeatingStore({ adapter = localFirstPersistenceAdapte
     getBackupBaseline: coordinator.getBackupBaseline,
     createRestorePoint: coordinator.createRestorePoint,
     readRestorePoint: coordinator.readRestorePoint,
+    verifyStored: coordinator.verifyStored,
+    replaceContent: coordinator.replaceContent,
     saveFailure: snapshot.saveFailure,
     retryFailedSave: coordinator.retry,
     dismissSaveFailure: coordinator.dismissFailure,

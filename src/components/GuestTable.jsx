@@ -3,7 +3,7 @@ import { getCategoryVisual } from '../utils/constants';
 import { formatGuestSourceLabel } from '../utils/guestDashboard';
 import './GuestDashboard.css';
 
-export default function GuestTable({ rows, onEditGuest, onDuplicateGuest, onDeleteGuest }) {
+export default function GuestTable({ rows, selectedIds, onToggleSelected, onLocate, onEditGuest, onDuplicateGuest, onDeleteGuest }) {
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
 
   const handleDelete = (guest) => {
@@ -60,11 +60,26 @@ export default function GuestTable({ rows, onEditGuest, onDuplicateGuest, onDele
                   <div className="guest-table__units">
                     {row.units.map(unit => (
                       <div className="guest-table__unit" key={unit.id}>
+                        <label className="guest-table__select">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds?.has(unit.id) ?? false}
+                            onChange={() => onToggleSelected?.(unit.id)}
+                            aria-label={`選取 ${unit.name}`}
+                          />
+                        </label>
                         <span>
                           <strong>{unit.name}</strong>
-                          <small>{unit.role} ｜ {unit.tableLabel || '未分配'}</small>
+                          <small>{unit.role} ｜ {unit.tableLabel || '未分配'}{unit.diet ? ` ｜ ${unit.diet}` : ''}</small>
                         </span>
                         <div className="guest-table__unit-actions">
+                          <button
+                            type="button"
+                            aria-label={`在座位圖查看 ${unit.name}`}
+                            onClick={() => onLocate?.({ guestId: unit.id })}
+                          >
+                            座位
+                          </button>
                           <button
                             type="button"
                             aria-label={`編輯 ${unit.name}`}
@@ -90,6 +105,9 @@ export default function GuestTable({ rows, onEditGuest, onDuplicateGuest, onDele
                         </div>
                       </div>
                     ))}
+                    {row.hiddenUnits > 0 ? (
+                      <p className="guest-table__hidden-units">另有 {row.hiddenUnits} 位不符合篩選</p>
+                    ) : null}
                   </div>
                 </td>
               </tr>

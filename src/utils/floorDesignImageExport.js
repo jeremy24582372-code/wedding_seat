@@ -1,4 +1,5 @@
 import { formatExportDate } from './exportShared.js';
+import { isWeddingEvent } from './venueReports.js';
 import { inlineFloorDesignSvgAssets } from './floorDesignExportAssets.js';
 import { buildFloorDesignLayoutModel } from './floorDesignLayoutModel.js';
 import { buildWeddingFloorDesignSvg } from './floorDesignSvgBuilder.js';
@@ -22,9 +23,9 @@ export function buildFloorDesignRasterSize(layoutModel) {
   };
 }
 
-export function buildFloorDesignFileNames(date = new Date()) {
+export function buildFloorDesignFileNames(date = new Date(), eventType) {
   const exportDate = formatExportDate(date);
-  const baseName = `婚禮桌次設計圖_${exportDate}`;
+  const baseName = `${isWeddingEvent(eventType) ? '婚禮' : ''}桌次設計圖_${exportDate}`;
 
   return {
     baseName,
@@ -55,7 +56,7 @@ export function buildFloorDesignSvgExport(state, options = {}) {
     rasterSize: buildFloorDesignRasterSize(layoutModel),
     meta: printModel.meta,
     legendItems: printModel.legendItems,
-    fileNames: buildFloorDesignFileNames(date),
+    fileNames: buildFloorDesignFileNames(date, options.eventType),
   };
 }
 

@@ -189,6 +189,43 @@
   }
 }
 
+/* Tablet and small laptop widths: one row, so the canvas starts near the top. */
+@media (760px < width <= 1180px) {
+  .toolbar {
+    flex-direction: row;
+    align-items: center;
+    min-height: 46px;
+    padding: var(--space-1) var(--space-3);
+  }
+
+  .toolbar__context,
+  .toolbar__group-label {
+    display: none;
+  }
+
+  .toolbar__groups {
+    gap: var(--space-2);
+    overflow: visible;
+    padding-bottom: 0;
+  }
+
+  .toolbar__group + .toolbar__group {
+    padding-left: var(--space-2);
+  }
+
+  .toolbar__group-actions {
+    gap: var(--space-1);
+  }
+
+  .toolbar__btn {
+    padding-inline: var(--space-2);
+  }
+
+  .toolbar__more {
+    margin-left: auto;
+  }
+}
+
 @media (max-width: 760px) {
   .toolbar {
     padding: var(--space-3) var(--space-4);

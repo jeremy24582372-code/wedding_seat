@@ -511,6 +511,17 @@ async function twoTabs({ withChannel }) {
 for (const withChannel of [false, true]) {
   const label = withChannel ? 'with BroadcastChannel' : 'without BroadcastChannel';
 
+  test(`an outdated tab is found out before it replaces anything (${label})`, async () => {
+    const { store, tabA, tabB } = await twoTabs({ withChannel });
+    assert.equal((await tabB.current.verifyStored()).success, true);
+    await addTables(tabA, 'A', 1);
+    await sleep(AFTER_AUTOSAVE);
+    assert.equal((await tabB.current.verifyStored()).success, false);
+    assert.equal(tabB.current.conflict?.reason, 'stale');
+    await assert.rejects(tabB.current.replaceContent({ appState: stateWithTables('B', 1) }));
+    assert.equal(storedLabels(store).includes('B-1'), false);
+  });
+
   test(`two tabs conflict instead of overwriting (${label})`, async () => {
     const { store, tabA, tabB } = await twoTabs({ withChannel });
     await addTables(tabA, 'A', 3);

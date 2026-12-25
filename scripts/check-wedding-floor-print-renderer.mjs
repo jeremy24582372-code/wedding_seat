@@ -127,14 +127,14 @@ const expectedSeatDotCount = floorDesignModel.tables.reduce(
   0
 );
 
-assert.match(html, /Jeremy &amp; Yuri/);
+assert.match(html, /新郎 &amp; 新娘/);
 assert.match(customCoupleHtml, /Alex &amp; Mina/);
 assert.match(customCoupleHtml, /<title>Alex &amp; Mina 婚禮桌次位置圖 - 2026-06-08<\/title>/);
-assert.doesNotMatch(customCoupleHtml, /Jeremy &amp; Yuri/);
+assert.doesNotMatch(customCoupleHtml, /Jeremy &amp; Yuri|新郎 &amp; 新娘/);
 assert.match(html, /class="wfp-design-background-image"/);
 assert.match(html, /data-background-image="OUTPUT\.png"[\s\S]*?href="\/floor-design-background\/OUTPUT\.png"/);
-assert.match(html, /wfp-design-couple-name--groom"[\s\S]*?>Jeremy<\/text>/);
-assert.match(html, /wfp-design-couple-name--bride"[\s\S]*?>Yuri<\/text>/);
+assert.match(html, /wfp-design-couple-name--groom"[^>]*><tspan[^>]*> 新郎<\/tspan><\/text>/);
+assert.match(html, /wfp-design-couple-name--bride"[^>]*><tspan[^>]*> 新娘<\/tspan><\/text>/);
 assert.match(customCoupleHtml, /wfp-design-couple-name--groom"[\s\S]*?>Alex<\/text>/);
 assert.match(customCoupleHtml, /wfp-design-couple-name--bride"[\s\S]*?>Mina<\/text>/);
 assert.doesNotMatch(html, /婚 禮 桌 次 位 置 圖/, 'Background artwork replaces the legacy text title');

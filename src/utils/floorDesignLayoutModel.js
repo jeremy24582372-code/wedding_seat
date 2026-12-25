@@ -69,7 +69,7 @@ const HEADER_CLEARANCE_MM = 1;
 // plus room for positions being rounded to 0.001mm.
 const MIN_HEADER_FIT_CLEARANCE_MM = 0.61;
 const MAX_HEADER_FIT_CLEARANCE_MM = 60;
-const HEADER_SPACE_MESSAGE = '上方標題區的空間不足，部分桌次或姓名仍會蓋住標題或新人姓名。可在互動畫布開啟「畫布大小設定」加大畫布（橫式畫布請優先加高）後重新產生預覽，或直接在預覽中拖動桌子與姓名避開標題。';
+const HEADER_SPACE_MESSAGE = '上方標題區的空間不足，部分桌次或姓名仍會蓋住標題或名稱。可在互動畫布開啟「畫布大小設定」加大畫布（橫式畫布請優先加高）後重新產生預覽，或直接在預覽中拖動桌子與姓名避開標題。';
 
 function round(value, precision = 3) {
   return Number(value.toFixed(precision));

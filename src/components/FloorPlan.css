@@ -1689,3 +1689,23 @@
     animation: none;
   }
 }
+
+.floor-plan__locate-status {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-3);
+  z-index: 30;
+  max-width: calc(100% - 2 * var(--space-4));
+  margin: 0;
+  transform: translateX(-50%);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-full);
+  background: var(--color-text-primary);
+  color: var(--color-bg-surface);
+  font-size: var(--text-sm);
+  font-weight: 750;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}

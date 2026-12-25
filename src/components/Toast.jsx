@@ -23,7 +23,12 @@ const prefersReducedMotion = () =>
  * 生命週期：
  *   mount → 進場動畫 → 等待 → dismissing=true → 退場動畫 → onDismissed()
  */
-function ToastItem({ id, message, type, dismissing, onDismiss, onDismissed }) {
+function ToastItem({ id, message, type, dismissing, action, onDismiss, onDismissed, onHold, onRelease }) {
+  const actionRef = useRef(null);
+  useEffect(() => {
+    if (action?.autoFocus) actionRef.current?.focus({ preventScroll: true });
+  }, [action]);
+
   const ref = useRef(null);
   const dismissingRef = useRef(false);
 
@@ -86,11 +91,28 @@ function ToastItem({ id, message, type, dismissing, onDismiss, onDismissed }) {
       role={type === 'error' ? 'alert' : 'status'}
       aria-live={type === 'error' ? 'assertive' : 'polite'}
       aria-atomic="true"
+      onMouseEnter={action ? () => onHold?.(id) : undefined}
+      onMouseLeave={action ? () => onRelease?.(id) : undefined}
+      onFocus={action ? () => onHold?.(id) : undefined}
+      onBlur={action ? () => onRelease?.(id) : undefined}
     >
       <span className="toast__icon" aria-hidden="true">
         {ICONS[type] ?? ICONS.info}
       </span>
       <span className="toast__message">{message}</span>
+      {action ? (
+        <button
+          ref={actionRef}
+          className="toast__action"
+          type="button"
+          onClick={() => {
+            handleClose();
+            action.onClick();
+          }}
+        >
+          {action.label}
+        </button>
+      ) : null}
       <button
         className="toast__close"
         onClick={handleClose}
@@ -107,7 +129,7 @@ function ToastItem({ id, message, type, dismissing, onDismiss, onDismissed }) {
  *
  * @param {{ toasts: Array, onDismiss: Function, onDismissed: Function }} props
  */
-export default function ToastContainer({ toasts, onDismiss, onDismissed }) {
+export default function ToastContainer({ toasts, onDismiss, onDismissed, onHold, onRelease }) {
   if (toasts.length === 0) return null;
 
   return (
@@ -118,6 +140,8 @@ export default function ToastContainer({ toasts, onDismiss, onDismissed }) {
           {...t}
           onDismiss={onDismiss}
           onDismissed={onDismissed}
+          onHold={onHold}
+          onRelease={onRelease}
         />
       ))}
     </div>

@@ -1,4 +1,4 @@
-# Wedding Seating Helper
+# 排座位幫手
 
 支援桌面與手機瀏覽器的公開版婚禮排座工具。這個版本是 Local-first：賓客資料與活動排座主要保存在使用者自己的瀏覽器 IndexedDB，不需要登入，也不把公開版資料同步到 Firebase。
 

@@ -28,6 +28,9 @@
  * @param {string=} targetStepId
  * @returns {OnboardingIntent}
  */
+/** Set once the tour has been finished or closed. */
+export const ONBOARDING_STORAGE_KEY = 'wedding-seat-onboarding-done';
+
 export function createOnboardingIntent(runId, commandId, stepId, kind, targetStepId) {
   return {
     runId,

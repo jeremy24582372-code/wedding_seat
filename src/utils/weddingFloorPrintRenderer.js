@@ -157,7 +157,7 @@ function renderHeader(model, compact = false) {
     return `
       <header class="wfp-compact-header">
         <span class="wfp-compact-mark">${coupleName}</span>
-        <span>婚禮桌次位置圖</span>
+        <span>${meta.isWedding === false ? '' : '婚禮'}桌次位置圖</span>
         <span>第 ${compact} 頁</span>
       </header>`;
   }
@@ -166,7 +166,7 @@ function renderHeader(model, compact = false) {
     <header class="wfp-header">
       <p class="wfp-couple">${coupleName}</p>
       <div class="wfp-header-ornament" aria-hidden="true"><span></span><i>&#9829;</i><span></span></div>
-      <h1>婚 禮 桌 次 位 置 圖</h1>
+      <h1>${meta.isWedding === false ? '' : '婚 禮 '}桌 次 位 置 圖</h1>
       <p class="wfp-meta">${escHtml(metaText)}</p>
     </header>`;
 }
@@ -493,7 +493,7 @@ function renderStyles(model) {
     *, *::before, *::after { box-sizing: border-box; }
     html, body { margin: 0; min-height: 100%; }
     body {
-      ${buildWeddingFloorFontVariables()};
+      ${buildWeddingFloorFontVariables(model.meta.coupleDisplayName ?? formatCoupleNames())};
       background: oklch(94% 0.02 78);
       color: var(--wfp-brown-ink);
       font-family: var(--wfp-font-zh);
@@ -1034,7 +1034,7 @@ export function renderWeddingFloorPrintHTML(model) {
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
-  <title>${escHtml(coupleName)} 婚禮桌次位置圖 - ${escHtml(date)}</title>
+  <title>${escHtml(coupleName)} ${model.meta.isWedding === false ? '' : '婚禮'}桌次位置圖 - ${escHtml(date)}</title>
   ${renderStyles(model)}
 </head>
 <body>

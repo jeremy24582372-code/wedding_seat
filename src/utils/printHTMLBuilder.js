@@ -9,6 +9,8 @@ import {
   formatExportDate,
   guestDot,
 } from './exportShared.js';
+import { isWeddingEvent } from './venueReports.js';
+import { PRINT_HEADING_STYLES, renderPrintHeading } from './venuePrintHTMLBuilder.js';
 
 function buildGuestPrintRow(state, guest) {
   const contextLabel = buildGuestContextLabel(state, guest.id);
@@ -23,8 +25,9 @@ function buildGuestPrintRow(state, guest) {
     </li>`;
 }
 
-export function buildPrintHTML(state) {
+export function buildPrintHTML(state, event) {
   const date = formatExportDate();
+  const title = isWeddingEvent(event?.eventType) ? '婚禮賓客座位表' : '賓客座位表';
   const guests = state?.guests ?? [];
   const tables = state?.tables ?? [];
   const guestById = new Map(guests.map(guest => [guest.id, guest]));
@@ -76,7 +79,7 @@ export function buildPrintHTML(state) {
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
-  <title>婚禮賓客座位表 - ${date}</title>
+  <title>${escHtml([event?.name, title, date].filter(Boolean).join(' - '))}</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -93,24 +96,7 @@ export function buildPrintHTML(state) {
       -webkit-print-color-adjust: exact;
     }
 
-    .page-title {
-      font-size: 20pt;
-      font-weight: 700;
-      text-align: center;
-      letter-spacing: 6px;
-      margin-bottom: 3px;
-    }
-    .page-meta {
-      font-size: 8.5pt;
-      text-align: center;
-      color: #666;
-      margin-bottom: 14px;
-    }
-    .divider {
-      border: none;
-      border-top: 1.5px solid #c8b472;
-      margin-bottom: 14px;
-    }
+    ${PRINT_HEADING_STYLES}
 
     .tables-grid {
       display: grid;
@@ -142,6 +128,7 @@ export function buildPrintHTML(state) {
 
     .guest-row {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 5px;
       padding: 1.5px 9px;
@@ -161,7 +148,7 @@ export function buildPrintHTML(state) {
 
     .guest-name  { font-weight: 500; }
     .guest-cat   { font-size: 7.5pt; color: #888; margin-left: 1px; }
-    .guest-note  { font-size: 7.5pt; color: #aaa; font-style: italic; }
+    .guest-note  { font-size: 9pt; color: #111; font-weight: 700; overflow-wrap: anywhere; }
     .guest-extra { font-size: 7.3pt; color: #8a5c00; margin-left: auto; }
     .empty-label { font-size: 8pt; color: #bbb; }
 
@@ -206,9 +193,7 @@ export function buildPrintHTML(state) {
   </style>
 </head>
 <body>
-  <h1 class="page-title">婚禮賓客座位表</h1>
-  <p class="page-meta">列印日期：${date} ｜ 來源筆數：${(state?.partyRows ?? []).length} 筆 ｜ 實際人數：${guests.length} 位 ｜ 共 ${tables.length} 桌</p>
-  <hr class="divider">
+  ${renderPrintHeading(event, title, `列印日期：${date} ｜ 來源筆數：${(state?.partyRows ?? []).length} 筆 ｜ 實際人數：${guests.length} 位 ｜ 共 ${tables.length} 桌`)}
 
   <div class="tables-grid">
     ${tableCards}

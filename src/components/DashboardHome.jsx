@@ -7,6 +7,7 @@ import { buildBackupReminder } from '../utils/backupReminder';
 import { analyzeSeatingConflicts } from '../utils/seatingConflicts';
 import { formatCoupleNames } from '../utils/workspaceSettings';
 import './DashboardHome.css';
+import ConflictList from './ConflictList';
 
 const RESTORE_POINT_LABELS = {
   clear: '還原清除前的資料',
@@ -30,9 +31,12 @@ export default function DashboardHome({
   onCreateTemplateEvent,
   onGoToSeats,
   onExportPDF,
+  onExportReceptionList,
+  onExportCateringList,
   onExportFloorPDF,
   onExportFloorDesignPNG,
   onExportPortableSnapshot,
+  onLocate,
   onImportPortableSnapshot,
   onClearCurrentEvent,
   onClearAllLocalData,
@@ -219,6 +223,14 @@ export default function DashboardHome({
               <span>匯出座位表</span>
               <small>交付工作人員的賓客座位清單</small>
             </button>
+            <button className="dashboard-home__action" type="button" onClick={onExportReceptionList}>
+              <span>招待版名單</span>
+              <small>依姓名排序，快速查桌次</small>
+            </button>
+            <button className="dashboard-home__action" type="button" onClick={onExportCateringList}>
+              <span>餐廳版統計</span>
+              <small>各桌人數與特殊飲食</small>
+            </button>
             <button className="dashboard-home__action" type="button" onClick={onExportFloorDesignPNG}>
               <span>匯出設計圖</span>
               <small>產出可分享的婚禮桌次圖</small>
@@ -234,14 +246,7 @@ export default function DashboardHome({
             </span>
           </div>
           {dashboard.conflictReport.issues.length > 0 ? (
-            <ul className="dashboard-home__conflict-list">
-              {dashboard.conflictReport.issues.slice(0, 6).map(issue => (
-                <li className={`dashboard-home__conflict dashboard-home__conflict--${issue.severity}`} key={issue.id}>
-                  <strong>{issue.title}</strong>
-                  <span>{issue.detail}</span>
-                </li>
-              ))}
-            </ul>
+            <ConflictList issues={dashboard.conflictReport.issues} state={state} onLocate={onLocate} />
           ) : (
             <p className="dashboard-home__conflict-empty">目前沒有偵測到座位衝突。</p>
           )}

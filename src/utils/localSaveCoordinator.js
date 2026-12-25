@@ -23,9 +23,20 @@ import { isSaveConflict, SaveConflictError } from './indexedDbPersistence.js';
 import { normalizeSeatingState } from './seatingIntegrity.js';
 import { AUTOSAVE_DEBOUNCE_MS, buildInitialState } from './seatingStateCore.js';
 import { requestPersistentStorage } from './storagePersistence.js';
+import {
+  isNeutralEventBundle,
+  migrateEventSettings,
+  readEventBundle,
+  removeAllEventData,
+  removeEventData,
+  replaceEventBundle,
+  writeEventBundle,
+} from './eventSettings.js';
 
 export const SAVE_CHANNEL_NAME = 'wedding-seating-local-save';
 export const RECOVERY_KEY_PREFIX = 'wedding-seating-recovery:v1:';
+/** Restore points made before these also keep the activity's settings. */
+const SETTINGS_REPLACING_REASONS = new Set(['overwrite-import']);
 
 export function createLocalSaveCoordinator({
   adapter,
@@ -303,7 +314,17 @@ export function createLocalSaveCoordinator({
         const opened = adapter.loadCurrentEvent
           ? await adapter.loadCurrentEvent()
           : { appState: await adapter.loadState(), events: [], event: null };
-        show(await recoverUnsaved(await adoptLegacyBackupTime(opened)));
+        const recovered = await recoverUnsaved(await adoptLegacyBackupTime(opened));
+        // Before the first render, so every activity has its own settings when shown.
+        await migrateEventSettings({
+          events: recovered.result.events,
+          hasContent: async event => {
+            const appState = await adapter.loadEventState?.(event.id);
+            return Boolean(appState?.guests?.length || appState?.venueElements?.length);
+          },
+          storage,
+        });
+        show(recovered);
         return { success: true };
       } catch (error) {
         failLoad(error);
@@ -510,6 +531,20 @@ export function createLocalSaveCoordinator({
     };
   }
 
+  /**
+   * Stores a new activity's settings before the activity exists, so it is never shown
+   * without them, and drops them again if creating it fails.
+   */
+  async function withEventData(eventId, bundle, create) {
+    writeEventBundle(eventId, bundle, storage);
+    try {
+      return await create();
+    } catch (error) {
+      removeEventData(eventId, storage);
+      throw error;
+    }
+  }
+
   function requireAdapter(method, label) {
     if (!adapter[method]) throw new Error(`目前的持久化 adapter 不支援${label}`);
   }
@@ -635,11 +670,21 @@ export function createLocalSaveCoordinator({
         try {
           requireAdapter('saveRestorePoint', '建立還原點');
           if (!canWrite()) return { success: false, reason: 'blocked' };
+          const eventBundle = SETTINGS_REPLACING_REASONS.has(reason)
+            ? readEventBundle(eventId, storage)
+            : undefined;
+          let point = { appState: snapshot.state, reason, eventBundle };
           if (!hasMeaningfulActivityData(snapshot.state, snapshot.currentEvent)) {
-            return { success: true, skipped: true };
+            if (!eventBundle || isNeutralEventBundle(eventBundle)) return { success: true, skipped: true };
+            // Only settings would be lost. An earlier point that holds data stays,
+            // and takes them over.
+            const earlier = await adapter.loadRestorePoint?.(eventId);
+            if (earlier?.appState && hasMeaningfulActivityData(earlier.appState, snapshot.currentEvent)) {
+              point = { ...earlier, eventBundle };
+            }
           }
           await requireStoredScreen();
-          const { events } = await adapter.saveRestorePoint(eventId, { appState: snapshot.state, reason });
+          const { events } = await adapter.saveRestorePoint(eventId, point);
           showBackupMeta(events);
           announce('meta', eventId);
           return { success: true };
@@ -659,12 +704,76 @@ export function createLocalSaveCoordinator({
       });
     },
 
+    /**
+     * Stores what is on screen and checks that no other tab has changed the activity.
+     * A version conflict found here shows like any other (`getEditBlockReason`).
+     */
+    verifyStored() {
+      return enqueue(async () => {
+        try {
+          await requireStoredScreen();
+          return { success: true };
+        } catch (error) {
+          return { success: false, error };
+        }
+      });
+    },
+    /**
+     * Replaces the open activity's data, and with `eventBundle` its settings too, as one
+     * step: both are stored or neither is, and the screen only changes once they are.
+     * Throws when nothing was replaced.
+     */
+    replaceContent({ appState, eventBundle } = {}) {
+      return enqueue(async () => {
+        await requireStoredScreen();
+        const eventId = openEventId();
+        const next = { ...normalizeSeatingState(appState), lastSaved: new Date().toISOString() };
+        const changed = !sameSeatingContent(snapshot.state, next);
+        editSeq += 1;
+        const undoSettings = eventBundle ? replaceEventBundle(eventId, eventBundle, storage) : null;
+        let result;
+        try {
+          result = await adapter.saveState(next, {
+            eventId,
+            writer: currentWriter(),
+            backup: { edits: changed ? [[tabId, editSeq]] : [] },
+          });
+        } catch (error) {
+          if (isSaveConflict(error)) enterConflict(error.reason);
+          try {
+            undoSettings?.();
+          } catch {
+            const partial = new Error('排座資料沒有寫入，但這個活動的設定可能已經改變，請檢查活動的名稱與匯出設定。', { cause: error });
+            partial.partialWrite = true;
+            throw partial;
+          }
+          throw error;
+        }
+        // Anything typed during the write belonged to the replaced content.
+        cancelTimer();
+        pending = null;
+        announce('saved', eventId);
+        publish({
+          state: next,
+          ...(result?.event ? { currentEvent: result.event } : {}),
+          ...(Array.isArray(result?.events) ? { events: result.events } : {}),
+          saveFailure: null,
+          storageStatus: 'saved',
+        });
+        return { success: true };
+      });
+    },
+
+    /** `input.workspaceBundle` sets the new activity's settings; defaults are neutral. */
     createEvent(input = {}) {
       requireAdapter('createEvent', '建立活動');
-      return runOperation('create-event', () => adapter.createEvent({
-        ...input,
-        appState: input.appState ?? buildInitialState(input),
-      }));
+      const { workspaceBundle, ...eventInput } = input;
+      const id = eventInput.id ?? createEventId();
+      return runOperation('create-event', () => withEventData(id, workspaceBundle, () => adapter.createEvent({
+        ...eventInput,
+        id,
+        appState: eventInput.appState ?? buildInitialState(eventInput),
+      })));
     },
     updateEvent(eventId = openEventId(), input = {}) {
       requireAdapter('updateEvent', '編輯活動');
@@ -686,7 +795,12 @@ export function createLocalSaveCoordinator({
     duplicateEvent(sourceEventId = openEventId(), input = {}) {
       requireAdapter('duplicateEvent', '複製活動');
       if (!sourceEventId) throw new Error('缺少要複製的活動 ID');
-      return runOperation('duplicate-event', () => adapter.duplicateEvent(sourceEventId, input));
+      const id = createEventId();
+      return runOperation('duplicate-event', () => withEventData(
+        id,
+        readEventBundle(sourceEventId, storage),
+        () => adapter.duplicateEvent(sourceEventId, { ...input, id }),
+      ));
     },
     deleteEvent(eventId) {
       requireAdapter('deleteEvent', '刪除活動');
@@ -694,7 +808,10 @@ export function createLocalSaveCoordinator({
       return runOperation('delete-event', () => adapter.deleteEvent(eventId, { writer: currentWriter() }), {
         discardsOpenActivity: () => eventId === openEventId(),
         // Records hold guest names, so they go with the activity.
-        cleanUp: () => recovery.removeActivity(eventId),
+        cleanUp: () => {
+          recovery.removeActivity(eventId);
+          removeEventData(eventId, storage);
+        },
         change: { type: 'deleted', eventId },
       });
     },
@@ -706,6 +823,7 @@ export function createLocalSaveCoordinator({
         cleanUp: () => {
           recovery.removeAll();
           removeLegacyBackupKeys();
+          removeAllEventData(storage);
         },
         change: { type: 'cleared' },
       });
@@ -743,22 +861,30 @@ export function createLocalSaveCoordinator({
         }
       });
     },
-    /** Conflict choice 2: keep what is on screen as a separate activity. */
-    saveAsNewActivity() {
+    /**
+     * Conflict choice 2: keep what is on screen as a separate activity. Pass the settings
+     * on screen: another tab may have deleted the stored ones.
+     */
+    saveAsNewActivity({ workspaceSettings } = {}) {
       return enqueue(async () => {
         if (!snapshot.conflict) return { success: false, reason: 'no-conflict' };
         const source = snapshot.currentEvent;
         const appState = snapshot.state;
         const kept = pending;
         try {
-          const result = await adapter.createEvent({
+          const id = createEventId();
+          const bundle = readEventBundle(source?.id, storage);
+          const result = await withEventData(id, {
+            ...bundle,
+            workspaceSettings: workspaceSettings ?? bundle.workspaceSettings,
+          }, () => adapter.createEvent({
             ...withoutBackupMeta(source ?? {}),
-            id: undefined,
+            id,
             name: `${source?.name ?? '未命名活動'}（另存）`,
             createdAt: undefined,
             lastExportedAt: null,
             appState,
-          });
+          }));
           forgetRecords(kept, source?.id, Infinity);
           // Edits made during the write are newer than what was just stored.
           pending = snapshot.state === appState
@@ -787,6 +913,10 @@ export function createLocalSaveCoordinator({
       });
     },
   };
+}
+
+function createEventId() {
+  return globalThis.crypto?.randomUUID?.() ?? `event-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 /** Recovery records written before edits were counted hold one unsaved edit. */

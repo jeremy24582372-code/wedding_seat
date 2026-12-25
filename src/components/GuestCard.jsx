@@ -36,6 +36,7 @@ export default function GuestCard({
     id: guest.id,
     data: { guestId: guest.id, tableId: guest.tableId },
     disabled: dragDisabled,
+    attributes: { roleDescription: '可拖曳賓客' },
   });
 
   const setSurfaceDraggableNodeRef = useCallback((node) => {

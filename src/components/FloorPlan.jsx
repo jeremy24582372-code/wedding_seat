@@ -37,6 +37,7 @@ import {
 import {
   canUseMobileSeatEditing,
   resolveTouchEditIntent,
+  MOBILE_FLOOR_PLAN_EDIT_ZOOM,
 } from '../utils/floorPlanTouch';
 import { getRotatedBox } from '../utils/floorPlanFit';
 
@@ -46,6 +47,28 @@ const TABLE_BOUNDS_WIDTH = 280;
 const OVERVIEW_ZOOM = 0.3;
 // Only used before a table card has been measured.
 const TABLE_CARD_FALLBACK = { width: TABLE_BOUNDS_WIDTH, height: 380 };
+function centreOnTarget(viewport, { tableId, guestId }) {
+  if (!viewport) return;
+  const table = `[data-table-id="${CSS.escape(tableId)}"]`;
+  const tableNode = viewport.querySelector(`.floor-plan__table-wrapper${table}`);
+  const seat = guestId
+    ? [...viewport.querySelectorAll(`.table-zone__seat${table}`)]
+      .find(node => node.classList.contains('table-zone__seat--found'))
+    : null;
+  const target = seat ?? tableNode?.querySelector('.table-zone__diagram');
+  if (!target) return;
+
+  const view = viewport.getBoundingClientRect();
+  const box = target.getBoundingClientRect();
+  viewport.scrollTo({
+    left: viewport.scrollLeft + box.left + box.width / 2 - (view.left + view.width / 2),
+    top: viewport.scrollTop + box.top + box.height / 2 - (view.top + view.height / 2),
+  });
+  // On wide screens the canvas is taller than the window and the page scrolls instead.
+  target.scrollIntoView({ block: 'center', inline: 'nearest' });
+  if (seat?.tabIndex === 0) seat.focus({ preventScroll: true });
+}
+
 function isAdditiveSelectionEvent(event) {
   return event.shiftKey || event.ctrlKey || event.metaKey;
 }
@@ -104,6 +127,8 @@ export default function FloorPlan({
   isDraggingGuest = false,
   mobileWorkspace = false,
   onSelectionChange = () => {},
+  locateRequest = null,
+  onOpenSeatMenu,
 }) {
   // ── Dynamic canvas dimensions from settings ────────────────
   const canvasWidth = floorPlanSettings.canvasWidth ?? DEFAULT_CANVAS_WIDTH;
@@ -158,6 +183,7 @@ export default function FloorPlan({
     resetView,
     fitToView,
     fitInset,
+    zoomTo,
     touchGestureHandlers,
   } = useFloorPlanViewport({
     zoom: floorPlanSettings.zoom,
@@ -168,6 +194,22 @@ export default function FloorPlan({
     onTouchGestureStart: handleTouchGestureStart,
   });
   const mobileSeatEditingEnabled = !mobileWorkspace || canUseMobileSeatEditing(zoom);
+
+  // Search results and conflict links: zoom in far enough to read the seat, then centre it.
+  const handledLocateRef = useRef(null);
+  useEffect(() => {
+    if (!locateRequest?.tableId || handledLocateRef.current === locateRequest.nonce) return;
+    if (zoom < MOBILE_FLOOR_PLAN_EDIT_ZOOM) {
+      zoomTo(MOBILE_FLOOR_PLAN_EDIT_ZOOM);
+      return;
+    }
+    handledLocateRef.current = locateRequest.nonce;
+    requestAnimationFrame(() => centreOnTarget(viewportRef.current, locateRequest));
+  }, [locateRequest, viewportRef, zoom, zoomTo]);
+
+  const locatedTable = tables.find(table => table.id === locateRequest?.tableId) ?? null;
+  const locatedSeat = locatedTable?.guestIds?.indexOf(locateRequest?.guestId) ?? -1;
+  const locatedGuest = locatedSeat >= 0 ? guests.find(guest => guest.id === locateRequest.guestId) : null;
 
   const {
     selectedTableIds,
@@ -1071,6 +1113,13 @@ export default function FloorPlan({
 
   return (
     <div className="floor-plan" id="floor-plan">
+      {locatedTable ? (
+        <p className="floor-plan__locate-status" role="status">
+          {locatedGuest
+            ? `已定位：${locatedGuest.name}，${locatedTable.label} 第 ${locatedSeat + 1} 座`
+            : `已定位：${locatedTable.label}`}
+        </p>
+      ) : null}
       {/* ── Controls overlay ─────────────────────────── */}
       <div
         className={`floor-plan__controls floor-plan__control-panel${mobileControlsOpen ? ' floor-plan__control-panel--expanded' : ''}`}
@@ -1904,6 +1953,9 @@ export default function FloorPlan({
                   tableLockVersion={tableLockVersion}
                   isDraggingGuest={isDraggingGuest}
                   seatInteractionDisabled={!mobileSeatEditingEnabled}
+                  onOpenSeatMenu={onOpenSeatMenu}
+                  found={table.id === locateRequest?.tableId}
+                  foundGuestId={table.id === locateRequest?.tableId ? locateRequest.guestId : null}
                 />
 
                 {isRotating && (

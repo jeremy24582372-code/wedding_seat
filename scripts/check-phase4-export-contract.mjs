@@ -471,11 +471,11 @@ function checkFloorPrintHtmlContract() {
   const seatDotCount = countMatches(html, /class="wfp-seat-dot\b/g);
   assert.equal(html, directWeddingHtml, 'Official floor export must use the wedding print renderer');
 
-  assert.match(html, /Jeremy &amp; Yuri/, 'Print document title must retain the formatted couple name');
+  assert.match(html, /新郎 &amp; 新娘/, 'Print document title must retain the formatted couple name');
   assert.match(html, /class="wfp-design-background-image"/);
   assert.match(html, /data-background-image="OUTPUT\.png"[\s\S]*?href="\/floor-design-background\/OUTPUT\.png"/);
-  assert.match(html, /class="wfp-design-couple-name wfp-design-couple-name--groom"[\s\S]*?>Jeremy<\/text>/);
-  assert.match(html, /class="wfp-design-couple-name wfp-design-couple-name--bride"[\s\S]*?>Yuri<\/text>/);
+  assert.match(html, /wfp-design-couple-name--groom"[^>]*><tspan[^>]*> 新郎<\/tspan><\/text>/);
+  assert.match(html, /wfp-design-couple-name--bride"[^>]*><tspan[^>]*> 新娘<\/tspan><\/text>/);
   assert.doesNotMatch(html, /婚 禮 桌 次 位 置 圖/, 'Background artwork replaces the legacy text title');
   assert.doesNotMatch(html, /WEDDING SEATING CHART/, 'Removed English subtitle must not return');
   assert.doesNotMatch(html, /實際人數：10 位|共 4 桌/, 'Reference background replaces the legacy dynamic header metadata');
@@ -564,7 +564,7 @@ function checkFloorPrintHtmlContract() {
 
   const emptyHtml = buildFloorPrintHTML(emptyState);
   assert.doesNotMatch(emptyHtml, /實際人數：0 位/, 'Empty floor exports must use the same reference-background header');
-  assert.match(emptyHtml, /Jeremy &amp; Yuri/);
+  assert.match(emptyHtml, /新郎 &amp; 新娘/);
 }
 
 function checkFloorDesignExportContract() {

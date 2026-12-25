@@ -540,6 +540,11 @@
   line-height: 1.4;
 }
 
+.floor-export-modal__feedback--notice {
+  border-color: color-mix(in oklch, var(--color-warning), white 40%);
+  background: color-mix(in oklch, var(--color-warning), white 90%);
+}
+
 .floor-export-modal__feedback--error {
   border-color: color-mix(in oklch, var(--color-danger), white 58%);
   background: color-mix(in oklch, var(--color-danger), white 92%);

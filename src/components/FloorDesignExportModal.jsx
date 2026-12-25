@@ -27,10 +27,13 @@ import {
   toStoredOverridePoint,
 } from '../utils/floorDesignLayoutModel';
 import { buildWeddingFloorPrintHTML } from '../utils/floorPrintHTMLBuilder';
+import { isWeddingEvent } from '../utils/venueReports';
 import { openPrintDocument } from '../utils/printWindow';
 import {
   DEFAULT_FLOOR_DESIGN_EXPORT_SETTINGS,
   normalizeFloorDesignExportSettings,
+  formatCoupleNames,
+  usesDefaultCoupleNames,
 } from '../utils/workspaceSettings';
 import {
   resolveFloorExportActionState,
@@ -40,7 +43,6 @@ import {
   getFloorDesignPreviewFitSize,
   resolveFloorDesignPreviewDragCommit,
 } from '../utils/floorDesignPreviewGestures';
-import './FloorDesignExportModal.css';
 import { useDialogFocusScope } from '../hooks/useDialogFocusScope';
 import { useFloorDesignPreviewGestures } from '../hooks/useFloorDesignPreviewGestures';
 import { claimOnboardingIntent, createOnboardingResult } from '../utils/onboardingCoordinator';
@@ -77,6 +79,9 @@ const FloorDesignExportModal = forwardRef(function FloorDesignExportModal({
   coupleNames,
   canvasWidth,
   canvasHeight,
+  eventType,
+  event = null,
+  overrideStorage = null,
   mobileWorkspace = false,
   onSettingsChange = () => { },
   onClose,
@@ -210,6 +215,8 @@ const FloorDesignExportModal = forwardRef(function FloorDesignExportModal({
     date,
     floorDesign: buildFloorDesignOptions(settings, overrides),
     coupleNames,
+    eventType,
+    event,
   });
 
   const goToMobileStep = (nextStep, { allowPendingPreview = false } = {}) => {
@@ -226,7 +233,7 @@ const FloorDesignExportModal = forwardRef(function FloorDesignExportModal({
     setPreview(current => {
       if (!current) return current;
 
-      persistFloorDesignLabelOverrides(current.storageKeys.label, normalized);
+      persistFloorDesignLabelOverrides(current.storageKeys.label, normalized, overrideStorage);
       return {
         ...current,
         artifact: buildArtifact(current.date, current.settings, { label: normalized, venue: venueOverrides, table: tableOverrides }),
@@ -240,7 +247,7 @@ const FloorDesignExportModal = forwardRef(function FloorDesignExportModal({
     setPreview(current => {
       if (!current) return current;
 
-      persistFloorDesignVenueOverrides(current.storageKeys.venue, normalized);
+      persistFloorDesignVenueOverrides(current.storageKeys.venue, normalized, overrideStorage);
       return {
         ...current,
         artifact: buildArtifact(current.date, current.settings, { label: labelOverrides, venue: normalized, table: tableOverrides }),
@@ -254,7 +261,7 @@ const FloorDesignExportModal = forwardRef(function FloorDesignExportModal({
     setPreview(current => {
       if (!current) return current;
 
-      persistFloorDesignTableOverrides(current.storageKeys.table, normalized);
+      persistFloorDesignTableOverrides(current.storageKeys.table, normalized, overrideStorage);
       return {
         ...current,
         artifact: buildArtifact(current.date, current.settings, { label: labelOverrides, venue: venueOverrides, table: normalized }),
@@ -397,9 +404,9 @@ const FloorDesignExportModal = forwardRef(function FloorDesignExportModal({
         table: buildFloorDesignTableOverrideStorageKey(layoutSignature),
       };
       
-      const storedLabelOverrides = readFloorDesignLabelOverrides(storageKeys.label);
-      const storedVenueOverrides = readFloorDesignVenueOverrides(storageKeys.venue);
-      const storedTableOverrides = readFloorDesignTableOverrides(storageKeys.table);
+      const storedLabelOverrides = readFloorDesignLabelOverrides(storageKeys.label, overrideStorage);
+      const storedVenueOverrides = readFloorDesignVenueOverrides(storageKeys.venue, overrideStorage);
+      const storedTableOverrides = readFloorDesignTableOverrides(storageKeys.table, overrideStorage);
       
       const hasStoredOverrides = Object.keys(storedLabelOverrides).length > 0 || Object.keys(storedVenueOverrides).length > 0 || Object.keys(storedTableOverrides).length > 0;
       const artifact = hasStoredOverrides
@@ -449,6 +456,8 @@ const FloorDesignExportModal = forwardRef(function FloorDesignExportModal({
     date: preview.date,
     floorDesignLayoutModel: preview.artifact.layoutModel,
     coupleNames,
+    eventType,
+    event,
     floorDesign: {
       layoutMode: preview.settings.layoutMode,
       minHorizontalTableGapMm: preview.settings.horizontal,
@@ -1280,6 +1289,11 @@ const FloorDesignExportModal = forwardRef(function FloorDesignExportModal({
         </div>
 
         <footer className="floor-export-modal__footer">
+          {isWeddingEvent(eventType) && usesDefaultCoupleNames(coupleNames) && !(compactFlow && mobileStep === 'settings') && (
+            <p className="floor-export-modal__feedback floor-export-modal__feedback--notice" role="note">
+              新人名稱仍是預設的「{formatCoupleNames(coupleNames)}」，輸出內容會照此顯示。可到總覽的「新人設定」修改，或直接繼續匯出。
+            </p>
+          )}
           {(isExporting || exportError || exportFeedback) && (
             <p
               className={`floor-export-modal__feedback${exportError ? ' floor-export-modal__feedback--error' : ''}`}

@@ -37,10 +37,28 @@ export function buildWeddingFloorFontFaces() {
     }`;
 }
 
-export function buildWeddingFloorFontVariables() {
+/** Every character the embedded subset of Great Vibes holds. */
+export const WEDDING_FLOOR_SCRIPT_SUBSET = ' &JYeimruy';
+
+const CJK_PATTERN = /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]|[\u{20000}-\u{3ffff}]/u;
+
+/**
+ * One font for the whole couple name. A name outside the embedded subset must not use
+ * it, or the browser would mix two typefaces letter by letter.
+ */
+export function resolveCoupleScriptFont(coupleDisplayName) {
+  const text = String(coupleDisplayName ?? '');
+  if ([...text].every(character => WEDDING_FLOOR_SCRIPT_SUBSET.includes(character))) {
+    return WEDDING_FLOOR_ENGLISH_SCRIPT_FONT;
+  }
+  if (CJK_PATTERN.test(text)) return WEDDING_FLOOR_CHINESE_FONT;
+  return WEDDING_FLOOR_ENGLISH_SCRIPT_FONT.replace("'Great Vibes', ", '');
+}
+
+export function buildWeddingFloorFontVariables(coupleDisplayName) {
   return [
     `--wfp-font-zh: ${WEDDING_FLOOR_CHINESE_FONT}`,
-    `--wfp-font-en-script: ${WEDDING_FLOOR_ENGLISH_SCRIPT_FONT}`,
+    `--wfp-font-en-script: ${resolveCoupleScriptFont(coupleDisplayName)}`,
     `--wfp-font-en-text: ${WEDDING_FLOOR_ENGLISH_TEXT_FONT}`,
   ].join(';');
 }

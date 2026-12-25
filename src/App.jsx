@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -12,16 +12,24 @@ import DashboardHome from './components/DashboardHome';
 import GuestDashboard from './components/GuestDashboard';
 import GroupManager from './components/GroupManager';
 import Toolbar from './components/Toolbar';
+import { useMediaQuery } from './hooks/useMediaQuery';
 import UnassignedPool from './components/UnassignedPool';
 import FloorPlan from './components/FloorPlan';
 import DragGuestToken from './components/DragGuestToken';
 import AddGuestModal from './components/AddGuestModal';
 import AutoSeatRulesModal from './components/AutoSeatRulesModal';
-import FloorDesignExportModal from './components/FloorDesignExportModal';
+import LazyStatus from './components/LazyStatus';
+import { floorExportModule, onboardingModule, useLazyModule, xlsxModule } from './utils/lazyModule';
+// The styles stay in the first stylesheet so that their cascade order does not change.
+import './components/FloorDesignExportModal.css';
 import ImportGuestsModal from './components/ImportGuestsModal';
+import SeatMenu from './components/SeatMenu';
+import SeatMoveDialog from './components/SeatMoveDialog';
+import { createDndAnnouncements, dndScreenReaderInstructions } from './utils/dndAnnouncements';
+import { findGuestSeat } from './utils/dndDrop';
 import ToastContainer from './components/Toast';
 import ConfirmDialog from './components/ConfirmDialog';
-import OnboardingOverlay, { ONBOARDING_STORAGE_KEY } from './components/OnboardingOverlay';
+import './components/OnboardingOverlay.css';
 import CanvasSettingsModal from './components/CanvasSettingsModal';
 import MobileWorkspace, { MobileSheetHeader } from './components/MobileWorkspace';
 import ExportOptionsDialog from './components/ExportOptionsDialog';
@@ -48,10 +56,10 @@ import {
   normalizePortableSnapshot,
   parsePortableSnapshot,
 } from './utils/portableSnapshot';
-import { replaceAllFloorDesignLabelOverrides } from './utils/floorDesignLabelOverrides';
-import { replaceAllFloorDesignVenueOverrides } from './utils/floorDesignVenueOverrides';
-import { replaceAllFloorDesignTableOverrides } from './utils/floorDesignTableOverrides';
 import { guestCollisionDetection } from './utils/guestCollisionDetection';
+import { createEventStorage } from './utils/eventSettings';
+import { isWeddingEvent } from './utils/venueReports';
+import { DEFAULT_WORKSPACE_SETTINGS } from './utils/workspaceSettings';
 import { decryptPortableSnapshot, isEncryptedPortableSnapshotFileName } from './utils/encryptedPortableSnapshot';
 import {
   buildBuiltInExampleEventInput,
@@ -63,6 +71,7 @@ import {
   claimOnboardingIntent,
   createOnboardingIntent,
   createOnboardingResult,
+  ONBOARDING_STORAGE_KEY,
 } from './utils/onboardingCoordinator';
 
 export default function App() {
@@ -123,17 +132,20 @@ export default function App() {
     getBackupBaseline,
     createRestorePoint,
     readRestorePoint,
+    verifyStored,
+    replaceContent,
   } = useSeatingState();
 
   // ── Undo / Redo ───────────────────────────────────────────────
   const { capture, clearHistory, undo, redo, canUndo, canRedo, importSummary, recordImportSummary } = useUndoRedo();
   const {
     workspaceSettings,
-    replaceWorkspaceSettings,
+    reloadWorkspaceSettings,
     updateFloorPlanSettings,
     updateFloorDesignExportSettings,
     updateCoupleNames,
-  } = useWorkspaceSettings();
+  } = useWorkspaceSettings(currentEvent, { readOnly: Boolean(conflict) });
+  const eventStorage = useMemo(() => createEventStorage(currentEvent?.id), [currentEvent?.id]);
 
   // Capture state snapshot after each mutation (debounced via state change)
   useEffect(() => {
@@ -159,7 +171,7 @@ export default function App() {
   ]);
 
   const { fetchGuests, loading: importLoading } = useGoogleSheets();
-  const { toasts, toast, removeDismissed } = useToast();
+  const { toasts, toast, removeDismissed, hold: holdToast, release: releaseToast } = useToast();
   const eventManagerRef = useRef(null);
   const toolbarRef = useRef(null);
   const floorExportRef = useRef(null);
@@ -270,6 +282,8 @@ export default function App() {
     exportPortableSnapshot,
     exportCSV,
     exportPDF,
+    exportReceptionList,
+    exportCateringList,
   } = useExport(state, {
     requestConfirm,
     toast,
@@ -303,21 +317,80 @@ export default function App() {
     setMobileExportDialogOpen(true);
   }, []);
   const isMobileWorkspace = useMobileWorkspaceMode({ onExitMobile: closeMobileWorkspace });
+  const isCompactToolbar = useMediaQuery('(760px < width <= 1180px)');
+  const preloadExportTools = useCallback(() => {
+    xlsxModule.preload();
+    floorExportModule.preload();
+  }, []);
   const [floorExportMode, setFloorExportMode] = useState(null);
+  const floorExport = useLazyModule(floorExportModule, Boolean(floorExportMode));
+  const onboarding = useLazyModule(onboardingModule, onboardingActive);
+  const FloorDesignExportModal = floorExport.module?.default;
+  const OnboardingOverlay = onboarding.module?.default;
+  // The tour goes on to the floor export; the phone's export chooser offers it too.
+  useEffect(() => {
+    if (onboardingActive) floorExportModule.preload();
+  }, [onboardingActive]);
+  useEffect(() => {
+    if (mobileExportDialogOpen) preloadExportTools();
+  }, [mobileExportDialogOpen, preloadExportTools]);
   const [showCanvasSettings, setShowCanvasSettings] = useState(false);
   const [tableLockVersion, setTableLockVersion] = useState(0);
   const [poolCollapsed, setPoolCollapsed] = useState(false);
   const previousTablesLockedRef = useRef(workspaceSettings.floorPlan.tablesLocked);
   const tablesLocked = workspaceSettings.floorPlan.tablesLocked;
 
+  // Search results and conflict links point at a seat, a table or an unassigned guest.
+  const [locateRequest, setLocateRequest] = useState(null);
+  const locateNonceRef = useRef(0);
+  const handleLocate = useCallback(({ guestId = null, tableId = null }) => {
+    const seatedAt = guestId ? state.tables.find(table => table.guestIds.includes(guestId)) : null;
+    closeMobileWorkspace();
+    setActiveTab('seating');
+    if (guestId && !seatedAt) {
+      setPoolCollapsed(false);
+      setMobilePanel('guests');
+    }
+    locateNonceRef.current += 1;
+    setLocateRequest({ guestId, tableId: seatedAt?.id ?? tableId, nonce: locateNonceRef.current });
+  }, [closeMobileWorkspace, state.tables]);
+
+  useEffect(() => {
+    if (!locateRequest) return undefined;
+    const timer = setTimeout(() => setLocateRequest(null), 5000);
+    return () => clearTimeout(timer);
+  }, [locateRequest]);
+
+  // Keyboard menu and move dialog for one seated guest.
+  const [seatMenu, setSeatMenu] = useState(null);
+  const [movingGuestId, setMovingGuestId] = useState(null);
+  const openSeatMenu = useCallback((guestId, seatElement) => {
+    setSeatMenu({ guestId, seatElement, anchor: seatElement.getBoundingClientRect() });
+  }, []);
+  const closeSeatMenu = useCallback(({ restoreFocus = true } = {}) => {
+    if (restoreFocus && seatMenu?.seatElement?.isConnected) seatMenu.seatElement.focus({ preventScroll: true });
+    setSeatMenu(null);
+  }, [seatMenu]);
+
   const handlePlannerTabChange = useCallback((nextTab) => {
+    setSeatMenu(null);
+    setMovingGuestId(null);
+    setLocateRequest(null);
     closeMobileWorkspace();
     setActiveTab(nextTab);
   }, [closeMobileWorkspace]);
 
   const handleCreateEvent = useCallback(async (eventInput) => {
     try {
-      const result = await createEvent(eventInput);
+      // The tour asks for the names before this activity exists, so they come along.
+      const result = await createEvent(onboardingActiveRef.current
+        ? {
+          ...eventInput,
+          workspaceBundle: {
+            workspaceSettings: { ...DEFAULT_WORKSPACE_SETTINGS, coupleNames: workspaceSettings.coupleNames },
+          },
+        }
+        : eventInput);
       clearHistory();
       setActiveTab('overview');
       toast.success(`已建立活動「${result.event?.name ?? eventInput.name ?? '新活動'}」`);
@@ -326,7 +399,7 @@ export default function App() {
       toast.error(`建立活動失敗：${error.message ?? '未知錯誤'}`);
       throw error;
     }
-  }, [clearHistory, createEvent, toast]);
+  }, [clearHistory, createEvent, toast, workspaceSettings.coupleNames]);
 
   const handleCreateTemplateEvent = useCallback(async (templateId) => {
     const templateInput = buildTemplateEventInput(templateId);
@@ -349,12 +422,15 @@ export default function App() {
             coupleNames: { ...workspaceSettings.coupleNames },
           }
         : exampleWorkspaceSettings;
-      const result = await createEvent(eventInput);
+      const result = await createEvent({
+        ...eventInput,
+        workspaceBundle: { workspaceSettings: nextWorkspaceSettings },
+      });
 
-      replaceWorkspaceSettings(nextWorkspaceSettings);
       installBuiltInExampleLocalStorage({
         appState: eventInput.appState,
         workspaceSettings: nextWorkspaceSettings,
+        overrideStorage: createEventStorage(result.event.id),
       });
       clearHistory();
       setActiveTab('seating');
@@ -365,7 +441,7 @@ export default function App() {
       toast.error(error.message ?? '建立匯入範例失敗');
       return null;
     }
-  }, [clearHistory, createEvent, replaceWorkspaceSettings, requestConfirm, toast, workspaceSettings.coupleNames]);
+  }, [clearHistory, createEvent, requestConfirm, toast, workspaceSettings.coupleNames]);
 
   const handleUpdateEvent = useCallback(async (eventId, eventInput) => {
     try {
@@ -432,12 +508,19 @@ export default function App() {
         toast.error(blockedReason);
         return;
       }
-      restoreState(record.appState);
-      toast.success('已還原資料；如需回到還原前，可在座位圖按撤銷');
+      await replaceContent({ appState: record.appState, eventBundle: record.eventBundle });
+      if (record.eventBundle) {
+        reloadWorkspaceSettings();
+        // Undo covers seating only, so it would bring back half of what was here.
+        clearHistory();
+        toast.success('已還原資料與這個活動的設定');
+      } else {
+        toast.success('已還原資料；如需回到還原前，可在座位圖按撤銷');
+      }
     } catch (error) {
-      toast.error(`還原失敗：${error.message ?? '未知錯誤'}`);
+      toast.error(describeReplaceFailure('還原', error));
     }
-  }, [currentEvent, getEditBlockReason, readRestorePoint, requestConfirm, restoreState, toast]);
+  }, [clearHistory, currentEvent, getEditBlockReason, readRestorePoint, reloadWorkspaceSettings, replaceContent, requestConfirm, toast]);
 
   const handleClearCurrentEvent = useCallback(async () => {
     const confirmed = await requestConfirm(buildClearCurrentEventConfirmConfig(currentEvent, state));
@@ -526,18 +609,23 @@ export default function App() {
   }, [addGuest, toast]);
   const handleOpenEdit = (guest) => setEditingGuest(guest);
   const handleCloseEdit = () => setEditingGuest(null);
-  // A large import gets a restore point first, unless it would change nothing.
-  const beforeGuestImport = useCallback((guests, options) => {
-    if ((options.sourceRowCount ?? guests.length) < LARGE_IMPORT_ROWS) return undefined;
+  // An import only goes ahead while it can be saved. A large one also gets a restore
+  // point first, unless it would change nothing.
+  const beforeGuestImport = useCallback(async (guests, options) => {
+    await verifyStored();
+    const blockedReason = getEditBlockReason();
+    if (blockedReason) {
+      toast.error(`這次匯入沒有執行。${blockedReason}，再重新匯入。`);
+      return false;
+    }
+    if ((options.sourceRowCount ?? guests.length) < LARGE_IMPORT_ROWS) return true;
     const { nextState } = applyGuestImport(state, guests, { sourceType: options.sourceType ?? 'google-sheets' });
-    if (sameSeatingContent(state, nextState)) return undefined;
-    return keepRestorePoint('large-import').then(({ proceed, kept }) => {
-      if (kept) toast.info('已保留匯入前的資料，可在總覽的「資料安全」還原');
-      return proceed;
-    });
-  }, [keepRestorePoint, state, toast]);
-  const { handleImport, handleImportRows } = useGuestImportFlow({
-    fetchGuests,
+    if (sameSeatingContent(state, nextState)) return true;
+    const { proceed, kept } = await keepRestorePoint('large-import');
+    if (kept) toast.info('已保留匯入前的資料，可在總覽的「資料安全」還原');
+    return proceed;
+  }, [getEditBlockReason, keepRestorePoint, state, toast, verifyStored]);
+  const { handleImportRows } = useGuestImportFlow({
     importGuests,
     onImported: recordImportSummary,
     toast,
@@ -869,6 +957,47 @@ export default function App() {
     toast,
   });
 
+  // Undo offers read the newest state, however long the toast stays up.
+  const latestRef = useRef({ state, eventId: currentEvent?.id });
+  useEffect(() => {
+    latestRef.current = { state, eventId: currentEvent?.id };
+  }, [currentEvent?.id, state]);
+
+  // Every way of taking a guest off a seat goes through here, so each can be put back.
+  const moveGuestWithUndoOffer = useCallback(async (guestId, targetTableId, seatIndex = null, { focusUndo = false } = {}) => {
+    const from = targetTableId === null ? findGuestSeat(state.tables, guestId) : null;
+    const eventId = currentEvent?.id;
+    const result = await moveGuestWithLockPrompt(guestId, targetTableId, seatIndex);
+    if (!from || !result?.success) return result;
+
+    const name = getGuestById(guestId)?.name ?? '賓客';
+    const table = state.tables.find(item => item.id === from.tableId);
+    toast.action(`已將${name}從${table?.label ?? '座位'}移回未分配`, {
+      label: '復原',
+      autoFocus: focusUndo,
+      onClick: () => {
+        const latest = latestRef.current;
+        if (latest.eventId !== eventId || findGuestSeat(latest.state.tables, guestId)) {
+          toast.info(`${name}已重新安排或活動已切換，未變更座位`);
+          return;
+        }
+        const restored = moveGuest(guestId, from.tableId, from.seatIndex);
+        if (!restored.success) {
+          toast.error(`無法復原：${restored.reason}`);
+          return;
+        }
+        toast.success(`已復原${name}的座位`);
+        // A keyboard removal started on that seat, so focus goes back to it.
+        if (focusUndo) {
+          requestAnimationFrame(() => document
+            .querySelector(`[data-table-id="${CSS.escape(from.tableId)}"][data-seat-index="${from.seatIndex}"]`)
+            ?.focus({ preventScroll: true }));
+        }
+      },
+    });
+    return result;
+  }, [currentEvent?.id, getGuestById, moveGuest, moveGuestWithLockPrompt, state.tables, toast]);
+
   const {
     activeGuest,
     sensors,
@@ -879,7 +1008,7 @@ export default function App() {
   } = useGuestDragAndDrop({
     state,
     getGuestById,
-    moveGuestWithLockPrompt,
+    moveGuestWithLockPrompt: moveGuestWithUndoOffer,
     swapGuestsWithLockPrompt,
     reorderUnassignedGuest,
     toast,
@@ -919,18 +1048,28 @@ export default function App() {
         }
         const restorePoint = await keepRestorePoint('overwrite-import');
         if (!restorePoint.proceed) return;
-        restoreState(portableSnapshot.appState);
+        try {
+          await replaceContent({
+            appState: portableSnapshot.appState,
+            eventBundle: {
+              // A backup without settings leaves this activity's own in place.
+              workspaceSettings: portableSnapshot.includesWorkspaceSettings
+                ? portableSnapshot.workspaceSettings
+                : null,
+              floorDesignOverrides: {
+                label: portableSnapshot.localStorage.floorDesignLabelOverrides,
+                venue: portableSnapshot.localStorage.floorDesignVenueOverrides,
+                table: portableSnapshot.localStorage.floorDesignTableOverrides,
+              },
+            },
+          });
+        } catch (error) {
+          console.error('[App] Overwriting the activity failed:', error);
+          toast.error(describeReplaceFailure('覆蓋', error));
+          return;
+        }
+        reloadWorkspaceSettings();
         clearHistory();
-        replaceWorkspaceSettings(portableSnapshot.workspaceSettings);
-        replaceAllFloorDesignLabelOverrides(
-          portableSnapshot.localStorage.floorDesignLabelOverrides
-        );
-        replaceAllFloorDesignVenueOverrides(
-          portableSnapshot.localStorage.floorDesignVenueOverrides
-        );
-        replaceAllFloorDesignTableOverrides(
-          portableSnapshot.localStorage.floorDesignTableOverrides
-        );
         setActiveTab('overview');
         toast.success(isEncryptedImport ? '已解密並覆蓋目前活動' : '已覆蓋目前活動，排座資料與工作設定已還原');
         return;
@@ -938,16 +1077,6 @@ export default function App() {
 
       const result = await createEvent(buildImportedEventInput(portableSnapshot));
       clearHistory();
-      replaceWorkspaceSettings(portableSnapshot.workspaceSettings);
-      replaceAllFloorDesignLabelOverrides(
-        portableSnapshot.localStorage.floorDesignLabelOverrides
-      );
-      replaceAllFloorDesignVenueOverrides(
-        portableSnapshot.localStorage.floorDesignVenueOverrides
-      );
-      replaceAllFloorDesignTableOverrides(
-        portableSnapshot.localStorage.floorDesignTableOverrides
-      );
       setActiveTab('overview');
       toast.success(isEncryptedImport
         ? '已解密並建立新活動「' + (result.event?.name ?? '匯入活動') + '」'
@@ -962,9 +1091,9 @@ export default function App() {
     currentEvent,
     getEditBlockReason,
     keepRestorePoint,
-    replaceWorkspaceSettings,
+    reloadWorkspaceSettings,
+    replaceContent,
     requestConfirm,
-    restoreState,
     toast,
   ]);
 
@@ -975,17 +1104,13 @@ export default function App() {
     try {
       await clearAllLocalData();
       clearHistory();
-      replaceWorkspaceSettings(null);
-      replaceAllFloorDesignLabelOverrides({});
-      replaceAllFloorDesignVenueOverrides({});
-      replaceAllFloorDesignTableOverrides({});
       setActiveTab('overview');
       toast.success('已清除所有本機資料並建立新的空白活動');
     } catch (error) {
       console.error('[App] Clear all local data failed:', error);
       toast.error(error.message ?? '清除所有本機資料失敗');
     }
-  }, [clearAllLocalData, clearHistory, events, loadFailed, replaceWorkspaceSettings, requestConfirm, toast]);
+  }, [clearAllLocalData, clearHistory, events, loadFailed, requestConfirm, toast]);
   const handleRetrySaveFailure = async () => {
     const result = await retryFailedSave();
 
@@ -1019,7 +1144,7 @@ export default function App() {
   };
 
   const handleSaveAsNewActivity = async () => {
-    const result = await saveAsNewActivity();
+    const result = await saveAsNewActivity({ workspaceSettings });
 
     if (result.success) {
       toast.success(`已另存為新活動「${result.event.name}」`);
@@ -1109,9 +1234,10 @@ export default function App() {
 
       {showImportGuests && (
         <ImportGuestsModal
+          state={state}
           importLoading={importLoading}
           onImportPaste={handleImportRows}
-          onImportSheets={handleImport}
+          onFetchSheets={fetchGuests}
           onClose={() => setShowImportGuests(false)}
         />
       )}
@@ -1129,7 +1255,7 @@ export default function App() {
         />
       )}
 
-      {floorExportMode && (
+      {floorExportMode && FloorDesignExportModal && (
         <FloorDesignExportModal
           ref={floorExportRef}
           state={state}
@@ -1138,10 +1264,23 @@ export default function App() {
           coupleNames={workspaceSettings.coupleNames}
           canvasWidth={workspaceSettings.floorPlan.canvasWidth}
           canvasHeight={workspaceSettings.floorPlan.canvasHeight}
+          overrideStorage={eventStorage}
+          eventType={currentEvent?.eventType}
+          event={currentEvent}
           mobileWorkspace={isMobileWorkspace}
           onSettingsChange={updateFloorDesignExportSettings}
           onClose={() => setFloorExportMode(null)}
           onOnboardingResult={reportOnboardingResult}
+        />
+      )}
+
+      {floorExportMode && !FloorDesignExportModal && (
+        <LazyStatus
+          label="桌次圖匯出"
+          failed={floorExport.failed}
+          stillFailing={floorExport.stillFailing}
+          onRetry={floorExport.retry}
+          onClose={() => setFloorExportMode(null)}
         />
       )}
 
@@ -1166,6 +1305,8 @@ export default function App() {
           onExportJSON={exportJSON}
           onExportCSV={exportCSV}
           onExportPDF={exportPDF}
+          onExportReceptionList={exportReceptionList}
+          onExportCateringList={exportCateringList}
           onExportFloorPDF={() => setFloorExportMode('pdf')}
           onExportFloorDesignPNG={() => setFloorExportMode('png')}
           onExportFloorDesignSVG={() => setFloorExportMode('svg')}
@@ -1174,7 +1315,7 @@ export default function App() {
       )}
 
       {/* Global toast notifications */}
-      <ToastContainer toasts={toasts} onDismiss={toast.dismiss} onDismissed={removeDismissed} />
+      <ToastContainer toasts={toasts} onDismiss={toast.dismiss} onDismissed={removeDismissed} onHold={holdToast} onRelease={releaseToast} />
       {confirmConfig && (
         <ConfirmDialog
           config={confirmConfig}
@@ -1187,6 +1328,10 @@ export default function App() {
       {/* Main DnD context — manages GUEST drag-and-drop only */}
       <DndContext
         sensors={sensors}
+        accessibility={{
+          announcements: createDndAnnouncements(state),
+          screenReaderInstructions: dndScreenReaderInstructions,
+        }}
         collisionDetection={guestCollisionDetection}
         measuring={{
           droppable: {
@@ -1256,8 +1401,11 @@ export default function App() {
               onClearCurrentEvent={handleClearCurrentEvent}
               onClearAllLocalData={handleClearAllLocalData}
               onExportPDF={exportPDF}
+              onExportReceptionList={exportReceptionList}
+              onExportCateringList={exportCateringList}
               onExportFloorPDF={() => setFloorExportMode('pdf')}
               onExportFloorDesignPNG={() => setFloorExportMode('png')}
+              onLocate={handleLocate}
             />
           ) : activeTab === 'guests' ? (
             <GuestDashboard
@@ -1272,6 +1420,9 @@ export default function App() {
               onEditGuest={handleOpenEdit}
               onDuplicateGuest={handleDuplicateGuest}
               onDeleteGuest={removeGuest}
+              onBatchMove={batchMoveGuests}
+              onLocate={handleLocate}
+              toast={toast}
             />
           ) : activeTab === 'groups' ? (
             <GroupManager
@@ -1318,11 +1469,15 @@ export default function App() {
                   onImportPortableSnapshot={handleOpenSnapshotImport}
                   onExportCSV={exportCSV}
                   onExportPDF={exportPDF}
+                  onExportReceptionList={exportReceptionList}
+                  onExportCateringList={exportCateringList}
                   onExportFloorPDF={() => setFloorExportMode('pdf')}
                   onExportFloorDesignSVG={() => setFloorExportMode('svg')}
                   onExportFloorDesignPNG={() => setFloorExportMode('png')}
                   importLoading={importLoading}
                   mobileWorkspace={isMobileWorkspace}
+                  compact={isCompactToolbar}
+                  onExportIntent={preloadExportTools}
                   mobileImportDialogOpen={mobileImportDialogOpen}
                   mobileExportDialogOpen={mobileExportDialogOpen}
                   onOpenMobileImportDialog={openMobileImportDialog}
@@ -1364,6 +1519,8 @@ export default function App() {
                     onEdit={handleOpenEdit}
                     onDelete={removeGuest}
                     onBatchMove={batchMoveGuests}
+                    onLocate={handleLocate}
+                    foundGuestId={locateRequest && !locateRequest.tableId ? locateRequest.guestId : null}
                     toast={toast}
                     collapsed={poolCollapsed}
                     onToggleCollapse={() => setPoolCollapsed(v => !v)}
@@ -1394,7 +1551,8 @@ export default function App() {
                       venueElements={state.venueElements ?? []}
                       canvasLayerOrder={state.canvasLayerOrder ?? []}
                       onUpdatePosition={updateTablePosition}
-                      onMoveOut={(guestId) => moveGuestWithLockPrompt(guestId, null)}
+                      onMoveOut={(guestId) => moveGuestWithUndoOffer(guestId, null)}
+                      onOpenSeatMenu={openSeatMenu}
                       onRename={renameTable}
                       onRemove={handleRemoveTableRequest}
                       onEdit={handleOpenEdit}
@@ -1419,6 +1577,7 @@ export default function App() {
                       isDraggingGuest={Boolean(activeGuest)}
                       mobileWorkspace={isMobileWorkspace}
                       onSelectionChange={setMobileSelection}
+                      locateRequest={locateRequest}
                     />
                   )}
                 </main>
@@ -1477,19 +1636,83 @@ export default function App() {
           ) : null}
         </DragOverlay>
       </DndContext>
-      <OnboardingOverlay
-        key={onboardingRunId}
-        // The tour asks for edits and its dialog would cover the re-read button.
-        active={onboardingActive && !loadFailed}
-        runId={onboardingRunId}
-        coupleNames={workspaceSettings.coupleNames}
-        onCoupleNamesChange={updateCoupleNames}
-        onPrepareStep={prepareOnboardingStep}
-        onExecuteStep={executeOnboardingStep}
-        onReverseStep={reverseOnboardingStep}
-        onFinish={finishOnboarding}
-        result={onboardingResult}
-      />
+      {seatMenu && getGuestById(seatMenu.guestId) && (
+        <SeatMenu
+          guest={getGuestById(seatMenu.guestId)}
+          locked={Boolean(state.lockedAssignments?.[seatMenu.guestId])}
+          anchor={seatMenu.anchor}
+          onClose={closeSeatMenu}
+          onMove={() => {
+            // Focus goes back to the seat first, so the dialog can return it there.
+            closeSeatMenu();
+            setMovingGuestId(seatMenu.guestId);
+          }}
+          onRemove={() => {
+            setSeatMenu(null);
+            moveGuestWithUndoOffer(seatMenu.guestId, null, null, { focusUndo: true });
+          }}
+          onEdit={() => {
+            closeSeatMenu();
+            handleOpenEdit(getGuestById(seatMenu.guestId));
+          }}
+          onToggleLock={() => {
+            closeSeatMenu();
+            toggleGuestLock(seatMenu.guestId, !state.lockedAssignments?.[seatMenu.guestId]);
+          }}
+          onDelete={() => {
+            setSeatMenu(null);
+            removeGuest(seatMenu.guestId);
+          }}
+        />
+      )}
+
+      {movingGuestId && getGuestById(movingGuestId) && (
+        <SeatMoveDialog
+          guest={getGuestById(movingGuestId)}
+          tables={state.tables}
+          guests={state.guests}
+          onClose={() => setMovingGuestId(null)}
+          onConfirm={async ({ tableId, seatIndex, occupied }) => {
+            const from = findGuestSeat(state.tables, movingGuestId);
+            setMovingGuestId(null);
+            const result = occupied
+              ? await swapGuestsWithLockPrompt(from.tableId, from.seatIndex, tableId, seatIndex)
+              : await moveGuestWithLockPrompt(movingGuestId, tableId, seatIndex);
+            if (!result?.success) {
+              toast.warn(result?.reason ?? '座位未移動');
+              return;
+            }
+            locateNonceRef.current += 1;
+            setLocateRequest({ guestId: movingGuestId, tableId, nonce: locateNonceRef.current });
+          }}
+        />
+      )}
+
+      {OnboardingOverlay && (
+        <OnboardingOverlay
+          key={onboardingRunId}
+          // The tour asks for edits and its dialog would cover the re-read button.
+          active={onboardingActive && !loadFailed}
+          runId={onboardingRunId}
+          coupleNames={workspaceSettings.coupleNames}
+          onCoupleNamesChange={updateCoupleNames}
+          onPrepareStep={prepareOnboardingStep}
+          onExecuteStep={executeOnboardingStep}
+          onReverseStep={reverseOnboardingStep}
+          onFinish={finishOnboarding}
+          result={onboardingResult}
+        />
+      )}
+      {!OnboardingOverlay && onboardingActive && (
+        <LazyStatus
+          label="新手引導"
+          failed={onboarding.failed}
+          stillFailing={onboarding.stillFailing}
+          onRetry={onboarding.retry}
+          // Not marked as done, so the tour is offered again on the next visit.
+          onClose={() => setOnboardingActive(false)}
+        />
+      )}
     </>
   );
 }
@@ -1577,7 +1800,7 @@ function buildSnapshotImportConfirmConfig(snapshot, currentEvent) {
     items: [
       '建立新活動：會新增一筆本機活動，並切換到匯入後的排座資料。',
       '覆蓋目前活動：會取代目前活動的賓客、桌次、桌位座標、群組、鎖定與自動排座規則。',
-      '覆蓋前會自動保留目前活動的排座資料還原點（不含畫布與匯出設定）。',
+      `覆蓋前會自動保留目前活動的還原點，包含排座資料、${describeEventSettings(currentEvent)}、桌次圖微調。`,
       '不會匯入 Google Apps Script URL 或瀏覽器外部設定。',
     ],
     details: [
@@ -1594,6 +1817,14 @@ function buildSnapshotImportConfirmConfig(snapshot, currentEvent) {
 function buildImportedEventInput(snapshot) {
   const activity = snapshot.activity ?? {};
   return {
+    workspaceBundle: {
+      workspaceSettings: snapshot.workspaceSettings,
+      floorDesignOverrides: {
+        label: snapshot.localStorage.floorDesignLabelOverrides,
+        venue: snapshot.localStorage.floorDesignVenueOverrides,
+        table: snapshot.localStorage.floorDesignTableOverrides,
+      },
+    },
     name: String(activity.name ?? '匯入活動').trim() || '匯入活動',
     eventType: activity.eventType ?? 'wedding',
     eventDate: activity.eventDate ?? '',
@@ -1635,6 +1866,16 @@ const RESTORE_POINT_ACTIONS = {
   'overwrite-import': '覆蓋目前活動',
 };
 
+// Only weddings have couple names to speak of.
+function describeEventSettings(event) {
+  return `${isWeddingEvent(event?.eventType) ? '新人名稱、' : ''}畫布與匯出設定`;
+}
+
+function describeReplaceFailure(action, error) {
+  const unchanged = error?.partialWrite ? '' : '，資料與設定沒有變更';
+  return `${action}失敗${unchanged}：${error?.message ?? '未知錯誤'}`;
+}
+
 function buildRestorePointFailedConfirmConfig(reason, error) {
   const action = RESTORE_POINT_ACTIONS[reason] ?? '這項操作';
   return {
@@ -1660,7 +1901,12 @@ function buildRestorePointConfirmConfig(event, record) {
       { label: '賓客', value: String(record.appState.guests.length) },
       { label: '桌次', value: String(record.appState.tables.length) },
     ],
-    items: ['只還原賓客、桌次、群組與座位圖物件；畫布大小、新人名稱與匯出設定不變。'],
+    items: record.eventBundle
+      ? [
+        `會一併還原這個活動的${describeEventSettings(event)}、桌次圖微調；活動名稱、日期與場地不變。`,
+        '還原後無法用撤銷回到現在的內容；需要保留請先匯出備份。',
+      ]
+      : [`只還原賓客、桌次、群組與座位圖物件；${describeEventSettings(event)}不變。`],
     cancelLabel: '取消',
     confirmLabel: '還原資料',
     confirmTone: 'warning',

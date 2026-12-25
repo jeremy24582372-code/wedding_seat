@@ -232,9 +232,10 @@ function assertStatePartition(state, label) {
   assert.equal(restored.exportedAt, legacyState.lastSaved);
   assert.equal(restored.appState.lastSaved, IMPORTED_AT);
   assert.deepEqual(restored.workspaceSettings.coupleNames, {
-    groomName: 'Jeremy',
-    brideName: 'Yuri',
+    groomName: '新郎',
+    brideName: '新娘',
   });
+  assert.equal(restored.includesWorkspaceSettings, false);
   assert.equal(restored.workspaceSettings.floorPlan.zoom, DEFAULT_FLOOR_PLAN_SETTINGS.zoom);
   assert.deepEqual(restored.localStorage.floorDesignLabelOverrides, {});
   assert.deepEqual(restored.localStorage.floorDesignVenueOverrides, {});

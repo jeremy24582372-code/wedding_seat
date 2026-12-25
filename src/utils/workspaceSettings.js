@@ -29,8 +29,8 @@ export const DEFAULT_FLOOR_DESIGN_EXPORT_SETTINGS = {
 };
 
 export const DEFAULT_COUPLE_NAMES = {
-  groomName: 'Jeremy',
-  brideName: 'Yuri',
+  groomName: '新郎',
+  brideName: '新娘',
 };
 
 export const DEFAULT_WORKSPACE_SETTINGS = {
@@ -63,6 +63,12 @@ export function formatCoupleNames(value, separator = ' & ') {
   const groomName = names.groomName.trim() || DEFAULT_COUPLE_NAMES.groomName;
   const brideName = names.brideName.trim() || DEFAULT_COUPLE_NAMES.brideName;
   return `${groomName}${separator}${brideName}`;
+}
+
+/** True while either name is blank or still the neutral placeholder. */
+export function usesDefaultCoupleNames(value) {
+  return Object.entries(normalizeCoupleNames(value))
+    .some(([field, name]) => !name.trim() || name.trim() === DEFAULT_COUPLE_NAMES[field]);
 }
 
 export function formatCoupleNamesForAria(value) {
@@ -111,28 +117,6 @@ export function normalizeFloorDesignExportSettings(value) {
   };
 }
 
-export function readWorkspaceSettings(storage = getBrowserStorage()) {
-  try {
-    if (!storage?.getItem) return DEFAULT_WORKSPACE_SETTINGS;
-    const raw = storage.getItem(WORKSPACE_SETTINGS_STORAGE_KEY);
-    return normalizeWorkspaceSettings(raw ? JSON.parse(raw) : null);
-  } catch {
-    return DEFAULT_WORKSPACE_SETTINGS;
-  }
-}
-
-export function persistWorkspaceSettings(settings, storage = getBrowserStorage()) {
-  try {
-    if (!storage?.setItem) return;
-    storage.setItem(
-      WORKSPACE_SETTINGS_STORAGE_KEY,
-      JSON.stringify(normalizeWorkspaceSettings(settings))
-    );
-  } catch {
-    // Workspace preferences are convenience state; the app remains usable without storage.
-  }
-}
-
 function clampInteger(value, min, max, fallback) {
   return Math.round(clampNumber(value, min, max, fallback));
 }
@@ -146,12 +130,4 @@ function clampNumber(value, min, max, fallback) {
   const number = Number(value);
   if (!Number.isFinite(number)) return fallback;
   return Math.min(max, Math.max(min, number));
-}
-
-function getBrowserStorage() {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
 }

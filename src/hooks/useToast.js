@@ -35,15 +35,29 @@ export function useToast(defaultDuration = 3500) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const durations = useRef({});
+
+  /** Keeps a toast on screen while its action is focused or hovered. */
+  const hold = useCallback((id) => {
+    clearTimeout(timerMap.current[id]);
+    delete timerMap.current[id];
+  }, []);
+
+  const release = useCallback((id) => {
+    clearTimeout(timerMap.current[id]);
+    timerMap.current[id] = setTimeout(() => startDismiss(id), durations.current[id] ?? defaultDuration);
+  }, [defaultDuration, startDismiss]);
+
   const push = useCallback(
-    (message, type = 'info', duration = defaultDuration) => {
+    (message, type = 'info', duration = defaultDuration, action = null) => {
       const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
       setToasts((prev) => [
         ...prev.slice(-4), // 最多同時顯示 5 則（新增前先限制舊的）
-        { id, message, type, dismissing: false },
+        { id, message, type, dismissing: false, action },
       ]);
 
+      durations.current[id] = duration;
       timerMap.current[id] = setTimeout(() => startDismiss(id), duration);
       return id;
     },
@@ -57,7 +71,9 @@ export function useToast(defaultDuration = 3500) {
     info:    (msg, dur) => push(msg, 'info',     dur),
     warn:    (msg, dur) => push(msg, 'warn',     dur),
     dismiss: startDismiss,
+    /** `action` is `{ label, onClick, autoFocus }`. */
+    action: (msg, action, dur = 8000) => push(msg, 'info', dur, action),
   };
 
-  return { toasts, toast, removeDismissed };
+  return { toasts, toast, removeDismissed, hold, release };
 }
