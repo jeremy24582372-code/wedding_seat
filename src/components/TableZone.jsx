@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { memo, useState, useRef, useEffect, useMemo } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import './TableZone.css';
@@ -23,13 +23,16 @@ import {
   updateTableCustomShapePoint,
 } from '../utils/tableCustomShape';
 import { MOBILE_FLOOR_PLAN_EDIT_ZOOM } from '../utils/floorPlanTouch';
+import { areTableZonePropsEqual, resolveGuestForSeat } from '../utils/tablePerf';
 import LockBadge from './LockBadge';
 
 const MOBILE_EDIT_ZOOM_PERCENT = Math.round(MOBILE_FLOOR_PLAN_EDIT_ZOOM * 100);
+const TABLE_DIAGRAM_SIZE = 260;
+const SEAT_RADIUS = 26;
 
 // ── Per-seat droppable slot ──────────────────────────────────────
 // SeatSlot needs its own confirm state, so we isolate it.
-function SeatSlot({
+const SeatSlot = memo(function SeatSlot({
   tableId,
   seatIndex,
   guest,
@@ -274,11 +277,12 @@ function SeatSlot({
       )}
     </div>
   );
-}
+});
 
-export default function TableZone({
+function TableZone({
   table,
   guests,
+  guestById,
   lockedAssignments = {},
   onMoveOut,
   onRename,
@@ -343,15 +347,19 @@ export default function TableZone({
   };
 
   // Layout constants
-  const SIZE       = 260;
-  const SEAT_R     = 26;
-  const geometry = buildTableGeometry(tableType, capacity, {
+  const SIZE       = TABLE_DIAGRAM_SIZE;
+  const SEAT_R     = SEAT_RADIUS;
+  const geometry = useMemo(() => buildTableGeometry(tableType, capacity, {
     centerX: SIZE / 2,
     centerY: SIZE / 2,
     seatRadius: SEAT_R,
     rotationDeg: tableRotation,
     customShape: table.customShape,
-  });
+  }), [SIZE, SEAT_R, tableType, capacity, tableRotation, table.customShape]);
+  const seatNearestDistances = useMemo(
+    () => Array.from({ length: capacity }, (_, i) => nearestSeatDistance(geometry.seats, i, capacity)),
+    [geometry.seats, capacity]
+  );
   const editableSurfacePoints = isCustomTable && geometry.surface.kind === 'polygon'
     ? geometry.surface.points
     : [];
@@ -549,7 +557,7 @@ export default function TableZone({
         {Array.from({ length: capacity }).map((_, i) => {
           const seat = geometry.seats[i];
           const guestId  = table.guestIds[i];
-          const guest    = guestId ? guests.find(g => g.id === guestId) : null;
+          const guest    = resolveGuestForSeat(guestId, guestById, guests);
 
           return (
             <SeatSlot
@@ -563,7 +571,7 @@ export default function TableZone({
               interactionDisabled={seatInteractionDisabled}
               onMoveOut={onMoveOut}
               onOpenMenu={onOpenSeatMenu}
-              nearest={nearestSeatDistance(geometry.seats, i, capacity)}
+              nearest={seatNearestDistances[i]}
               onEdit={onEdit}
               onDelete={onDelete}
               cx={seat.x}
@@ -597,7 +605,7 @@ export default function TableZone({
           ) : (
             <span
               className="table-zone__label"
-              onDoubleClick={() => setEditing(true)}
+              onDoubleClick={() => { setLabelDraft(table.label); setEditing(true); }}
               title="雙擊重新命名"
             >
               {table.label}
@@ -654,6 +662,8 @@ export default function TableZone({
     </article>
   );
 }
+
+export default memo(TableZone, areTableZonePropsEqual);
 
 function nearestSeatDistance(seats, index, capacity) {
   const { x, y } = seats[index];

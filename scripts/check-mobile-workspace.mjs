@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { readAppSources, readFloorPlanSources } from './lib/read-module-sources.mjs';
 
 const projectRoot = process.cwd();
 
@@ -38,7 +39,7 @@ const mobileWorkspaceUtilsSource = read('src/utils/mobileWorkspace.js');
 const inspectorSource = read('src/components/MobileObjectInspector.jsx');
 const inspectorCss = read('src/components/MobileObjectInspector.css');
 const inspectorUtilsSource = read('src/utils/mobileInspector.js');
-const floorPlanSource = read('src/components/FloorPlan.jsx');
+const floorPlanSource = readFloorPlanSources(projectRoot);
 const floorPlanCss = read('src/components/FloorPlan.css');
 const mobileVenueLabelPopoverSource = read('src/components/MobileVenueLabelPopover.jsx');
 const mobileVenueLabelPopoverCss = read('src/components/MobileVenueLabelPopover.css');
@@ -55,7 +56,7 @@ const guestCollisionSource = read('src/utils/guestCollisionDetection.js');
 const guestCardSource = read('src/components/GuestCard.jsx');
 const guestCardCss = read('src/components/GuestCard.css');
 const unassignedPoolSource = read('src/components/UnassignedPool.jsx');
-const appSource = read('src/App.jsx');
+const appSource = readAppSources(projectRoot);
 const appCss = read('src/App.css');
 const toolbarSource = read('src/components/Toolbar.jsx');
 const mobileOptionsDialogSource = read('src/components/MobileOptionsDialog.jsx');
@@ -260,37 +261,40 @@ assert.equal((appSource.match(/<Toolbar\b/g) ?? []).length, 1, 'App must render 
 assert.equal((appSource.match(/<UnassignedPool\b/g) ?? []).length, 1, 'App must render exactly one UnassignedPool');
 assert.equal((appSource.match(/<FloorPlan\b/g) ?? []).length, 1, 'App must render exactly one FloorPlan');
 
+const appJsxSource = read('src/App.jsx');
+const appModalsSource = read('src/components/AppModals.jsx');
 assertIncludes(appSource, [
-  "import ExportOptionsDialog from './components/ExportOptionsDialog'",
+  "import ExportOptionsDialog from './ExportOptionsDialog'",
   'const [mobileExportDialogOpen, setMobileExportDialogOpen] = useState(false)',
   'const openMobileExportDialog = useCallback(() => {',
   '<ExportOptionsDialog',
   'mobileExportDialogOpen={mobileExportDialogOpen}',
   'onOpenMobileExportDialog={openMobileExportDialog}',
-  'onClose={() => setMobileExportDialogOpen(false)}',
+  'onCloseMobileExportDialog={() => setMobileExportDialogOpen(false)}',
+  'onClose={onCloseMobileExportDialog}',
 ], 'App must own the mobile export chooser outside the transformed tool sheet and route the single Toolbar trigger to it');
 
 assert.equal(
-  appSource.indexOf('<ExportOptionsDialog') < appSource.indexOf('<DndContext'),
+  appModalsSource.includes('<ExportOptionsDialog') && !appJsxSource.slice(appJsxSource.indexOf('<DndContext')).includes('<ExportOptionsDialog'),
   true,
-  'The mobile export chooser must render at the App modal layer before the transformed DnD workspace'
+  'The mobile export chooser must render at the App modal layer outside the transformed DnD workspace'
 );
 
 assertIncludes(appSource, [
-  "import ImportOptionsDialog from './components/ImportOptionsDialog'",
+  "import ImportOptionsDialog from './ImportOptionsDialog'",
   'const [mobileImportDialogOpen, setMobileImportDialogOpen] = useState(false)',
   'const openMobileImportDialog = useCallback(() => {',
   '<ImportOptionsDialog',
-  'onImportPortableSnapshot={handleOpenSnapshotImport}',
+  'onImportPortableSnapshot={backupFlow.handleOpenSnapshotImport}',
   'mobileImportDialogOpen={mobileImportDialogOpen}',
   'onOpenMobileImportDialog={openMobileImportDialog}',
   'setMobileImportDialogOpen(false)',
 ], 'App must own the mobile import chooser and preserve the existing snapshot file callback');
 
 assert.equal(
-  appSource.indexOf('<ImportOptionsDialog') < appSource.indexOf('<DndContext'),
+  appModalsSource.includes('<ImportOptionsDialog') && !appJsxSource.slice(appJsxSource.indexOf('<DndContext')).includes('<ImportOptionsDialog'),
   true,
-  'The mobile import chooser must render at the App modal layer before the transformed DnD workspace'
+  'The mobile import chooser must render at the App modal layer outside the transformed DnD workspace'
 );
 
 assertIncludes(toolbarSource, [
@@ -441,8 +445,17 @@ assert.equal(manifest.display, 'standalone');
 assert.equal(manifest.start_url, './');
 assert.equal(manifest.scope, './');
 assert.equal(Array.isArray(manifest.icons) && manifest.icons.length > 0, true, 'manifest must expose a branded app icon');
-assert.equal(existsSync(file('public/app-icon.png')), true, 'standalone app icon must exist');
-assert.equal(`${appSource}\n${mainSource}`.includes('serviceWorker'), false, 'standalone appearance must not register offline caching');
+assert.equal(existsSync(file('public/icons/icon-192.png')), true, 'standalone 192px app icon must exist');
+assert.equal(existsSync(file('public/icons/icon-512.png')), true, 'standalone 512px app icon must exist');
+assert.equal(existsSync(file('public/icons/apple-touch-icon.png')), true, 'apple touch icon must exist');
+assert.equal(existsSync(file('public/app-icon.png')), false, 'unused legacy public/app-icon.png must stay removed');
+assert.equal(`${appSource}\n${mainSource}`.includes('serviceWorker'), false, 'serviceWorker access must stay strictly isolated in src/hooks/useServiceWorkerUpdate.js');
+const swHookSource = read('src/hooks/useServiceWorkerUpdate.js');
+assertIncludes(swHookSource, [
+  'import.meta.env.PROD',
+  "'serviceWorker' in navigator",
+  'SKIP_WAITING',
+], 'Service worker registration must be production-only with explicit user-confirmed update activation');
 
 const viewportMath = await import(pathToFileURL(file('src/utils/mobileViewport.js')).href);
 assert.deepEqual(viewportMath.getMobileViewportMetrics({
@@ -589,7 +602,7 @@ assertIncludes(appSource, [
   'selection={mobileSelection}',
   'handleRemoveVenueElementRequest',
   'buildVenueDeleteConfirmConfig',
-  'onRemoveVenueElement={handleRemoveVenueElementRequest}',
+  'onRemoveVenueElement={eventActions.handleRemoveVenueElementRequest}',
 ], 'App must connect FloorPlan selection to the mobile inspector and confirm venue deletion');
 
 assertIncludes(inspectorSource, [

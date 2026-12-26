@@ -6,6 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readAppSources } from './lib/read-module-sources.mjs';
 import { createHarness, findAll, installBrowserGlobals, renderHook, sleep, textOf } from './lib/component-harness.mjs';
 
 console.error = () => {};
@@ -467,7 +468,7 @@ test('undo takes the large import reminder away and redo brings it back', async 
   await goTo(first);
   assert.equal(largeImportRows(tab), null, 'the earlier import was in that backup');
   // `goTo` above has to stay what the app really does.
-  assert.match(readFileSync('src/App.jsx', 'utf8'), /largeImport: undefined,\s+\.\.\.snapshot\.appState/);
+  assert.match(readAppSources(), /largeImport: undefined,\s+\.\.\.snapshot\.appState/);
 });
 
 test('a backup recorded in one tab settles the large import in the other', async () => {

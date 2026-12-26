@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { applyGuestImport } from '../src/utils/importGuests.js';
 import { buildGuestDashboardModel } from '../src/utils/guestDashboard.js';
-import { buildGoogleSheetsPayload } from '../src/utils/googleSheetsPayload.js';
 import {
   createNextTableLabel,
-  normalizeSeatingStateFromFirebase,
+  normalizeSeatingState,
   removeTableFromState,
 } from '../src/utils/seatingIntegrity.js';
 
@@ -123,7 +122,7 @@ assert.equal(
     lastSaved: '2026-06-04T00:00:00.000Z',
   };
 
-  const normalized = normalizeSeatingStateFromFirebase(malformed);
+  const normalized = normalizeSeatingState(malformed);
   assert.equal(normalized.tables[0].guestIds.filter(Boolean).length, 11);
   assert.equal(normalized.tables[0].seats, 16);
   assert.deepEqual(normalized.tables[1].guestIds.filter(Boolean), ['g12']);
@@ -170,22 +169,6 @@ assert.equal(
   assert.equal(repeated.result.updated, 2);
   assert.equal(repeated.result.sourceDuplicateRows, 0);
   assert.equal(repeated.nextState.guests.length, 2);
-}
-
-{
-  const payload = buildGoogleSheetsPayload({
-    guests: [
-      makeGuest('g1', { name: '來源主賓', partyId: 'p1', tableId: 't1' }),
-      makeGuest('g2', { name: '來源主賓 同行1', partyId: 'p1', partyRole: 'companion', tableId: 't1' }),
-    ],
-    tables: [{ id: 't1', label: '1桌', seats: 10, guestIds: seatArray('g1', 'g2') }],
-    partyRows: [{ id: 'p1', sourceName: '來源主賓', category: '新郎親友', tableLabel: '1桌', headcount: 2, guestIds: ['g1', 'g2'], source: 'import' }],
-  });
-
-  assert.deepEqual(Object.keys(payload[0]).sort(), ['category', 'diet', 'name', 'tableLabel'].sort());
-  assert.equal(Object.hasOwn(payload[0], 'headcount'), false);
-  assert.equal(Object.hasOwn(payload[0], '人數'), false);
-  assert.equal(Object.hasOwn(payload[0], 'source'), false);
 }
 
 {

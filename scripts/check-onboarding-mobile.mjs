@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { claimOnboardingIntent } from '../src/utils/onboardingCoordinator.js';
+import { readAppSources } from './lib/read-module-sources.mjs';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-const appSource = read('src/App.jsx');
+const appSource = readAppSources();
 const overlaySource = read('src/components/OnboardingOverlay.jsx');
 const overlayCss = read('src/components/OnboardingOverlay.css');
 const coordinatorSource = read('src/utils/onboardingCoordinator.js');

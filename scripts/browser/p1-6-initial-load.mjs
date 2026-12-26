@@ -38,11 +38,27 @@ async function openExportItem(page, id) {
   await page.locator(`#${id}`).click();
 }
 
+async function disableServiceWorker(context) {
+  // Prevent SW registration in this context so uncached lazy-chunk network failures
+  // can be intercepted reliably on both Chromium and WebKit.
+  await context.addInitScript(() => {
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.register = () => new Promise(() => {});
+    }
+  });
+}
+
 async function returningVisitor({ browser, server, base, log }) {
-  const app = await openApp(browser, server.url);
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-TW', acceptDownloads: true });
+  await context.addInitScript(() => localStorage.setItem('wedding-seat-onboarding-done', 'true'));
+  await disableServiceWorker(context);
+  const app = await openApp(browser, server.url, { context });
   const { page } = app;
   const scripts = [];
-  page.on('request', request => { if (/\.js($|\?)/.test(request.url())) scripts.push(new URL(request.url()).pathname); });
+  page.on('request', request => {
+    const pathname = new URL(request.url()).pathname;
+    if (/\.js($|\?)/.test(request.url()) && !pathname.endsWith('/sw.js')) scripts.push(pathname);
+  });
   await page.reload({ waitUntil: 'networkidle' });
   await page.locator('.app-shell').waitFor();
 
@@ -192,6 +208,7 @@ async function newVisitor({ browser, server, base, log }) {
 
   // The tour itself could not be downloaded.
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-TW' });
+  await disableServiceWorker(context);
   const page2 = await context.newPage();
   const restore = await breakChunk(page2, 'OnboardingOverlay');
   await page2.goto(server.url);

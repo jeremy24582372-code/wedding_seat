@@ -3,7 +3,7 @@ import { buildGuestDashboardModel } from '../src/utils/guestDashboard.js';
 import { buildJsonBackup } from '../src/utils/jsonExportBuilder.js';
 import { buildPortableSnapshot, normalizePortableSnapshot } from '../src/utils/portableSnapshot.js';
 import { deriveGuestTableState } from '../src/utils/seatingHelpers.js';
-import { normalizeSeatingStateFromFirebase } from '../src/utils/seatingIntegrity.js';
+import { normalizeSeatingState } from '../src/utils/seatingIntegrity.js';
 
 const TOP_LEVEL_BACKUP_FIELDS = [
   'guests',
@@ -130,7 +130,7 @@ function assertStatePartition(state, label) {
     lastSaved: '2026-06-16T00:00:00.000Z',
   };
 
-  const normalized = normalizeSeatingStateFromFirebase(malformed);
+  const normalized = normalizeSeatingState(malformed);
   assertStatePartition(normalized, 'normalized firebase state');
   assert.deepEqual(normalized.unassignedGuestIds, ['g2']);
   assert.deepEqual(normalized.tablePositions, { t1: { x: 20, y: 30 } });
@@ -180,7 +180,7 @@ function assertStatePartition(state, label) {
   }
   assert.equal(Object.hasOwn(backup, 'kind'), false, 'Legacy JSON backup must not be converted into portable snapshot format');
 
-  const restored = normalizeSeatingStateFromFirebase(JSON.parse(JSON.stringify(backup)));
+  const restored = normalizeSeatingState(JSON.parse(JSON.stringify(backup)));
   assertStatePartition(restored, 'JSON backup round trip');
   assert.deepEqual(restored.tablePositions, state.tablePositions);
   assert.deepEqual(restored.lockedAssignments, state.lockedAssignments);

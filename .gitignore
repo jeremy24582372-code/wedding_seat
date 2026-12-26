@@ -30,3 +30,6 @@ dist-ssr
 # Agent / dev temp files
 .tmp
 .superpowers/
+.gemini/
+output/
+.agents_backup*/

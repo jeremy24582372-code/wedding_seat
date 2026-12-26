@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 export function useLockedSeatMoves({
   state,
@@ -8,10 +8,16 @@ export function useLockedSeatMoves({
   requestConfirm,
   toast,
 }) {
+  const latestRef = useRef({ state, getGuestById });
+  useEffect(() => {
+    latestRef.current = { state, getGuestById };
+  }, [state, getGuestById]);
+
   const confirmLockedManualMove = useCallback(async (guestIds) => {
+    const { state: currentState, getGuestById: resolveGuest } = latestRef.current;
     const lockedGuests = guestIds
-      .map(id => getGuestById(id))
-      .filter(guest => guest && state.lockedAssignments?.[guest.id]);
+      .map(id => resolveGuest(id))
+      .filter(guest => guest && currentState.lockedAssignments?.[guest.id]);
     if (lockedGuests.length === 0) return true;
 
     const names = lockedGuests.map(guest => guest.name).join('、');
@@ -33,7 +39,7 @@ export function useLockedSeatMoves({
       confirmLabel: '仍要移動',
       confirmTone: 'warning',
     });
-  }, [getGuestById, requestConfirm, state.lockedAssignments]);
+  }, [requestConfirm]);
 
   const moveGuestWithLockPrompt = useCallback(async (guestId, targetTableId, seatIndex = null) => {
     if (!await confirmLockedManualMove([guestId])) {
@@ -44,15 +50,16 @@ export function useLockedSeatMoves({
   }, [confirmLockedManualMove, moveGuest, toast]);
 
   const swapGuestsWithLockPrompt = useCallback(async (fromTableId, fromSeatIndex, toTableId, toSeatIndex) => {
-    const fromGuestId = state.tables.find(table => table.id === fromTableId)?.guestIds?.[fromSeatIndex];
-    const toGuestId = state.tables.find(table => table.id === toTableId)?.guestIds?.[toSeatIndex];
+    const tables = latestRef.current.state.tables;
+    const fromGuestId = tables.find(table => table.id === fromTableId)?.guestIds?.[fromSeatIndex];
+    const toGuestId = tables.find(table => table.id === toTableId)?.guestIds?.[toSeatIndex];
     if (!await confirmLockedManualMove([fromGuestId, toGuestId].filter(Boolean))) {
       toast.info('已保留鎖定座位');
       return { success: false, reason: '鎖定座位未交換' };
     }
     swapGuestsBetweenSeats(fromTableId, fromSeatIndex, toTableId, toSeatIndex);
     return { success: true };
-  }, [confirmLockedManualMove, state.tables, swapGuestsBetweenSeats, toast]);
+  }, [confirmLockedManualMove, swapGuestsBetweenSeats, toast]);
 
   return {
     moveGuestWithLockPrompt,

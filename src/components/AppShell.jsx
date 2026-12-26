@@ -50,6 +50,7 @@ export default function AppShell({
   isOnboardingActive = false,
   onStartOnboarding,
   onSkipOnboarding,
+  updateBanner = null,
   children,
 }) {
   const [retrying, setRetrying] = useState(false);
@@ -268,6 +269,8 @@ export default function AppShell({
           </div>
         </section>
       ) : null}
+
+      {updateBanner}
 
       <PlannerTabs tabs={tabs} activeTab={activeTab} onChange={onTabChange} />
 

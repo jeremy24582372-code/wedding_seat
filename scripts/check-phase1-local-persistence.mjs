@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readAppSources } from './lib/read-module-sources.mjs';
 import { buildInitialState } from '../src/utils/seatingStateCore.js';
 import {
   createIndexedDbPersistenceAdapter,
@@ -26,9 +27,9 @@ function assertExcludes(source, fragments, message) {
 }
 
 const adapterSource = read('src/utils/indexedDbPersistence.js');
-const legacyAdapterSource = read('src/utils/legacyFirebasePersistence.js');
+const packageJson = JSON.parse(read('package.json'));
 const persistedStoreSource = read('src/hooks/usePersistedSeatingStore.js');
-const appSource = read('src/App.jsx');
+const appSource = readAppSources(projectRoot);
 const appShellSource = read('src/components/AppShell.jsx');
 const dashboardHomeSource = read('src/components/DashboardHome.jsx');
 const toolbarSource = read('src/components/Toolbar.jsx');
@@ -52,13 +53,40 @@ assert.deepEqual(
   'Local-first store contract must include events, eventSnapshots, and settings'
 );
 
-assertIncludes(legacyAdapterSource, [
-  'createLegacyFirebasePersistenceAdapter',
-  'loadStateFromFirebase',
-  'saveStateToFirebase',
-  'subscribeToState',
-  "mode: 'legacy-firebase'",
-], 'Legacy Firebase helpers must be wrapped behind the same adapter boundary');
+const removedLegacyFiles = [
+  'src/firebase.js',
+  'src/hooks/useFirebase.js',
+  'src/utils/legacyFirebasePersistence.js',
+  'src/utils/manualSave.js',
+  'src/utils/googleSheetsPayload.js',
+  'src/utils/googleSheetsSyncResponse.js',
+  'database.rules.json',
+  '.firebaserc',
+  'firebase.json',
+  'scripts/check-phase0-firebase.mjs',
+  'scripts/check-manual-save.mjs',
+  'scripts/check-rtdb-rules.mjs',
+  'scripts/check-phase2-google-sheets-sync.mjs',
+];
+
+for (const legacyFile of removedLegacyFiles) {
+  assert.equal(
+    existsSync(resolve(projectRoot, legacyFile)),
+    false,
+    `Legacy Firebase / Sheets write-back file must stay removed from the public branch: ${legacyFile}`
+  );
+}
+
+assert.equal(
+  Object.hasOwn(packageJson.dependencies ?? {}, 'firebase'),
+  false,
+  'Public package.json dependencies must not include firebase'
+);
+assert.equal(
+  Object.hasOwn(packageJson.devDependencies ?? {}, 'firebase'),
+  false,
+  'Public package.json devDependencies must not include firebase'
+);
 
 assertExcludes(persistedStoreSource, [
   "../firebase",

@@ -21,6 +21,7 @@ const openImport = async page => {
   await openTab(page, '賓客');
   await page.getByRole('button', { name: '匯入賓客', exact: true }).first().click();
   await page.locator('.import-guests-modal__panel').waitFor();
+  await page.waitForFunction(() => document.activeElement?.closest('.import-guests-modal'));
 };
 
 async function fillRow(page, row, values) {
@@ -60,7 +61,16 @@ const BIG5_CSV = Buffer.from('a96da6572cb6bcadb90aa4fda470a9fa2cafc0adb90a', 'he
 
 export default async function run({ browser, current, log }) {
   const server = await current();
-  const app = await openApp(browser, server.url);
+  // Playwright WebKit skips context.route() once a Service Worker controls the page;
+  // disable SW registration in this network-mock scenario so Apps Script route mocking works.
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-TW', acceptDownloads: true });
+  await context.addInitScript(() => {
+    localStorage.setItem('wedding-seat-onboarding-done', 'true');
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.register = () => new Promise(() => {});
+    }
+  });
+  const app = await openApp(browser, server.url, { context });
   const { page } = app;
 
   // ── Pasted table ──────────────────────────────────────────────────────────

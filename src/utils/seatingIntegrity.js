@@ -288,8 +288,6 @@ export function normalizeSeatingState(rawData) {
   };
 }
 
-export const normalizeSeatingStateFromFirebase = normalizeSeatingState;
-
 export function removeTableFromState(prev, tableId) {
   const table = (prev.tables ?? []).find(item => item.id === tableId);
   if (!table) return prev;

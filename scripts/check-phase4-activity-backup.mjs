@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readAppSources } from './lib/read-module-sources.mjs';
 import { buildInitialState } from '../src/utils/seatingStateCore.js';
 import {
   PORTABLE_SNAPSHOT_KIND,
@@ -126,7 +127,7 @@ const reloaded = await adapter.loadCurrentEvent();
 const backupFromStore = buildPortableSnapshot(reloaded.appState, {}, undefined, { activity: reloaded.event });
 assert.equal(JSON.stringify(backupFromStore).includes('"revision"'), false, 'Portable backups must not contain revision');
 
-const appSource = read('src/App.jsx');
+const appSource = readAppSources(projectRoot);
 const confirmDialogSource = read('src/components/ConfirmDialog.jsx');
 const useExportSource = read('src/hooks/useExport.js');
 const importModalSource = read('src/components/ImportGuestsModal.jsx');

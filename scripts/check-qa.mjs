@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const eslintCli = fileURLToPath(new URL('../node_modules/eslint/bin/eslint.js', import.meta.url));
@@ -14,6 +15,7 @@ const nodeGates = [
   ['Phase 4 activity backup', 'scripts/check-phase4-activity-backup.mjs'],
   ['Phase 5 desktop UX', 'scripts/check-phase5-desktop-ux.mjs'],
   ['Mobile seating workspace', 'scripts/check-mobile-workspace.mjs'],
+  ['Mobile import guests presentation', 'scripts/check-mobile-import-guests.mjs'],
   ['Mobile floor export UI', 'scripts/check-mobile-floor-export.mjs'],
   ['Guest dashboard mobile', 'scripts/check-guest-dashboard-mobile.mjs'],
   ['Group manager mobile', 'scripts/check-group-manager-mobile.mjs'],
@@ -29,9 +31,11 @@ const nodeGates = [
   ['Phase 4 designer UX', 'scripts/check-phase4-designer-ux.mjs'],
   ['Taste UI review improvement', 'scripts/check-taste-ui-gate.mjs'],
   ['Table geometry visual sync', 'scripts/check-table-geometry.mjs'],
+  ['TableZone perf and memo', 'scripts/check-table-perf-memo.mjs'],
   ['Custom table shape editor', 'scripts/check-custom-table-shape.mjs'],
   ['Portable snapshot import/export', 'scripts/check-portable-snapshot.mjs'],
   ['Phase 5 drag and drop', 'scripts/check-phase5-dnd-refactor.mjs'],
+  ['Unassigned guest card drag', 'scripts/check-unassigned-guest-card-drag.mjs'],
   ['Canvas undo/redo', 'scripts/check-canvas-undo-redo.mjs'],
   ['Canvas glitches', 'scripts/check-canvas-glitches.mjs'],
   ['Canvas layer order', 'scripts/check-canvas-layer-order.mjs'],
@@ -42,6 +46,7 @@ const nodeGates = [
   ['Find and batch', 'scripts/check-find-and-batch.mjs'],
   ['Accessibility', 'scripts/check-accessibility.mjs'],
   ['Site metadata', 'scripts/check-site-metadata.mjs'],
+  ['Offline Service Worker', 'scripts/check-offline-sw.mjs'],
   ['State JSON round-trip', 'scripts/check-phase0-state-json.mjs'],
   ['Floor design layout', 'scripts/check-floor-design-layout.mjs'],
   ['Floor design export', 'scripts/check-floor-design-export.mjs'],
@@ -65,6 +70,16 @@ function runGate(label, command, args) {
   if (result.status !== 0) {
     failures.push(`${label}: exited with ${result.status ?? 'unknown status'}`);
   }
+}
+
+const registeredScripts = new Set(nodeGates.map(([, script]) => script));
+const discoveredCheckScripts = readdirSync(fileURLToPath(new URL('.', import.meta.url)))
+  .filter(name => /^check-.*\.mjs$/.test(name) && name !== 'check-qa.mjs')
+  .map(name => `scripts/${name}`)
+  .sort();
+const unregisteredScripts = discoveredCheckScripts.filter(script => !registeredScripts.has(script));
+if (unregisteredScripts.length > 0) {
+  failures.push(`Unregistered QA scripts found in scripts/: ${unregisteredScripts.join(', ')}`);
 }
 
 for (const [label, script] of nodeGates) {

@@ -1,0 +1,63 @@
+/* In-flow top notification bar inside AppShell: never floats over buttons, inputs, or mobile sheets. */
+.sw-update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-shrink: 0;
+  padding: var(--space-3) var(--space-6);
+  border-bottom: 1px solid color-mix(in oklch, var(--color-accent), white 68%);
+  background: color-mix(in oklch, var(--color-accent-dim), var(--color-bg-surface) 45%);
+  color: var(--color-text-primary);
+}
+
+.sw-update-banner__copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sw-update-banner__title {
+  font-size: var(--text-sm);
+  font-weight: 800;
+  color: var(--color-text-primary);
+}
+
+.sw-update-banner__desc {
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+  line-height: 1.45;
+}
+
+.sw-update-banner__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sw-update-banner__btn {
+  min-width: 44px;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+@media (width <= 760px) {
+  .sw-update-banner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+    padding: var(--space-3) max(var(--space-3), env(safe-area-inset-right)) var(--space-3) max(var(--space-3), env(safe-area-inset-left));
+  }
+
+  .sw-update-banner__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .sw-update-banner__btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

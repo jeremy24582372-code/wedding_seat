@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readAppSources, readFloorPlanSources } from './lib/read-module-sources.mjs';
 import {
   CANVAS_LAYER_TABLE,
   CANVAS_LAYER_VENUE,
@@ -14,7 +15,7 @@ import { applyGuestImport } from '../src/utils/importGuests.js';
 import { createUndoSnapshot } from '../src/hooks/useUndoRedo.js';
 import { buildInitialState } from '../src/utils/seatingStateCore.js';
 import {
-  normalizeSeatingStateFromFirebase,
+  normalizeSeatingState,
   removeTableFromState,
 } from '../src/utils/seatingIntegrity.js';
 import {
@@ -79,7 +80,7 @@ assert.deepEqual(
   'bottom action should move a layer to the visual bottom'
 );
 
-const normalizedState = normalizeSeatingStateFromFirebase({
+const normalizedState = normalizeSeatingState({
   guests: [],
   tables,
   venueElements,
@@ -97,7 +98,7 @@ assert.deepEqual(
   'state normalization should persist valid canvas layer order and repair gaps'
 );
 
-const legacyStageState = normalizeSeatingStateFromFirebase({
+const legacyStageState = normalizeSeatingState({
   guests: [],
   tables,
   venueElements: [
@@ -123,7 +124,7 @@ assert.deepEqual(
   'legacy stage layer refs must be removed with the stage venue element'
 );
 
-const userStageObjectState = normalizeSeatingStateFromFirebase({
+const userStageObjectState = normalizeSeatingState({
   guests: [],
   tables,
   venueElements: [
@@ -152,7 +153,7 @@ assert.deepEqual(
   'user-created stage-labeled venue layer refs must survive normalization'
 );
 
-const legacySquareState = normalizeSeatingStateFromFirebase({
+const legacySquareState = normalizeSeatingState({
   guests: [],
   tables,
   venueElements: [
@@ -181,7 +182,7 @@ assert.deepEqual(
   'legacy square layer refs must survive venue normalization'
 );
 
-const largeVenueState = normalizeSeatingStateFromFirebase({
+const largeVenueState = normalizeSeatingState({
   guests: [],
   tables,
   venueElements: [
@@ -222,7 +223,7 @@ assert.deepEqual(
   'custom-shape venue custom points must not be replaced by the default polygon'
 );
 assert.equal(
-  normalizeSeatingStateFromFirebase({ guests: [], tables: [], venueElements: [{ id: 'shape-default', type: 'custom-shape' }] }).venueElements[0].customShape.points.length,
+  normalizeSeatingState({ guests: [], tables: [], venueElements: [{ id: 'shape-default', type: 'custom-shape' }] }).venueElements[0].customShape.points.length,
   createDefaultVenueCustomShape().points.length,
   'custom-shape venue objects without saved points must receive the default editable polygon'
 );
@@ -276,12 +277,15 @@ assert.deepEqual(
 const undoSnapshot = createUndoSnapshot(normalizedState);
 assert.deepEqual(undoSnapshot.appState.canvasLayerOrder, normalizedState.canvasLayerOrder);
 
-const appSource = read('src/App.jsx');
-const floorPlanSource = read('src/components/FloorPlan.jsx');
+const appSource = readAppSources(projectRoot);
+const floorPlanSource = readFloorPlanSources(projectRoot);
 const seatingStateSource = read('src/hooks/useSeatingState.js');
 const floorPlanCss = read('src/components/FloorPlan.css');
 const designTokens = read('src/design-tokens.css');
-assert.ok(appSource.includes('canvasLayerOrder={state.canvasLayerOrder ?? []}'), 'App should pass canvasLayerOrder into FloorPlan');
+assert.ok(
+  /canvasLayerOrder=\{state\.canvasLayerOrder \?\? (\[\]|EMPTY_ARRAY)\}/.test(appSource),
+  'App should pass canvasLayerOrder into FloorPlan'
+);
 assert.ok(appSource.includes('onReorderCanvasLayer={reorderCanvasLayer}'), 'App should pass the reorder action into FloorPlan');
 assert.ok(appSource.includes('state.canvasLayerOrder'), 'App undo capture dependencies should include canvasLayerOrder');
 assert.ok(floorPlanSource.includes('floor-plan__layer-panel'), 'FloorPlan should render a layer order panel');

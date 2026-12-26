@@ -1,8 +1,0 @@
-- status "載入中" [ref=f1e3]:
-  - generic [ref=f1e4]:
-    - banner [ref=f1e5]:
-      - strong [ref=f1e9]
-    - navigation [ref=f1e10]
-    - main [ref=f1e15]:
-      - strong [ref=f1e17]
-  - paragraph [ref=f1e29]: 正在載入本機排座資料…

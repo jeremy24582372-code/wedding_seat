@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readAppSources } from './lib/read-module-sources.mjs';
 import { buildInitialState } from '../src/utils/seatingStateCore.js';
 import {
   CURRENT_EVENT_SETTING_ID,
@@ -144,7 +145,7 @@ assert.equal(
 const adapterSource = read('src/utils/indexedDbPersistence.js');
 const persistedStoreSource = read('src/hooks/usePersistedSeatingStore.js');
 const seatingStateSource = read('src/hooks/useSeatingState.js');
-const appSource = read('src/App.jsx');
+const appSource = readAppSources(projectRoot);
 const dashboardHomeSource = read('src/components/DashboardHome.jsx');
 const eventManagerSource = read('src/components/EventManager.jsx');
 

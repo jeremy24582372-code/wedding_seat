@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createUndoSnapshot } from '../src/hooks/useUndoRedo.js';
 import { getHistoryShortcut } from '../src/utils/historyShortcut.js';
+import { readAppSources, readFloorPlanSources } from './lib/read-module-sources.mjs';
 
 const projectRoot = process.cwd();
 
@@ -55,14 +56,15 @@ assert.deepEqual(
   'only the canvas size is content; zoom, grid, snap, guides and lock are view settings'
 );
 
-const appSource = read('src/App.jsx');
+const appSource = readAppSources(projectRoot);
 const toolbarSource = read('src/components/Toolbar.jsx');
-const floorPlanSource = read('src/components/FloorPlan.jsx');
+const floorPlanSource = readFloorPlanSources(projectRoot);
+const venueInteractionsSource = read('src/hooks/useVenueElementInteractions.js');
 const floorPlanCss = read('src/components/FloorPlan.css');
 
 assert.match(
   appSource,
-  /capture\(state, \{ floorPlanSettings: workspaceSettings\.floorPlan \}\)/,
+  /capture\(state, \{ floorPlanSettings: (workspaceSettings\.floorPlan|workspaceFloorPlan) \}\)/,
   'App must capture floor-plan workspace settings with undo snapshots'
 );
 assert.match(appSource, /snapshot\.appState/, 'App undo restore must use snapshot.appState');
@@ -95,11 +97,11 @@ assert.match(floorPlanSource, /<span aria-hidden="true">↶<\/span>/, 'Undo butt
 assert.match(floorPlanSource, /<span aria-hidden="true">↷<\/span>/, 'Redo button must be icon-only visually');
 assert.match(floorPlanCss, /\.floor-plan__history-btn/, 'FloorPlan CSS must style the canvas history icon buttons');
 
-const moveStart = floorPlanSource.indexOf('const handleVenuePointerMove');
-const upStart = floorPlanSource.indexOf('const handleVenuePointerUp');
+const moveStart = venueInteractionsSource.indexOf('const handleVenuePointerMove');
+const upStart = venueInteractionsSource.indexOf('const handleVenuePointerUp');
 assert.ok(moveStart > -1 && upStart > moveStart, 'Venue drag handlers must exist in source order');
-const venueMoveHandler = floorPlanSource.slice(moveStart, upStart);
-const venueUpHandler = floorPlanSource.slice(upStart, floorPlanSource.indexOf('const selectedTableCount'));
+const venueMoveHandler = venueInteractionsSource.slice(moveStart, upStart);
+const venueUpHandler = venueInteractionsSource.slice(upStart, venueInteractionsSource.indexOf('const handleVenuePointerCancel'));
 assert.equal(
   venueMoveHandler.includes('onUpdateVenueElement'),
   false,

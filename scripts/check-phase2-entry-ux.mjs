@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readAppSources } from './lib/read-module-sources.mjs';
 
 const projectRoot = process.cwd();
 
@@ -18,7 +19,7 @@ function assertExcludes(source, fragments, message) {
   assert.deepEqual(present, [], message);
 }
 
-const appSource = read('src/App.jsx');
+const appSource = readAppSources(projectRoot);
 const appShellSource = read('src/components/AppShell.jsx');
 const dashboardSource = read('src/components/DashboardHome.jsx');
 const eventManagerSource = read('src/components/EventManager.jsx');
@@ -106,8 +107,10 @@ assertIncludes(appSource, [
   'executeOnboardingStep',
   'reverseOnboardingStep',
   'reportOnboardingResult',
-  'onPrepareStep={prepareOnboardingStep}',
-  'onFinish={finishOnboarding}',
+  'onPrepareOnboardingStep={onboardingFlow.prepareOnboardingStep}',
+  'onFinishOnboarding={onboardingFlow.finishOnboarding}',
+  'onPrepareStep={onPrepareOnboardingStep}',
+  'onFinish={onFinishOnboarding}',
 ], 'App must wire manual/automatic onboarding state through its single intent coordinator');
 
 assertIncludes(appShellSource, [

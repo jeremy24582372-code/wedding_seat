@@ -3,7 +3,8 @@
  * a dependency of this project: point PLAYWRIGHT_CORE at its `index.mjs` if
  * `playwright-core` cannot be imported. Nothing here touches a real browser profile.
  */
-import { mkdtemp, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
@@ -14,6 +15,20 @@ export const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
 export async function loadPlaywright() {
   const explicit = process.env.PLAYWRIGHT_CORE;
   const candidates = explicit ? [pathToFileURL(explicit).href] : ['playwright-core', 'playwright'];
+  if (!explicit && process.env.LOCALAPPDATA) {
+    const npxCacheDir = join(process.env.LOCALAPPDATA, 'npm-cache', '_npx');
+    try {
+      const entries = await readdir(npxCacheDir);
+      for (const entry of entries) {
+        const fallback = join(npxCacheDir, entry, 'node_modules', 'playwright-core', 'index.mjs');
+        if (existsSync(fallback)) {
+          candidates.push(pathToFileURL(fallback).href);
+        }
+      }
+    } catch {
+      // ignore missing npx cache directory
+    }
+  }
   for (const candidate of candidates) {
     try {
       return await import(candidate);
@@ -37,12 +52,32 @@ export async function serveBuild({ root = projectRoot, base = '/', port = 0 } = 
       build: { outDir },
       preview: { port: port || 4600 + Math.floor(Math.random() * 300), strictPort: false, host: '127.0.0.1' },
     });
+    let activeServer = server;
     const url = server.resolvedUrls.local[0];
+    const resolvedPort = Number(new URL(url).port);
     return {
       url,
       outDir,
+      async pause() {
+        if (!activeServer) return;
+        const closing = activeServer;
+        activeServer = null;
+        await new Promise(resolve => closing.httpServer.close(resolve));
+      },
+      async resume() {
+        if (activeServer) return;
+        activeServer = await preview({
+          ...common,
+          build: { outDir },
+          preview: { port: resolvedPort, strictPort: true, host: '127.0.0.1' },
+        });
+      },
       async close() {
-        await new Promise(resolve => server.httpServer.close(resolve));
+        if (activeServer) {
+          const closing = activeServer;
+          activeServer = null;
+          await new Promise(resolve => closing.httpServer.close(resolve));
+        }
         await rm(outDir, { recursive: true, force: true });
       },
     };

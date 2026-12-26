@@ -85,6 +85,6 @@ npm run check:phase9-donate-spike
 
 ## Legacy Firebase
 
-`src/firebase.js`、`src/hooks/useFirebase.js`、`src/utils/legacyFirebasePersistence.js`、`database.rules.json`、`firebase.json` 只保留作為 legacy/private sync 參考。公開版 runtime 不應依賴 Firebase status、Firebase autosave、Firebase env 或 Google Sheets write-back。
+舊版 Firebase 與 Google Sheets 回寫相關檔案（`src/firebase.js`、`src/hooks/useFirebase.js`、`src/utils/legacyFirebasePersistence.js`、`src/utils/manualSave.js`、`src/utils/googleSheetsPayload.js`、`src/utils/googleSheetsSyncResponse.js`、`database.rules.json`、`.firebaserc`、`firebase.json`）已封存於唯讀分支 `legacy-firebase-archive`，並自公開分支工作樹移除。公開版 runtime 不依賴 Firebase status、Firebase autosave、Firebase env 或 Google Sheets write-back。
 
 Google Sheets Apps Script Web App URL 由每位使用者在「匯入賓客」窗格自行貼上；若按下「儲存網址」，只會保存在該瀏覽器的 localStorage，不應放進公開建置環境變數。

@@ -7,7 +7,7 @@
 - Canonical public URL: `https://wedding-seat.pages.dev/`.
 - Active repo/branch: `jeremy24582372-code/wedding_seat`, branch `localstorage`.
 - Latest locally observed release commit: `76144a8 v1.3.0 大改版`.
-- Public MVP is Local-first: IndexedDB is the primary persistence layer and Firebase is legacy/private integration code only.
+- Public MVP is Local-first: IndexedDB is the primary persistence layer; legacy Firebase sync code has been archived to the `legacy-firebase-archive` branch and removed from the public `localstorage` branch.
 - `README.md`, `.github/workflows/deploy.yml`, and Cloudflare Pages project env now follow the public Local-first runtime: no Firebase/password build variables are injected.
 - The responsive editor uses the touch-first mobile workspace at widths up to 760px and preserves the existing desktop workspace above 760px.
 
@@ -17,7 +17,7 @@
 2. **No login gate**: `src/main.jsx` renders `App` inside `ErrorBoundary`; the old `PasswordGate` flow is removed.
 3. **Multi-activity model**: IndexedDB stores `events`, `eventSnapshots`, and `settings`; `current-event-id` selects the active activity.
 4. **Google Sheets import-only**: users can paste spreadsheet rows or provide an Apps Script Web App URL in `ImportGuestsModal`; public UI must not offer Google Sheets write-back.
-5. **Legacy Firebase boundary**: `src/firebase.js`, `src/hooks/useFirebase.js`, `src/utils/legacyFirebasePersistence.js`, `database.rules.json`, `.firebaserc`, and `firebase.json` exist for legacy/private sync evidence. They are not the public persistence target.
+5. **Legacy Firebase boundary**: Legacy Firebase and Google Sheets write-back files (`src/firebase.js`, `src/hooks/useFirebase.js`, `src/utils/legacyFirebasePersistence.js`, `src/utils/manualSave.js`, `src/utils/googleSheetsPayload.js`, `src/utils/googleSheetsSyncResponse.js`, `database.rules.json`, `.firebaserc`, `firebase.json`) are archived in the read-only `legacy-firebase-archive` branch and removed from the public branch. They must never be reintroduced into the public runtime or `package.json`.
 6. **10-seat hard limit**: every table has exactly 10 seats. State repair must preserve unique guest location across `tables[].guestIds`, `guests[].tableId`, and `unassignedGuestIds`.
 7. **Responsive editor support**: widths up to 760px use the touch-first mobile workspace; widths above 760px use the desktop workspace. Release verification covers both sides of the breakpoint.
 8. **Traditional Chinese UI**: all user-facing app copy is Traditional Chinese.
@@ -31,7 +31,7 @@
 | Framework | React 19 + JavaScript/JSX |
 | Build | Vite 8, `@vitejs/plugin-react` |
 | Drag and drop | `@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities` |
-| Persistence | IndexedDB adapter; legacy Firebase adapter retained but not public target |
+| Persistence | IndexedDB adapter (legacy Firebase archived in `legacy-firebase-archive`) |
 | Import/export | Google Apps Script import, manual paste grid, SheetJS, JSON backup, browser print/SVG/PNG |
 | Styling | Vanilla CSS with custom properties in `src/design-tokens.css` |
 | Responsive workspace | Mobile bottom navigation and accessible sheets at widths up to 760px; desktop editor above 760px |
@@ -95,7 +95,7 @@ Portable snapshots are defined in `src/utils/portableSnapshot.js`:
 - `autoSeatPlanner.js` is preview-first. Closing/canceling the modal must not mutate state; applying a preview must re-check its fingerprint.
 - The head table (`1桌` / `主桌`) is excluded from auto-seat candidate placement by default.
 - JSON/portable backup is the restore format. CSV/Excel is a handoff format. PDF/SVG/PNG exports are derived from state, not from screenshotting the live canvas.
-- Floor design exports use `public/floor-design-corners/` image assets and the shared floor-design layout/export utilities.
+- Floor design exports embed `public/floor-design-background/OUTPUT.png` directly via the shared floor-design layout/export utilities (the unused `public/floor-design-corners/` assets have been removed).
 
 ## Project Structure
 
@@ -112,9 +112,8 @@ src/
   hooks/                    app state, import, export, DnD, settings hooks
   utils/                    pure state, persistence, import/export, layout utilities
 scripts/                    Node verification gates registered in package.json
-public/                     static assets, icons, fonts, floor-design corner images
+public/                     static assets, icons, fonts, floor-design background image
 vite.config.js              base path from `VITE_BASE_PATH` or `/wedding_seat/`
-database.rules.json         legacy/private RTDB rules
 ```
 
 ## Deployment

@@ -23,7 +23,7 @@ const APP_ROOT = process.env.APP_ROOT;
 async function extractBaseline() {
   await rm(baselineRoot, { recursive: true, force: true });
   await mkdir(baselineRoot, { recursive: true });
-  const archive = execFileSync('git', ['archive', '--format=tar', BASELINE_REF, 'index.html', 'vite.config.js', 'src', 'public', 'image', 'ecpay'], {
+  const archive = execFileSync('git', ['archive', '--format=tar', BASELINE_REF, 'index.html', 'vite.config.js', 'src', 'public', 'image/logo.png', 'ecpay'], {
     cwd: projectRoot,
     maxBuffer: 256 * 1024 * 1024,
   });
@@ -32,7 +32,7 @@ async function extractBaseline() {
 
 const filter = process.argv[2] ?? '';
 const scenarios = (await readdir(new URL('.', import.meta.url)))
-  .filter(name => /^p1-\d.*\.mjs$/.test(name) && name.includes(filter))
+  .filter(name => /^p[012]-\d.*\.mjs$/.test(name) && name.includes(filter))
   .sort();
 
 const { chromium, webkit } = await loadPlaywright();

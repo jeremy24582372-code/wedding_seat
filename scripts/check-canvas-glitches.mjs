@@ -8,6 +8,21 @@ import { createHarness, findAll, installBrowserGlobals, renderHook, sleep, textO
 installBrowserGlobals();
 const harness = await createHarness();
 const { default: FloorPlan } = await harness.load('/src/components/FloorPlan.jsx');
+const { default: FloorPlanToolbar } = await harness.load('/src/components/FloorPlanToolbar.jsx');
+const { default: FloorPlanLayerPanel } = await harness.load('/src/components/FloorPlanLayerPanel.jsx');
+const EXPAND_COMPONENTS = new Set([FloorPlanToolbar, FloorPlanLayerPanel]);
+
+function expandStatelessChildren(node) {
+  if (Array.isArray(node)) return node.map(expandStatelessChildren);
+  if (!node || typeof node !== 'object') return node;
+  if (EXPAND_COMPONENTS.has(node.type)) {
+    return expandStatelessChildren(node.type(node.props));
+  }
+  if (node.props && 'children' in node.props) {
+    return { ...node, props: { ...node.props, children: expandStatelessChildren(node.props.children) } };
+  }
+  return node;
+}
 const { useUndoRedo } = await harness.load('/src/hooks/useUndoRedo.js');
 const { buildInitialState } = await harness.load('/src/utils/seatingStateCore.js');
 const { defaultTablePosition } = await harness.load('/src/utils/constants.js');
@@ -33,7 +48,7 @@ function mountFloorPlan(props) {
       queueMicrotask(session.hook.rerender);
     },
   }));
-  session.find = matches => findAll(session.hook.current, matches);
+  session.find = matches => findAll(expandStatelessChildren(session.hook.current), matches);
   return session;
 }
 

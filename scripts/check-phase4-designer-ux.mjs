@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readAppSources, readFloorPlanSources } from './lib/read-module-sources.mjs';
 import {
   MAX_VENUE_LABEL_FONT_SIZE,
   VENUE_CUSTOM_SHAPE_POINTS,
@@ -27,12 +28,12 @@ function assertExcludes(source, needles, message) {
   assert.deepEqual(present, [], message);
 }
 
-const appSource = read('../src/App.jsx');
+const appSource = readAppSources();
 const constantsSource = read('../src/utils/constants.js');
 const useExportSource = read('../src/hooks/useExport.js');
 const lockedMovesSource = read('../src/hooks/useLockedSeatMoves.js');
 const toolbarSource = read('../src/components/Toolbar.jsx');
-const floorPlanSource = read('../src/components/FloorPlan.jsx');
+const floorPlanSource = readFloorPlanSources();
 const floorPlanViewportSource = read('../src/hooks/useFloorPlanViewport.js');
 const floorPlanCss = read('../src/components/FloorPlan.css');
 const venueCustomShapeSource = read('../src/utils/venueCustomShape.js');

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readAppSources } from './lib/read-module-sources.mjs';
 import {
   FLOOR_DESIGN_PREVIEW_DRAG_THRESHOLD_PX,
   FLOOR_DESIGN_PREVIEW_HIT_RADIUS_PX,
@@ -62,7 +63,7 @@ function assertClose(actual, expected, tolerance, message) {
   );
 }
 
-const appSource = read('src/App.jsx');
+const appSource = readAppSources();
 const dialogSource = read('src/components/FloorDesignExportModal.jsx');
 const dialogCss = read('src/components/FloorDesignExportModal.css');
 const exportDialogSource = read('src/components/ExportOptionsDialog.jsx');

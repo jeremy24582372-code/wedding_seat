@@ -8,3 +8,4 @@ export const useMemo = call('useMemo');
 export const useEffect = call('useEffect');
 export const useLayoutEffect = call('useLayoutEffect');
 export const useId = call('useId');
+export const memo = component => component;

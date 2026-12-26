@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readAppSources } from './lib/read-module-sources.mjs';
 
 const projectRoot = process.cwd();
 
@@ -18,7 +19,7 @@ function assertExcludes(source, fragments, message) {
   assert.deepEqual(present, [], message);
 }
 
-const appSource = read('src/App.jsx');
+const appSource = readAppSources(projectRoot);
 const dashboardSource = read('src/components/DashboardHome.jsx');
 const dashboardCss = read('src/components/DashboardHome.css');
 const eventManagerSource = read('src/components/EventManager.jsx');
@@ -43,7 +44,7 @@ assertIncludes(appSource, [
   'resetAll()',
   '清除目前活動資料',
   '若還需要保留這份排座，請先匯出備份。',
-  'onClearCurrentEvent={handleClearCurrentEvent}',
+  'onClearCurrentEvent={eventActions.handleClearCurrentEvent}',
 ], 'App must protect clear-current-data behind a confirmation and wire it to Dashboard');
 
 assertIncludes(`${eventManagerSource}\n${appSource}`, [

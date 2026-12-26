@@ -12,9 +12,14 @@ function assertIncludes(source, fragments, message) {
 }
 
 function assertCssRuleIncludes(source, selector, fragments, message) {
-  const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const bodies = [...source.matchAll(new RegExp(`${escapedSelector}\\s*\\{([^{}]*)\\}`, 'g'))]
-    .map(match => match[1]);
+  const bodies = [...source.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, rawSelectors]) =>
+      rawSelectors
+        .split(',')
+        .map(item => item.trim().replace(/\s+/g, ' '))
+        .includes(selector.trim().replace(/\s+/g, ' '))
+    )
+    .map(([, , body]) => body);
   assert.equal(
     bodies.some(body => fragments.every(fragment => body.includes(fragment))),
     true,
@@ -107,6 +112,11 @@ assertCssRuleIncludes(mobileCss, '.import-guests-modal__url-field input', [
   'font-size: 16px',
 ], 'Mobile import URL fields must avoid Safari input zoom and undersized targets');
 
+assertCssRuleIncludes(mobileCss, '.import-guests-modal__url-field select', [
+  'min-height: 44px',
+  'font-size: 16px',
+], 'Mobile import sheet selector must avoid Safari input zoom and undersized targets');
+
 assertCssRuleIncludes(mobileCss, '.import-guests-modal__paste', [
   'min-height: auto',
 ], 'Mobile paste section must not keep the desktop 560px minimum');
@@ -121,8 +131,8 @@ assertCssRuleIncludes(mobileCss, '.import-guests-modal__spreadsheet', [
 
 assertCssRuleIncludes(mobileCss, '.import-guests-modal__spreadsheet table', [
   'width: 100%',
-  'min-width: 548px',
-], 'Mobile spreadsheet must use a compact readable minimum width');
+  'min-width: 668px',
+], 'Mobile spreadsheet must use a compact readable minimum width covering all 5 columns');
 
 assertCssRuleIncludes(mobileCss, '.import-guests-modal__checkbox-col', [
   'width: 52px',
@@ -137,6 +147,7 @@ for (const [selector, width] of [
   ['.import-guests-modal__column-category', '136px'],
   ['.import-guests-modal__column-tableLabel', '96px'],
   ['.import-guests-modal__column-headcount', '80px'],
+  ['.import-guests-modal__column-diet', '120px'],
 ]) {
   assertCssRuleIncludes(mobileCss, selector, [
     `width: ${width}`,

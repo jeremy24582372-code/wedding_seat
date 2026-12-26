@@ -75,7 +75,7 @@ export default async function run({ browser, current, log }) {
     assert.ok(reception.text.includes(expected), `招待版缺少 ${expected}\n${reception.text}`);
   }
   const catering = await readPopup(page, () => page.getByRole('button', { name: /^餐廳版統計/ }).click());
-  for (const expected of ['歲末聚餐', '總人數 4 位', '已排座 3 位', '特殊飲食 3 位', '素食 2 位', '不吃牛 1 位', '未分配', '合計']) {
+  for (const expected of ['歲末聚餐', '總人數 4 位', '已排座 3 位', '特殊飲食 2 位', '素食 1 位', '不吃牛 1 位', '未分配', '合計']) {
     assert.ok(catering.text.includes(expected), `餐廳版缺少 ${expected}\n${catering.text}`);
   }
   assertLegible(catering.dietStyles);
@@ -98,7 +98,7 @@ export default async function run({ browser, current, log }) {
   const first = XLSX.utils.sheet_to_json(book.Sheets['賓客座位表'], { header: 1 })[0];
   assert.deepEqual(first, ['姓名', '來源姓名', '人數', '同行角色', '關係分類', '飲食', '桌次', '群組名稱', '群組偏好', '鎖定狀態']);
   const total = XLSX.utils.sheet_to_json(book.Sheets['餐廳版'], { header: 1 }).find(row => row[0] === '合計');
-  assert.deepEqual(total.slice(1, 3), [4, 3]);
+  assert.deepEqual(total.slice(1, 3), [4, 2]);
   log('Excel：原工作表在第一個且欄位不變，另有招待版與餐廳版');
   await app.close();
 

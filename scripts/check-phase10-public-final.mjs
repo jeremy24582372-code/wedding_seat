@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { APP_MODULE_FILES } from './lib/read-module-sources.mjs';
 
 const projectRoot = process.cwd();
 
@@ -18,7 +19,7 @@ function assert(condition, message) {
 
 const publicRuntimeSources = [
   'src/main.jsx',
-  'src/App.jsx',
+  ...APP_MODULE_FILES,
   'src/components/AppShell.jsx',
   'src/components/DashboardHome.jsx',
   'src/components/Toolbar.jsx',

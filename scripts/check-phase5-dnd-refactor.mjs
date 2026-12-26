@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readAppSources, readFloorPlanSources } from './lib/read-module-sources.mjs';
 import {
   findGuestSeat,
   moveGuestByDropTarget,
@@ -230,8 +231,16 @@ assert.equal(isValidSeatIndex(16), false);
 assert.equal(isValidSeatIndex(1.5), false);
 
 const tableZoneSource = readFileSync(new URL('../src/components/TableZone.jsx', import.meta.url), 'utf8');
-const appSource = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
-const floorPlanSource = readFileSync(new URL('../src/components/FloorPlan.jsx', import.meta.url), 'utf8');
+const appSource = readAppSources();
+const appJsxDirect = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+const floorPlanSource = readFloorPlanSources();
+
+const dndCloseIndex = appJsxDirect.indexOf('</DndContext>');
+const appModalsIndex = appJsxDirect.indexOf('<AppModals');
+assert.ok(
+  dndCloseIndex > -1 && appModalsIndex > dndCloseIndex,
+  'src/App.jsx must directly render <AppModals outside </DndContext> so modals stay clear of the DnD workspace'
+);
 const toolbarSource = readFileSync(new URL('../src/components/Toolbar.jsx', import.meta.url), 'utf8');
 const toolbarCss = readFileSync(new URL('../src/components/Toolbar.css', import.meta.url), 'utf8');
 assert.equal(
